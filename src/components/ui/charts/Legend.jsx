@@ -83,3 +83,60 @@ export function LegendItemComponent({ className = '', children }) {
   );
 }
 
+export function LegendMarker({ className = 'h-2.5 w-2.5' }) {
+  const { item } = useLegendItem();
+  return (
+    <span
+      className={`inline-block shrink-0 rounded-full ${className}`}
+      style={{ backgroundColor: item.color || 'var(--chart-1, #2563eb)' }}
+      aria-hidden="true"
+    />
+  );
+}
+
+export function LegendLabel({ className = 'text-[13px] font-medium text-slate-700 dark:text-slate-200' }) {
+  const { item } = useLegendItem();
+  return <span className={`truncate ${className}`}>{item.label}</span>;
+}
+
+export function LegendValue({
+  className = 'text-[13px] font-mono font-bold tabular-nums text-slate-900 dark:text-white',
+  showPercentage = false,
+  percentageClassName = 'text-[11.5px] font-mono font-semibold text-slate-500 dark:text-slate-400',
+  formatValue = (v) => Number(v).toLocaleString('en-IN'),
+  formatPercentage = (p) => `${p.toFixed(0)}%`,
+}) {
+  const { item, percentage } = useLegendItem();
+  return (
+    <span className="inline-flex items-baseline gap-1.5 shrink-0">
+      <span className={className}>{formatValue(item.value)}</span>
+      {showPercentage && <span className={percentageClassName}>({formatPercentage(percentage)})</span>}
+    </span>
+  );
+}
+
+export function LegendProgress({
+  height = 'h-1.5',
+  trackClassName = '',
+  indicatorClassName = '',
+}) {
+  const { item, percentage } = useLegendItem();
+  return (
+    <div
+      role="progressbar"
+      aria-valuenow={Math.round(percentage)}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-label={`${item.label} progress`}
+      className={`w-full overflow-hidden rounded-full bg-[var(--legend-track,#e2e8f0)] ${height} ${trackClassName}`}
+    >
+      <div
+        className={`h-full rounded-full transition-all duration-500 ease-out ${indicatorClassName}`}
+        style={{
+          width: `${percentage}%`,
+          backgroundColor: item.color || 'var(--chart-1, #2563eb)',
+        }}
+      />
+    </div>
+  );
+}
