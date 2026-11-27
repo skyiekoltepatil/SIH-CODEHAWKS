@@ -348,3 +348,76 @@ export function AreaSparkline({ fadeEdges = true, curve = 'natural', ...props })
   return <SparklineXYBase fadeEdges={fadeEdges} curve={curve} {...props} isArea={true} />;
 }
 
+export function BarSparkline({
+  data = [],
+  dataKey = 'value',
+  width: fixedWidth,
+  height = 32,
+  color = 'var(--chart-line-primary, #2563eb)',
+  barGap = 2,
+  barRadius = 1.5,
+  inactiveOpacity = 0.4,
+  padding = 2,
+  yDomain,
+  interactive = true,
+  hoverIndex: controlledHoverIndex,
+  onHoverChange,
+  'aria-label': ariaLabel,
+}) {
+  const { ref, width } = useContainerWidth(fixedWidth);
+  const [internalHover, setInternalHover] = useState(null);
+  const hoverIdx = controlledHoverIndex !== undefined ? controlledHoverIndex : internalHover;
+
+  const pad = resolvePadding(padding);
+  const innerW = Math.max(20, width - pad.left - pad.right);
+  const innerH = Math.max(10, height - pad.top - pad.bottom);
+
+  const { values, minVal, maxVal } = useMemo(
+    () => resolveNumericSeries(data, dataKey, [yDomain?.[0] ?? 0, yDomain?.[1]]),
+    [data, dataKey, yDomain]
+  );
+
+  const count = Math.max(1, values.length);
+  const barW = Math.max(2, (innerW - barGap * (count - 1)) / count);
+  const span = Math.max(1e-6, maxVal - Math.min(0, minVal));
+
+  const setHovered = (idx) => {
+    if (!interactive) return;
+    if (controlledHoverIndex === undefined) setInternalHover(idx);
+    if (onHoverChange) onHoverChange(idx, idx !== null ? data[idx] ?? null : null);
+  };
+
+  return (
+    <div ref={ref} style={{ width: fixedWidth || '100%', height }} className="relative select-none">
+      <svg
+        width={width}
+        height={height}
+        viewBox={`0 0 ${width} ${height}`}
+        onMouseLeave={() => setHovered(null)}
+        role="img"
+        aria-label={ariaLabel || 'Bar sparkline chart'}
+      >
+        {values.map((v, i) => {
+          const h = Math.max(2, (Math.abs(v) / span) * innerH);
+          const x = pad.left + i * (barW + barGap);
+          const y = pad.top + innerH - h;
+          const faded = hoverIdx !== null && hoverIdx !== i;
+          return (
+            <rect
+              key={i}
+              x={x}
+              y={y}
+              width={barW}
+              height={h}
+              rx={barRadius}
+              fill={color}
+              opacity={faded ? inactiveOpacity : 1}
+              className={interactive ? 'cursor-pointer transition-opacity' : ''}
+              onMouseEnter={() => setHovered(i)}
+            />
+          );
+        })}
+      </svg>
+    </div>
+  );
+}
