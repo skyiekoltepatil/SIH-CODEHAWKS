@@ -211,7 +211,7 @@ async function listDocuments(pathPrefix) {
 }
 
 function subscribeCollection(pathPrefix, cb) {
-  if (ENGINE === "firebase") {
+  if (hasLiveFirebaseUser()) {
     return onSnapshot(
       collection(getDb(), pathPrefix),
       (snap) => {
@@ -221,6 +221,7 @@ function subscribeCollection(pathPrefix, cb) {
       },
       (err) => {
         console.warn(`Firestore subscription notice for ${pathPrefix}:`, err);
+        cb(lsCollection(pathPrefix));
       }
     );
   }
