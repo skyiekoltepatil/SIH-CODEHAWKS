@@ -243,3 +243,142 @@ export function RadarGrid({ showLabels = true, className = '' }) {
   );
 }
 
+export function RadarAxis({ className = '' }) {
+  const { cx, cy, radius, metrics, angleSlice } = useRadar();
+
+  return (
+    <g className={className}>
+      {metrics.map((m, idx) => {
+        const a = angleSlice * idx - Math.PI / 2;
+        const spokeR = radius + 10;
+        return (
+          <line
+            key={m.key}
+            x1={cx}
+            y1={cy}
+            x2={cx + Math.cos(a) * spokeR}
+            y2={cy + Math.sin(a) * spokeR}
+            stroke="currentColor"
+            className="text-slate-200/80 dark:text-white/10"
+            strokeWidth="1"
+          />
+        );
+      })}
+    </g>
+  );
+}
+
+export function RadarLabels({ offset = 24, fontSize = 11.5, interactive = true, className = '' }) {
+  const { cx, cy, radius, metrics, angleSlice, hoveredMetricKey, setHoveredMetricKey } = useRadar();
+
+  return (
+    <g className={className}>
+      {metrics.map((m, idx) => {
+        const a = angleSlice * idx - Math.PI / 2;
+        const x = cx + Math.cos(a) * (radius + offset);
+        const y = cy + Math.sin(a) * (radius + offset);
+        const cos = Math.cos(a);
+        const anchor = Math.abs(cos) < 0.2 ? 'middle' : cos > 0 ? 'start' : 'end';
+        const isHovered = hoveredMetricKey === m.key;
+
+        return (
+          <text
+            key={m.key}
+            x={x}
+            y={y}
+            textAnchor={anchor}
+            dominantBaseline="central"
+            fontSize={fontSize}
+            fontWeight={isHovered ? 700 : 600}
+            fill={isHovered ? 'var(--chart-line-primary, #2563eb)' : 'currentColor'}
+            className={`${isHovered ? '' : 'text-slate-600 dark:text-slate-400'} ${
+              interactive ? 'cursor-pointer transition-colors' : ''
+            }`}
+            onMouseEnter={() => interactive && setHoveredMetricKey(m.key)}
+            onMouseLeave={() => interactive && setHoveredMetricKey(null)}
+          >
+            {m.label}
+          </text>
+        );
+      })}
+    </g>
+  );
+}
+
+export function RadarArea({
+  index,
+  color,
+  showPoints = true,
+  showGlow = true,
+  className = '',
+}) {
+  const {
+    data,
+    metrics,
+    cx,
+    cy,
+    animate,
+    hoveredIndex,
+    setHoveredIndex,
+    setHoveredMetricKey,
+    getPointPosition,
+  } = useRadar();
+
+  const item = data[index];
+  if (!item) return null;
+
+  const seriesColor = color || item.color || defaultRadarColors[index % defaultRadarColors.length];
+  const pts = metrics.map((m, idx) => ({
+    metric: m,
+    value: item.values?.[m.key] ?? 0,
+    ...getPointPosition(idx, item.values?.[m.key] ?? 0),
+  }));
+
+  const polyPoints = pts.map((p) => `${p.x},${p.y}`).join(' ');
+  const isHovered = hoveredIndex === index;
+  const isDimmed = hoveredIndex !== null && hoveredIndex !== index;
+
+  return (
+    <g
+      className={`chart-anim-radar ${className}`}
+      onMouseEnter={() => setHoveredIndex(index)}
+      onMouseLeave={() => setHoveredIndex(null)}
+      style={{
+        cursor: 'pointer',
+        opacity: isDimmed ? 0.25 : 1,
+        transformOrigin: `${cx}px ${cy}px`,
+        animation: animate ? `radarReveal 0.55s cubic-bezier(0.22, 1, 0.36, 1) ${index * 90}ms both` : undefined,
+        transition: 'opacity 0.2s ease',
+      }}
+    >
+      <polygon
+        points={polyPoints}
+        fill={seriesColor}
+        fillOpacity={isHovered ? 0.34 : 0.2}
+        stroke={seriesColor}
+        strokeWidth={isHovered ? 2.6 : 2.1}
+        strokeLinejoin="round"
+        style={{
+          filter: isHovered && showGlow ? `drop-shadow(0 0 8px ${seriesColor})` : undefined,
+          transition: 'fill-opacity 0.2s ease, stroke-width 0.2s ease',
+        }}
+      />
+
+      {showPoints &&
+        pts.map((p) => (
+          <circle
+            key={p.metric.key}
+            cx={p.x}
+            cy={p.y}
+            r={isHovered ? 5.2 : 4.2}
+            fill={seriesColor}
+            stroke="currentColor"
+            strokeWidth={1.75}
+            className="text-slate-900 dark:text-[#0b101d]"
+            onMouseEnter={() => setHoveredMetricKey(p.metric.key)}
+            onMouseLeave={() => setHoveredMetricKey(null)}
+          />
+        ))}
+    </g>
+  );
+}
