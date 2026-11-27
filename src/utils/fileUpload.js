@@ -92,7 +92,8 @@ export const openDocumentUrl = (url, filename = 'document') => {
       }
       const blob = new Blob([u8arr], { type: mime });
       const blobUrl = URL.createObjectURL(blob);
-      window.open(blobUrl, '_blank');
+      window.open(blobUrl, '_blank', 'noopener,noreferrer');
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
     } catch (e) {
       console.error('Failed to open data URL as blob, downloading instead:', e);
       const a = document.createElement('a');
