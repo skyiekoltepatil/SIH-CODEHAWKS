@@ -2,8 +2,8 @@ import React, { useContext } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
 
-export default function ProtectedRoute({ children, requireAdmin = false }) {
-  const { isLoggedIn, user, loading } = useContext(AuthContext);
+export default function ProtectedRoute({ children, allowedRoles = null, requiredRole = null }) {
+  const { isLoggedIn, role, loading } = useContext(AuthContext);
   const location = useLocation();
 
   if (loading) {
@@ -27,11 +27,21 @@ export default function ProtectedRoute({ children, requireAdmin = false }) {
   }
 
   if (!isLoggedIn) {
-    return <Navigate to="/login" state={{ from: location }} replace />;
+    const inferredRole =
+      requiredRole ||
+      allowedRoles?.[0] ||
+      (location.pathname.startsWith('/admin')
+        ? 'admin'
+        : location.pathname.startsWith('/officer')
+        ? 'officer'
+        : 'citizen');
+    return <Navigate to="/login" state={{ from: location, suggestedRole: inferredRole }} replace />;
   }
 
-  if (requireAdmin && !user) {
-    return <Navigate to="/" replace />;
+  const permitted = allowedRoles || (requiredRole ? [requiredRole] : null);
+  if (Array.isArray(permitted) && permitted.length > 0 && !permitted.includes(role)) {
+    const homeByRole = role === 'admin' ? '/admin' : role === 'officer' ? '/officer' : '/dashboard';
+    return <Navigate to={homeByRole} replace />;
   }
 
   return children;
