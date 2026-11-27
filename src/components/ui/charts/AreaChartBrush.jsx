@@ -400,3 +400,184 @@ export function Area({
   );
 }
 
+export function XAxis({ maxLabels = 6, numTicks }) {
+  const { data, xDataKey, margin, innerW, innerH, hoveredIdx } = useCartesianChart();
+  const count = Math.max(1, data.length);
+  const targetLabels = numTicks || maxLabels;
+
+  const indices = useMemo(() => {
+    if (count <= targetLabels) return data.map((_, i) => i);
+    const out = [];
+    for (let i = 0; i < targetLabels; i++) {
+      out.push(Math.round((i * (count - 1)) / (targetLabels - 1)));
+    }
+    return [...new Set(out)];
+  }, [count, data, targetLabels]);
+
+  return (
+    <g>
+      {indices.map((idx) => {
+        const x = margin.left + (count === 1 ? innerW / 2 : (idx / (count - 1)) * innerW);
+        const active = hoveredIdx === idx;
+        return (
+          <text
+            key={idx}
+            x={x}
+            y={margin.top + innerH + 18}
+            textAnchor={idx === 0 ? 'start' : idx === count - 1 ? 'end' : 'middle'}
+            fontSize="11"
+            fontWeight={active ? 700 : 500}
+            fill={active ? 'var(--chart-line-primary, #2563eb)' : 'var(--chart-foreground-muted, #64748b)'}
+          >
+            {String(data[idx]?.[xDataKey] ?? '')}
+          </text>
+        );
+      })}
+    </g>
+  );
+}
+
+export function ChartBrush({
+  totalCount = 12,
+  selection,
+  onSelectionChange,
+  blurPx = 1.5,
+  fadeOuterEdges = true,
+}) {
+  const trackRef = useRef(null);
+  const maxIdx = Math.max(1, totalCount - 1);
+  const startIdx = selection ? Math.max(0, Math.min(maxIdx - 1, selection.startIdx)) : 0;
+  const endIdx = selection ? Math.max(startIdx + 1, Math.min(maxIdx, selection.endIdx)) : maxIdx;
+
+  const leftPct = (startIdx / maxIdx) * 100;
+  const rightPct = ((maxIdx - endIdx) / maxIdx) * 100;
+
+  const beginDrag = (mode, e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const rect = trackRef.current?.getBoundingClientRect();
+    if (!rect || !onSelectionChange) return;
+
+    const initX = e.clientX;
+    const initStart = startIdx;
+    const initEnd = endIdx;
+
+    const onMove = (moveEvent) => {
+      const dx = moveEvent.clientX - initX;
+      const deltaIdx = Math.round((dx / Math.max(1, rect.width)) * maxIdx);
+
+      if (mode === 'left') {
+        const nextStart = Math.max(0, Math.min(initEnd - 1, initStart + deltaIdx));
+        onSelectionChange({ startIdx: nextStart, endIdx: initEnd });
+      } else if (mode === 'right') {
+        const nextEnd = Math.max(initStart + 1, Math.min(maxIdx, initEnd + deltaIdx));
+        onSelectionChange({ startIdx: initStart, endIdx: nextEnd });
+      } else {
+        const span = initEnd - initStart;
+        const shiftedStart = Math.max(0, Math.min(maxIdx - span, initStart + deltaIdx));
+        onSelectionChange({ startIdx: shiftedStart, endIdx: shiftedStart + span });
+      }
+    };
+
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
+
+  return (
+    <div ref={trackRef} className="pointer-events-auto absolute inset-0 select-none">
+      {/* Left dimmed overlay */}
+      <div
+        className="absolute inset-y-0 left-0 bg-slate-200/55 dark:bg-slate-950/60"
+        style={{
+          width: `${leftPct}%`,
+          backdropFilter: blurPx ? `blur(${blurPx}px)` : undefined,
+          maskImage: fadeOuterEdges ? 'linear-gradient(90deg, transparent, black 18px)' : undefined,
+        }}
+      />
+      {/* Right dimmed overlay */}
+      <div
+        className="absolute inset-y-0 right-0 bg-slate-200/55 dark:bg-slate-950/60"
+        style={{
+          width: `${rightPct}%`,
+          backdropFilter: blurPx ? `blur(${blurPx}px)` : undefined,
+          maskImage: fadeOuterEdges ? 'linear-gradient(270deg, transparent, black 18px)' : undefined,
+        }}
+      />
+
+      {/* Selected active window */}
+      <div
+        onPointerDown={(e) => beginDrag('pan', e)}
+        className="absolute inset-y-0 border-x-2 border-y border-[var(--chart-line-primary,#2563eb)] bg-blue-500/[0.06] cursor-grab active:cursor-grabbing"
+        style={{
+          left: `${leftPct}%`,
+          right: `${rightPct}%`,
+        }}
+      >
+        <button
+          type="button"
+          onPointerDown={(e) => beginDrag('left', e)}
+          aria-label="Drag left brush handle"
+          className="absolute top-1/2 -left-1.5 h-6 w-3 -translate-y-1/2 rounded-sm border border-[var(--chart-brush-border,#cbd5e1)] bg-white shadow-xs hover:bg-blue-50 dark:bg-slate-800 cursor-ew-resize"
+        />
+        <button
+          type="button"
+          onPointerDown={(e) => beginDrag('right', e)}
+          aria-label="Drag right brush handle"
+          className="absolute top-1/2 -right-1.5 h-6 w-3 -translate-y-1/2 rounded-sm border border-[var(--chart-brush-border,#cbd5e1)] bg-white shadow-xs hover:bg-blue-50 dark:bg-slate-800 cursor-ew-resize"
+        />
+      </div>
+    </div>
+  );
+}
+ChartBrush.isOverlay = true;
+
+export function ChartBrushLayout({
+  data = [],
+  enabled = true,
+  height = 54,
+  initialWindowCount,
+  brushStrip,
+  children,
+  className = '',
+}) {
+  const maxIdx = Math.max(1, data.length - 1);
+  const [selection, setSelection] = useState(() => ({
+    startIdx: initialWindowCount ? Math.max(0, maxIdx - (initialWindowCount - 1)) : 0,
+    endIdx: maxIdx,
+  }));
+
+  const clampedSelection = useMemo(
+    () => ({
+      startIdx: Math.max(0, Math.min(maxIdx - 1, selection.startIdx)),
+      endIdx: Math.max(1, Math.min(maxIdx, selection.endIdx)),
+    }),
+    [selection, maxIdx]
+  );
+
+  const layout = {
+    xDomain: enabled ? [clampedSelection.startIdx, clampedSelection.endIdx] : undefined,
+    brushSelection: clampedSelection,
+    onBrushSelectionChange: setSelection,
+    totalCount: data.length,
+    resetBrush: () => setSelection({ startIdx: 0, endIdx: maxIdx }),
+  };
+
+  return (
+    <div className={`space-y-2 ${className}`}>
+      {children(layout)}
+      {enabled && brushStrip && (
+        <div
+          style={{ height }}
+          className="relative overflow-hidden rounded-xl border border-slate-200/80 bg-slate-50/70 px-1 dark:border-white/10 dark:bg-white/[0.02]"
+        >
+          {brushStrip(layout)}
+        </div>
+      )}
+    </div>
+  );
+}
