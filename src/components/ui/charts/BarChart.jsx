@@ -467,3 +467,330 @@ export function Bar({
   );
 }
 
+export function BarXAxis({ maxLabels = 12, showAllLabels = false }) {
+  const { data, xDataKey, margin, innerW, innerH, hoveredIdx } = useCartesianChart();
+  const count = Math.max(1, data.length);
+  const slotW = innerW / count;
+  const step = showAllLabels || count <= maxLabels ? 1 : Math.ceil(count / maxLabels);
+
+  return (
+    <g>
+      {data.map((row, idx) => {
+        if (idx % step !== 0 && idx !== count - 1) return null;
+        const x = margin.left + idx * slotW + slotW / 2;
+        const active = hoveredIdx === idx;
+        return (
+          <text
+            key={idx}
+            x={x}
+            y={margin.top + innerH + 18}
+            textAnchor="middle"
+            fontSize="11.5"
+            fontWeight={active ? 700 : 500}
+            fill={active ? 'var(--chart-line-primary, #2563eb)' : 'var(--chart-foreground-muted, #64748b)'}
+          >
+            {String(row?.[xDataKey] ?? '')}
+          </text>
+        );
+      })}
+    </g>
+  );
+}
+
+export function BarYAxis({ maxLabels = 20 }) {
+  const { data, xDataKey, margin, innerH, hoveredIdx } = useCartesianChart();
+  const count = Math.max(1, data.length);
+  const slotH = innerH / count;
+  const step = count <= maxLabels ? 1 : Math.ceil(count / maxLabels);
+
+  return (
+    <g>
+      {data.map((row, idx) => {
+        if (idx % step !== 0) return null;
+        const y = margin.top + idx * slotH + slotH / 2;
+        const active = hoveredIdx === idx;
+        return (
+          <text
+            key={idx}
+            x={margin.left - 10}
+            y={y}
+            textAnchor="end"
+            dominantBaseline="central"
+            fontSize="12"
+            fontWeight={active ? 700 : 600}
+            fill={active ? 'var(--chart-line-primary, #2563eb)' : 'var(--chart-foreground, #334155)'}
+          >
+            {String(row?.[xDataKey] ?? '')}
+          </text>
+        );
+      })}
+    </g>
+  );
+}
+
+export function Grid({
+  horizontal = true,
+  vertical = false,
+  fadeHorizontal = true,
+  fadeVertical = false,
+  strokeDasharray = '3 4',
+  highlightRowValues = [],
+}) {
+  const uid = useId().replace(/:/g, '');
+  const { margin, innerW, innerH, domain, data } = useCartesianChart();
+
+  const ticks = 4;
+  const hLines = Array.from({ length: ticks + 1 }, (_, i) => i / ticks);
+  const spanVal = Math.max(1e-6, domain.max - domain.min);
+  const hGradId = `grid-hf-${uid}`;
+  const vGradId = `grid-vf-${uid}`;
+
+  return (
+    <g>
+      <defs>
+        <linearGradient
+          id={hGradId}
+          gradientUnits="userSpaceOnUse"
+          x1={margin.left}
+          y1={0}
+          x2={margin.left + innerW}
+          y2={0}
+        >
+          <stop offset="0%" stopColor="var(--chart-grid, #94a3b8)" stopOpacity="0" />
+          <stop offset="8%" stopColor="var(--chart-grid, #94a3b8)" stopOpacity="0.95" />
+          <stop offset="92%" stopColor="var(--chart-grid, #94a3b8)" stopOpacity="0.95" />
+          <stop offset="100%" stopColor="var(--chart-grid, #94a3b8)" stopOpacity="0" />
+        </linearGradient>
+        <linearGradient
+          id={vGradId}
+          gradientUnits="userSpaceOnUse"
+          x1={0}
+          y1={margin.top}
+          x2={0}
+          y2={margin.top + innerH}
+        >
+          <stop offset="0%" stopColor="var(--chart-grid, #94a3b8)" stopOpacity="0" />
+          <stop offset="8%" stopColor="var(--chart-grid, #94a3b8)" stopOpacity="0.9" />
+          <stop offset="92%" stopColor="var(--chart-grid, #94a3b8)" stopOpacity="0.9" />
+          <stop offset="100%" stopColor="var(--chart-grid, #94a3b8)" stopOpacity="0" />
+        </linearGradient>
+      </defs>
+
+      {horizontal &&
+        hLines.map((t) => {
+          const y = margin.top + t * innerH;
+          const tickVal = Math.round(domain.max - t * spanVal);
+          return (
+            <g key={t}>
+              <line
+                x1={margin.left}
+                x2={margin.left + innerW}
+                y1={y}
+                y2={y}
+                stroke={fadeHorizontal ? `url(#${hGradId})` : 'var(--chart-grid, rgba(148,163,184,0.28))'}
+                strokeWidth="1"
+                strokeDasharray={strokeDasharray}
+              />
+              {margin.left >= 28 && (
+                <text
+                  x={margin.left - 8}
+                  y={y + 3}
+                  textAnchor="end"
+                  fontSize="10"
+                  fill="var(--chart-foreground-muted, #64748b)"
+                  className="font-mono"
+                >
+                  {tickVal >= 1000 ? `${(tickVal / 1000).toFixed(tickVal % 1000 === 0 ? 0 : 1)}k` : tickVal}
+                </text>
+              )}
+            </g>
+          );
+        })}
+
+      {highlightRowValues.map((rv) => {
+        const y = margin.top + (1 - (rv - domain.min) / spanVal) * innerH;
+        return (
+          <line
+            key={rv}
+            x1={margin.left}
+            x2={margin.left + innerW}
+            y1={y}
+            y2={y}
+            stroke="var(--chart-foreground-muted, #64748b)"
+            strokeOpacity="0.4"
+            strokeWidth="1.2"
+          />
+        );
+      })}
+
+      {vertical &&
+        data.map((_, idx) => {
+          const x =
+            margin.left +
+            (data.length === 1 ? innerW / 2 : (idx / (data.length - 1)) * innerW);
+          return (
+            <line
+              key={idx}
+              x1={x}
+              x2={x}
+              y1={margin.top}
+              y2={margin.top + innerH}
+              stroke={fadeVertical ? `url(#${vGradId})` : 'var(--chart-grid, rgba(148,163,184,0.22))'}
+              strokeWidth="1"
+              strokeDasharray={strokeDasharray}
+            />
+          );
+        })}
+    </g>
+  );
+}
+
+export function ChartTooltip({
+  showCrosshair = false,
+  showDots = true,
+  showDatePill = true,
+  valueFormatter = (v) => Number(v).toLocaleString('en-IN'),
+}) {
+  const {
+    kind,
+    data,
+    xDataKey,
+    margin,
+    innerW,
+    innerH,
+    series,
+    domain,
+    orientation,
+    hoveredIdx,
+    hoverRatio,
+  } = useCartesianChart();
+
+  const curveSamplesByKey = useMemo(() => {
+    if (kind !== 'area' || !data || data.length === 0) return {};
+    const out = {};
+    series.forEach((s) => {
+      out[s.dataKey] = buildCurveSamples(data, s.dataKey, s.curve, margin, innerW, innerH, domain);
+    });
+    return out;
+  }, [kind, data, series, margin, innerW, innerH, domain]);
+
+  if (hoveredIdx === null || !data[hoveredIdx]) return null;
+  const row = data[hoveredIdx];
+  const count = Math.max(1, data.length);
+  const spanVal = Math.max(1e-6, domain.max - domain.min);
+  const hasSmoothRatio = kind === 'area' && hoverRatio !== null && hoverRatio !== undefined;
+
+  let anchorX = margin.left + innerW / 2;
+  let anchorY = margin.top + 10;
+
+  if (kind === 'bar') {
+    if (orientation === 'horizontal') {
+      const slotH = innerH / count;
+      anchorY = margin.top + hoveredIdx * slotH + slotH / 2;
+      anchorX = margin.left + innerW * 0.55;
+    } else {
+      const slotW = innerW / count;
+      anchorX = margin.left + hoveredIdx * slotW + slotW / 2;
+    }
+  } else if (hasSmoothRatio) {
+    anchorX = margin.left + hoverRatio * innerW;
+  } else {
+    anchorX = margin.left + (count === 1 ? innerW / 2 : (hoveredIdx / (count - 1)) * innerW);
+  }
+
+  const alignRight = anchorX > margin.left + innerW * 0.62;
+  const tipX = alignRight
+    ? Math.max(8, anchorX - 168)
+    : Math.min(margin.left + innerW - 156, anchorX + 14);
+  const tipY = Math.max(6, Math.min(anchorY, margin.top + innerH - 76));
+
+  const floatPos = hasSmoothRatio && count > 1 ? hoverRatio * (count - 1) : hoveredIdx;
+  const idx0 = Math.floor(floatPos);
+  const idx1 = Math.min(count - 1, idx0 + 1);
+  const frac = floatPos - idx0;
+
+  return (
+    <>
+      {(showCrosshair || (kind === 'area' && showDots)) && orientation !== 'horizontal' && (
+        <svg
+          width="100%"
+          height="100%"
+          className="pointer-events-none absolute inset-0"
+          style={{ overflow: 'visible' }}
+        >
+          {showCrosshair && (
+            <line
+              x1={anchorX}
+              x2={anchorX}
+              y1={margin.top}
+              y2={margin.top + innerH}
+              stroke="var(--chart-crosshair, #3b82f6)"
+              strokeOpacity="0.55"
+              strokeWidth="1.2"
+              strokeDasharray="3 3"
+            />
+          )}
+          {showDots &&
+            kind === 'area' &&
+            series.map((s) => {
+              const v = Number(row?.[s.dataKey]) || 0;
+              const fallbackY = margin.top + (1 - (v - domain.min) / spanVal) * innerH;
+              const y = hasSmoothRatio
+                ? lookupYAtX(curveSamplesByKey[s.dataKey], anchorX, fallbackY)
+                : fallbackY;
+              return (
+                <g key={s.dataKey}>
+                  <circle cx={anchorX} cy={y} r="9" fill={s.stroke} fillOpacity="0.16" />
+                  <circle
+                    cx={anchorX}
+                    cy={y}
+                    r="4"
+                    fill="#ffffff"
+                    stroke={s.stroke}
+                    strokeWidth="2.2"
+                  />
+                </g>
+              );
+            })}
+        </svg>
+      )}
+
+      <div
+        className="pointer-events-none absolute top-0 left-0 z-30 min-w-[148px] rounded-xl border border-slate-200/90 bg-white/95 p-2.5 text-[12px] shadow-lg backdrop-blur-md dark:border-white/15 dark:bg-[#0f172a]/95"
+        style={{
+          transform: `translate3d(${tipX}px, ${tipY}px, 0)`,
+          transition: 'transform 110ms cubic-bezier(0.22, 1, 0.36, 1)',
+        }}
+      >
+        {showDatePill && (
+          <p className="mb-1.5 inline-block rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-bold text-slate-800 dark:bg-white/10 dark:text-slate-100">
+            {String(row?.[xDataKey] ?? '')}
+          </p>
+        )}
+        <div className="space-y-1">
+          {series.map((s) => {
+            const displayVal = hasSmoothRatio
+              ? Math.round(
+                  (Number(data[idx0]?.[s.dataKey]) || 0) +
+                    frac * ((Number(data[idx1]?.[s.dataKey]) || 0) - (Number(data[idx0]?.[s.dataKey]) || 0))
+                )
+              : row?.[s.dataKey] ?? 0;
+
+            return (
+              <div key={s.dataKey} className="flex items-center justify-between gap-3">
+                <span className="inline-flex items-center gap-1.5 font-medium text-slate-600 dark:text-slate-300">
+                  <span className="h-2 w-2 rounded-full" style={{ backgroundColor: s.stroke }} />
+                  {s.label}
+                </span>
+                <span className="font-mono font-bold text-slate-900 dark:text-white">
+                  {valueFormatter(displayVal)}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </>
+  );
+}
+ChartTooltip.isOverlay = true;
