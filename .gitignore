@@ -14,6 +14,11 @@ dev-dist
 *.local
 .env
 .env.*
+.env.*.local
+*.pem
+*.key
+*serviceAccount*.json
+.firebase/
 
 # Editor directories and files
 .vscode/*
@@ -27,5 +32,4 @@ dev-dist
 *.sw?
 .vercel
 .env*
-.firebase/
 !.env.example
