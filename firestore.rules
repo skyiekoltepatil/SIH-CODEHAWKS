@@ -400,6 +400,44 @@ service cloud.firestore {
         isValidOptionalTimestampOrStr('createdAt');
     }
 
+    function isValidAiChat(data, userId, chatId) {
+      return hasRequiredFields(['id', 'userId', 'title', 'isPinned', 'messages']) &&
+        hasOnlyAllowedFields([
+          'id', 'userId', 'userEmail', 'title', 'isPinned',
+          'createdAt', 'updatedAt', 'messages'
+        ]) &&
+        data.id is string && data.id == chatId && data.id.size() >= 1 && data.id.size() <= 128 &&
+        data.userId is string && data.userId == userId &&
+        isValidOptionalString('userEmail', 0, 254) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 300 &&
+        data.isPinned is bool &&
+        isValidOptionalTimestampOrStr('createdAt') &&
+        isValidOptionalTimestampOrStr('updatedAt') &&
+        data.messages is list &&
+        data.messages.size() <= 500 &&
+        (data.messages.size() == 0 || (
+          data.messages[0] is map &&
+          'id' in data.messages[0] &&
+          data.messages[0].id is string &&
+          data.messages[0].id.size() <= 128 &&
+          'role' in data.messages[0] &&
+          data.messages[0].role is string &&
+          data.messages[0].role in ['user', 'ai', 'assistant', 'system'] &&
+          'text' in data.messages[0] &&
+          data.messages[0].text is string &&
+          data.messages[0].text.size() <= 50000
+        ));
+    }
+
+    function isValidAiMeta(data) {
+      return hasRequiredFields(['activeSessionId']) &&
+        hasOnlyAllowedFields(['activeSessionId', 'updatedAt']) &&
+        data.activeSessionId is string &&
+        data.activeSessionId.size() >= 0 &&
+        data.activeSessionId.size() <= 128 &&
+        isValidOptionalTimestampOrStr('updatedAt');
+    }
+
     function isValidMockSiteDoc(data) {
       return hasOnlyAllowedFields([
           'userId', 'timestamp', 'createdAt', 'personalDetails',
@@ -545,6 +583,30 @@ service cloud.firestore {
         allow delete: if isOwner(userId) || isAdmin();
       }
 
+      match /ai_chats/{chatId} {
+        allow read: if isOwner(userId) || isAdmin();
+
+        allow create: if (isOwner(userId) || isAdmin()) &&
+          isValidAiChat(request.resource.data, userId, chatId);
+
+        allow update: if (isOwner(userId) || isAdmin()) &&
+          isValidAiChat(request.resource.data, userId, chatId) &&
+          areImmutableFieldsUnchanged(['id', 'userId']);
+
+        allow delete: if isOwner(userId) || isAdmin();
+      }
+
+      match /ai_meta/{metaId} {
+        allow read: if isOwner(userId) || isAdmin();
+
+        allow create: if (isOwner(userId) || isAdmin()) &&
+          isValidAiMeta(request.resource.data);
+
+        allow update: if (isOwner(userId) || isAdmin()) &&
+          isValidAiMeta(request.resource.data);
+
+        allow delete: if isOwner(userId) || isAdmin();
+      }
     }
 
     // ===============================================================
