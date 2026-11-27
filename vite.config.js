@@ -10,8 +10,11 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
+      workbox: {
+        maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
+      },
       devOptions: {
-        enabled: true
+        enabled: false
       },
       manifest: {
         name: 'My PWA App',
