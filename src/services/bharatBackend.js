@@ -166,8 +166,10 @@ seedDemoAccount();
 /* Firestore-style document API (works on BOTH engines)                */
 /* ------------------------------------------------------------------ */
 
+const hasLiveFirebaseUser = () => ENGINE === "firebase" && Boolean(getFbAuth()?.currentUser);
+
 async function getDocument(path) {
-  if (ENGINE === "firebase") {
+  if (hasLiveFirebaseUser()) {
     const snap = await getDoc(doc(getDb(), path));
     return snap.exists() ? snap.data() : null;
   }
@@ -175,7 +177,7 @@ async function getDocument(path) {
 }
 
 async function setDocument(path, data) {
-  if (ENGINE === "firebase") {
+  if (hasLiveFirebaseUser()) {
     await setDoc(doc(getDb(), path), data, { merge: true });
     return;
   }
@@ -183,7 +185,7 @@ async function setDocument(path, data) {
 }
 
 async function deleteDocument(path) {
-  if (ENGINE === "firebase") {
+  if (hasLiveFirebaseUser()) {
     await deleteDoc(doc(getDb(), path));
     return;
   }
@@ -191,7 +193,7 @@ async function deleteDocument(path) {
 }
 
 async function addDocument(pathPrefix, data) {
-  if (ENGINE === "firebase") {
+  if (hasLiveFirebaseUser()) {
     const ref = await addDoc(collection(getDb(), pathPrefix), { ...data, createdAt: serverTimestamp() });
     return ref.id;
   }
@@ -199,7 +201,7 @@ async function addDocument(pathPrefix, data) {
 }
 
 async function listDocuments(pathPrefix) {
-  if (ENGINE === "firebase") {
+  if (hasLiveFirebaseUser()) {
     const snap = await getDocs(collection(getDb(), pathPrefix));
     const out = [];
     snap.forEach((d) => out.push({ id: d.id, ...d.data() }));
