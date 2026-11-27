@@ -15,7 +15,8 @@ const AUTH_UID_ROLE_KEY = 'praaman_uid_roles';
 const DEMO_SESSION_KEY = 'praaman_demo_session';
 const VERIFIED_SESSION_KEY = 'praaman_verified_session';
 
-export const DEMO_ACCESS_ENABLED = true;
+export const DEMO_ACCESS_ENABLED =
+  import.meta.env.DEV || import.meta.env.VITE_ENABLE_DEMO_ACCESS === 'true';
 
 const readStoredRole = () => {
   try {
