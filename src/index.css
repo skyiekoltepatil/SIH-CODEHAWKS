@@ -1625,3 +1625,67 @@ html[data-magicui-theme-vt="active"]::view-transition-group(root) {
 
 }
 
+/* Native <dialog> modal scroll containment & visual backdrop (Modern Web Guidance) */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: rgba(6, 14, 31, 0.56);
+  backdrop-filter: blur(6px);
+}
+@keyframes barGrowY {
+  from { transform: scaleY(0); }
+  to { transform: scaleY(1); }
+}
+@keyframes barGrowX {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+@keyframes radarReveal {
+  from { opacity: 0; transform: scale(0.35); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes areaReveal {
+  from { clip-path: inset(-6px 100% -6px -6px); }
+  to { clip-path: inset(-6px -6px -6px -6px); }
+}
+@keyframes ringReveal {
+  from { opacity: 0; transform: scale(0.72); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes dtRadarSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+@keyframes dtRadarSpinReverse {
+  from { transform: rotate(360deg); }
+  to { transform: rotate(0deg); }
+}
+@keyframes dtShockwave {
+  0% { transform: scale(0.8); opacity: 0.95; }
+  100% { transform: scale(2.15); opacity: 0; }
+}
+.dt-spin-slow {
+  animation: dtRadarSpin 28s linear infinite;
+}
+.dt-spin-reverse {
+  animation: dtRadarSpinReverse 18s linear infinite;
+}
+.dt-shockwave {
+  animation: dtShockwave 0.9s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-rise,
+  .animate-fade,
+  .chart-anim-bar,
+  .chart-anim-radar,
+  .chart-anim-area,
+  .chart-anim-ring,
+  .dt-spin-slow,
+  .dt-spin-reverse,
+  .dt-shockwave {
+    animation: none !important;
+  }
+}
