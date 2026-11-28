@@ -121,8 +121,8 @@ export default function DataTransfer() {
 
  {/* STEP 1 */}
  {step === 0 && (
- <div className="mt-7 grid animate-fade gap-5 lg:grid-cols-2">
- <div>
+ <div className="mt-7 grid grid-cols-1 animate-fade gap-5 lg:grid-cols-2">
+ <div className="min-w-0">
  <p className="text-[14px] font-bold text-ink-900 dark:text-white ">Select the data you want to share</p>
  <p className="mt-0.5 text-[12.5px] text-ink-400 dark:text-ink-500 ">Only verified fields can be shared. Unverified items need verification first.</p>
  <div className="mt-4 grid max-h-[420px] gap-2.5 overflow-y-auto pr-1">
@@ -158,7 +158,7 @@ export default function DataTransfer() {
  </div>
  </div>
 
- <div className="lg:pl-2">
+ <div className="lg:pl-2 min-w-0">
  <p className="text-[14px] font-bold text-ink-900 dark:text-white ">Select Service / Department</p>
  <p className="mt-0.5 text-[12.5px] text-ink-400 dark:text-ink-500 ">Choose where your data should be sent.</p>
  <div className="mt-4 flex items-center gap-2.5 rounded-xl border border-ink-200 dark:border-white/20 bg-white dark:bg-[#000000] px-3.5 py-2.5 text-ink-400 dark:text-ink-500 focus-within:border-ink-400 dark:focus-within:border-white/40 :border-white/40 ">
@@ -202,7 +202,7 @@ export default function DataTransfer() {
  {/* STEP 2 — review */}
  {step === 1 && (
  <div className="mt-7 animate-fade">
- <div className="grid gap-4 lg:grid-cols-2">
+ <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
  <div className="rounded-2xl border border-ink-100 dark:border-white/10 bg-ink-50/40 dark:bg-white/5 p-5">
  <p className="text-[13px] font-bold uppercase tracking-wide text-ink-400 dark:text-ink-500 ">Sharing with</p>
  <div className="mt-3 flex items-center gap-3.5">
@@ -299,7 +299,7 @@ export default function DataTransfer() {
  <p className="mt-0.5 text-[13px] text-ink-400 dark:text-ink-500 ">Every department you have granted data access to. Revoke anytime.</p>
  </div>
  </div>
- <div className="mt-4 grid gap-3 sm:grid-cols-2">
+ <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
  {consents.length === 0 && (
  <Card className="p-6 sm:col-span-2">
  <p className="text-center text-[13px] text-ink-400 dark:text-ink-500 ">No consents granted yet. Complete a transfer above to create one.</p>

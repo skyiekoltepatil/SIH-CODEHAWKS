@@ -13,7 +13,7 @@ export default function Benefits() {
  right={<Btn variant="outline" icon="doc">Download Summary</Btn>}
  />
 
- <div className="grid gap-4 sm:grid-cols-3">
+ <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
  {[
  { v: "4", l: "Active benefits", i: "check", t: "green" },
  { v: "₹5,06,000", l: "Annual entitlement value", i: "rupee", t: "blue" },
@@ -29,12 +29,12 @@ export default function Benefits() {
  ))}
  </div>
 
- <Card className="mt-6 p-6">
- <div className="flex items-center justify-between">
+ <Card className="mt-6 p-4 sm:p-6">
+ <div className="flex flex-wrap items-center justify-between gap-2">
  <h2 className="text-[16px] font-bold text-ink-900 dark:text-white ">Active Benefits</h2>
  <span className="nums rounded-full bg-verd-50 px-3 py-1 text-[12px] font-bold text-verd-700">{benefits.length} active</span>
  </div>
- <div className="mt-4 grid gap-3 sm:grid-cols-2">
+ <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
  {benefits.map((b) => (
  <div key={b.key} className="group rounded-2xl border border-ink-100 dark:border-white/10 p-5 transition-all hover:border-ink-200 dark:border-white/20 hover:shadow-[0_10px_28px_-14px_rgba(16,31,60,0.25)]">
  <div className="flex items-start gap-4">

@@ -438,7 +438,7 @@ export default function Profile() {
  }
  />
 
- <Card className="grid gap-0 overflow-hidden p-0 lg:grid-cols-[260px_1fr]">
+ <Card className="grid grid-cols-1 gap-0 overflow-hidden p-0 lg:grid-cols-[260px_1fr]">
  {/* Sub navigation */}
  <aside className="border-b border-ink-100 dark:border-white/10 bg-ink-50/40 dark:bg-white/5 p-4 lg:border-b-0 lg:border-r">
  <div className="hide-scrollbar flex gap-1 overflow-x-auto lg:flex-col">
@@ -459,11 +459,11 @@ export default function Profile() {
  </aside>
 
  {/* Content */}
- <div className="p-6 sm:p-8">
+ <div className="min-w-0 p-4 sm:p-8">
  {/* ---------------- BASIC ---------------- */}
  {tab === "basic" && (
  <Section title="Personal Details" desc="Establishes your identity across all government services.">
- <div className="grid gap-3 sm:grid-cols-2">
+ <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
  <div className="rounded-xl border border-ink-100 dark:border-white/10 bg-ink-50/50 dark:bg-white/5 px-4 py-3 sm:col-span-2">
  <div className="flex items-center gap-4">
  <button
@@ -494,7 +494,7 @@ export default function Profile() {
  <EField label="Mobile Number" icon="phone" maxLength={10} path="basic.mobile" value={get("basic", "mobile")} onChange={setPath} error={errors["basic.mobile"]} placeholder="10-digit mobile" />
  <EField label="Email ID" icon="doc" type="email" path="basic.email" value={get("basic", "email")} onChange={setPath} error={errors["basic.email"]} placeholder="you@example.com" />
  </div>
- <div className="mt-4 grid gap-3 sm:grid-cols-2">
+ <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
  <OtpVerify
  title="Mobile verification (OTP)"
  verified={!!data.basic?.mobileVerified}
@@ -519,7 +519,7 @@ export default function Profile() {
  {/* ---------------- IDENTITY ---------------- */}
  {tab === "identity" && (
  <Section title="Identity & Aadhaar e-KYC" desc="Sensitive numbers are always encrypted (AES-256-GCM) before storage and masked on screen.">
- <div className="grid gap-3 sm:grid-cols-2">
+ <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
  <EField label="Aadhaar Number" icon="id" maxLength={12} path="identity.docNumber" value={get("identity", "docNumber")} onChange={setPath} error={errors["identity.docNumber"]} placeholder="12-digit Aadhaar"
  hint={get("identity", "docNumber") ? `Displayed as ${maskAadhaar(get("identity", "docNumber"))}` : undefined} />
  <div className="rounded-xl border border-ink-100 dark:border-white/10 bg-white dark:bg-[#000000] px-4 py-3">
@@ -559,7 +559,7 @@ export default function Profile() {
  {/* ---------------- ADDRESS ---------------- */}
  {tab === "address" && (
  <Section title="Address" desc="Used for scheme eligibility (domicile) and delivery of benefits.">
- <div className="grid gap-3 sm:grid-cols-2">
+ <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
  <EField label="House / Flat, Street" icon="home2" path="address.line1" value={get("address", "line1")} onChange={setPath} error={errors["address.line1"]} />
  <EField label="Village / Town / City" icon="city" path="address.village" value={get("address", "village")} onChange={setPath} error={errors["address.village"]} />
  <EField label="District" icon="city" path="address.district" value={get("address", "district")} onChange={setPath} error={errors["address.district"]} />
@@ -573,7 +573,7 @@ export default function Profile() {
  {/* ---------------- BANK ---------------- */}
  {tab === "bank" && (
  <Section title="Bank Details" desc="Account numbers are encrypted at rest. DBT benefits are credited to this account.">
- <div className="grid gap-3 sm:grid-cols-2">
+ <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
  <EField label="Account Holder" icon="user" path="bank.accountHolder" value={get("bank", "accountHolder")} onChange={setPath} error={errors["bank.accountHolder"]} />
  <EField label="Bank Name" icon="bank" path="bank.bankName" value={get("bank", "bankName")} onChange={setPath} error={errors["bank.bankName"]} />
  <EField label="Account Number" icon="bank" path="bank.accountNumber" value={get("bank", "accountNumber")} onChange={setPath} error={errors["bank.accountNumber"]}
@@ -603,7 +603,7 @@ export default function Profile() {
  {/* ---------------- FAMILY ---------------- */}
  {tab === "family" && (
  <Section title="Family Members" desc="Required for income-linked schemes and family benefit cards.">
- <div className="grid gap-3 sm:grid-cols-2">
+ <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
  <EField label="Father's Name" icon="user" path="family.fatherName" value={get("family", "fatherName")} onChange={setPath} />
  <EField label="Mother's Name" icon="user" path="family.motherName" value={get("family", "motherName")} onChange={setPath} />
  <EField label="Guardian (if applicable)" icon="users" path="family.guardianName" value={get("family", "guardianName")} onChange={setPath} />
@@ -615,7 +615,7 @@ export default function Profile() {
  {/* ---------------- EDUCATION ---------------- */}
  {tab === "education" && (
  <Section title="Education & Employment" desc="Used for scholarships, skill programmes and employment schemes.">
- <div className="grid gap-3 sm:grid-cols-2">
+ <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
  <EField label="Highest Qualification" icon="grad" path="education.level" value={get("education", "level")} onChange={setPath} placeholder="e.g. Bachelor of Engineering" />
  <EField label="Institution" icon="building" path="education.institution" value={get("education", "institution")} onChange={setPath} />
  <EField label="Passing Year" icon="clock" maxLength={4} path="education.passingYear" value={get("education", "passingYear")} onChange={setPath} placeholder="e.g. 2026" />
@@ -634,7 +634,7 @@ export default function Profile() {
  <input type="file" className="hidden" accept="image/*,.pdf" disabled={vaultBusy} onChange={handleVaultUpload} />
  </label>
 
- <div className="mt-5 grid gap-3 sm:grid-cols-2">
+ <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
  {vault.length === 0 && (
  <div className="rounded-2xl border border-dashed border-ink-200 dark:border-white/20 bg-ink-50/40 dark:bg-white/5 p-8 text-center sm:col-span-2">
  <p className="text-[13.5px] font-semibold text-ink-500 dark:text-ink-400 ">No documents yet</p>
@@ -674,7 +674,7 @@ export default function Profile() {
  {tab === "security" && (
  <Section title="Security & Privacy" desc="Manage your password, data export and account deletion (DPDP Act rights).">
  {/* Password change */}
- <form onSubmit={changePw} className="grid gap-3 sm:grid-cols-3">
+ <form onSubmit={changePw} className="grid grid-cols-1 gap-3 sm:grid-cols-3">
  <div className="rounded-xl border border-ink-100 dark:border-white/10 bg-white dark:bg-[#000000] px-4 py-3">
  <label className="text-[12px] font-medium text-ink-400 dark:text-ink-500 ">Current password</label>
  <input type="password" required value={pwForm.current} onChange={(e) => setPwForm((p) => ({ ...p, current: e.target.value }))}
@@ -696,7 +696,7 @@ export default function Profile() {
  </form>
 
  {/* DPDP rights */}
- <div className="mt-6 grid gap-3 sm:grid-cols-2">
+ <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
  <div className="rounded-2xl border border-ink-100 dark:border-white/10 bg-ink-50/50 dark:bg-white/5 p-5">
  <IconTile icon="doc" tone="blue" />
  <p className="mt-3 text-[14px] font-bold text-ink-900 dark:text-white ">Download my data</p>

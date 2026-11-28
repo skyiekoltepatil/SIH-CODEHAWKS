@@ -1520,7 +1520,7 @@ Here is a summary of your updated personal records:
       </div>
 
       {/* Outer Card: History Sidebar on the Left, AI Chat Window on the Right */}
-      <div className="w-full rounded-2xl border border-ink-100 dark:border-white/10 bg-white dark:bg-[#0c0c0c] shadow-xs flex h-[780px] lg:h-[840px] max-h-[calc(100vh-140px)] min-h-[640px] overflow-hidden relative">
+      <div className="w-full rounded-2xl border border-ink-100 dark:border-white/10 bg-white dark:bg-[#0c0c0c] shadow-xs flex h-[calc(100dvh-144px)] sm:h-[760px] lg:h-[840px] max-h-[calc(100dvh-132px)] min-h-[460px] sm:min-h-[560px] overflow-hidden relative">
         {/* Mobile Backdrop */}
         {isMobileHistoryOpen && (
           <div

@@ -163,7 +163,7 @@ export default function AuditLogs() {
  {loading ? (
  <div className="p-10 text-center text-[13px] text-ink-400 dark:text-ink-500 ">Loading audit logs…</div>
  ) : (
- <div className="overflow-x-auto">
+ <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Account audit logs">
  <table className="w-full text-left text-[13px]">
  <thead className="border-b border-ink-100 dark:border-white/10 bg-ink-50/50 dark:bg-white/5 text-[11px] uppercase tracking-wider text-ink-500 dark:text-ink-400 ">
  <tr>

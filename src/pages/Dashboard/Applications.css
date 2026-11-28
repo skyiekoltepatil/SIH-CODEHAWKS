@@ -1027,3 +1027,39 @@
   margin: 0;
   font-weight: normal;
 }
+
+@media (max-width: 900px) {
+  .acs-grid {
+    grid-template-columns: 1fr;
+  }
+  .acs-stepper,
+  .acs-documents,
+  .acs-actions {
+    grid-column: 1;
+    grid-row: auto;
+  }
+}
+
+@media (max-width: 640px) {
+  .applications-container {
+    padding: 14px 12px;
+  }
+  .section-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .search-box {
+    width: 100%;
+  }
+  .help-drawer-content {
+    width: min(400px, 100vw);
+    padding: 16px;
+  }
+  .help-popover {
+    width: min(280px, calc(100vw - 2rem));
+  }
+  .step-tooltip {
+    width: min(200px, calc(100vw - 3rem));
+  }
+}
