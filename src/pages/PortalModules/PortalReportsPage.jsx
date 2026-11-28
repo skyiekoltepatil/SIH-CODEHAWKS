@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Download, FileText, CheckCircle2, Clock, Users, ArrowUpRight, ArrowDownRight } from 'lucide-react';
+import CustomSelect from '../../components/CustomSelect';
 import { usePortalOps } from '../../context/PortalOpsContext';
 import { downloadFile } from '../../services/portalOpsStore';
 import {
@@ -397,7 +398,7 @@ export default function PortalReportsPage({ roleLabel = 'Admin' }) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <select
+          <CustomSelect
             value={period}
             onChange={(e) => setPeriod(e.target.value)}
             aria-label="Report period"
@@ -405,7 +406,7 @@ export default function PortalReportsPage({ roleLabel = 'Admin' }) {
           >
             <option value="Last 6 Months">Last 6 Months</option>
             <option value="Last 30 Days">Last 30 Days</option>
-          </select>
+          </CustomSelect>
           <button
             type="button"
             onClick={exportReport}

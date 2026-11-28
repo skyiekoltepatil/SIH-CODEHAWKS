@@ -1,5 +1,6 @@
 import { useContext, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import CustomSelect from '../../components/CustomSelect';
 import {
   User,
   Building2,
@@ -13,7 +14,6 @@ import {
   Clock,
   AlertTriangle,
   Search,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Download,
@@ -472,7 +472,7 @@ export default function PortalProfilePage({ roleLabel = 'Admin' }) {
                   <label htmlFor="ep-gender" className="mb-1.5 block text-[12.5px] font-semibold text-slate-700 dark:text-slate-200">
                     Gender
                   </label>
-                  <select
+                  <CustomSelect
                     id="ep-gender"
                     value={draft.gender}
                     onChange={(e) => setDraft((d) => ({ ...d, gender: e.target.value }))}
@@ -481,7 +481,7 @@ export default function PortalProfilePage({ roleLabel = 'Admin' }) {
                     <option value="Male">Male</option>
                     <option value="Female">Female</option>
                     <option value="Other">Other</option>
-                  </select>
+                  </CustomSelect>
                 </div>
               </div>
 
@@ -605,7 +605,7 @@ export default function PortalProfilePage({ roleLabel = 'Admin' }) {
                   profile.status === 'Active' ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600'
                 }`}
               />
-              <select
+              <CustomSelect
                 value={profile.status}
                 onChange={(e) => {
                   const nextStatus = e.target.value;
@@ -613,13 +613,12 @@ export default function PortalProfilePage({ roleLabel = 'Admin' }) {
                   notify(`Duty availability updated to ${nextStatus}`, 'emerald');
                 }}
                 aria-label="Profile duty status"
-                className="appearance-none rounded-full border border-emerald-200 bg-emerald-50 py-2 pr-9 pl-9 text-[13px] font-bold text-emerald-700 outline-none dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300 cursor-pointer"
+                className="rounded-full border border-emerald-200 bg-emerald-50 py-2 pr-3.5 pl-9 text-[13px] font-bold text-emerald-700 outline-none dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300 cursor-pointer"
               >
                 <option value="Active">Active</option>
                 <option value="On Duty">On Duty</option>
                 <option value="In Review">In Review</option>
-              </select>
-              <ChevronDown className="pointer-events-none absolute right-3 h-4 w-4 text-emerald-700 dark:text-emerald-300" />
+              </CustomSelect>
             </div>
           </div>
         </div>
@@ -819,19 +818,16 @@ export default function PortalProfilePage({ roleLabel = 'Admin' }) {
               <section className="flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-6 shadow-2xs dark:border-white/10 dark:bg-[#0b101d] lg:col-span-6">
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="text-[16px] font-bold text-slate-900 dark:text-white">Verification Overview</h3>
-                  <div className="relative inline-flex items-center">
-                    <select
-                      value={overviewPeriod}
-                      onChange={(e) => setOverviewPeriod(e.target.value)}
-                      aria-label="Profile overview period"
-                      className="appearance-none rounded-lg border border-slate-200 bg-slate-50/70 py-1 pr-7 pl-2.5 text-[11.5px] font-semibold text-slate-700 outline-none dark:border-white/15 dark:bg-white/5 dark:text-slate-200 cursor-pointer"
-                    >
-                      <option value="Last 7 Days">Last 7 Days</option>
-                      <option value="Last 30 Days">Last 30 Days</option>
-                      <option value="All Time">All Time</option>
-                    </select>
-                    <ChevronDown className="pointer-events-none absolute right-2 h-3 w-3 text-slate-400" />
-                  </div>
+                  <CustomSelect
+                    value={overviewPeriod}
+                    onChange={(e) => setOverviewPeriod(e.target.value)}
+                    aria-label="Profile overview period"
+                    className="rounded-lg border border-slate-200 bg-slate-50/70 py-1 pr-2.5 pl-2.5 text-[11.5px] font-semibold text-slate-700 outline-none dark:border-white/15 dark:bg-white/5 dark:text-slate-200 cursor-pointer"
+                  >
+                    <option value="Last 7 Days">Last 7 Days</option>
+                    <option value="Last 30 Days">Last 30 Days</option>
+                    <option value="All Time">All Time</option>
+                  </CustomSelect>
                 </div>
 
                 <div className="my-auto grid grid-cols-1 items-center gap-4 pt-4 sm:grid-cols-[minmax(0,1.25fr)_minmax(0,0.85fr)]">
@@ -1120,37 +1116,31 @@ export default function PortalProfilePage({ roleLabel = 'Admin' }) {
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5">
-              <div className="relative inline-flex items-center">
-                <select
-                  value={actModule}
-                  onChange={(e) => {
-                    setActModule(e.target.value);
-                    setActPage(1);
-                  }}
-                  aria-label="Filter activity by module"
-                  className="appearance-none rounded-xl border border-slate-200 bg-white py-2 pr-8 pl-3 text-[12.5px] font-semibold text-slate-700 outline-none dark:border-white/15 dark:bg-[#0b101d] dark:text-slate-200 cursor-pointer"
-                >
-                  <option value="All Modules">All Modules</option>
-                  <option value="Verification Hub">Verification Hub</option>
-                  <option value="Applications">Applications</option>
-                  <option value="Scheme Management">Scheme Management</option>
-                  <option value="System">System</option>
-                </select>
-                <ChevronDown className="pointer-events-none absolute right-2.5 h-3.5 w-3.5 text-slate-400" />
-              </div>
+              <CustomSelect
+                value={actModule}
+                onChange={(e) => {
+                  setActModule(e.target.value);
+                  setActPage(1);
+                }}
+                aria-label="Filter activity by module"
+                className="rounded-xl border border-slate-200 bg-white py-2 pr-3 pl-3 text-[12.5px] font-semibold text-slate-700 outline-none dark:border-white/15 dark:bg-[#0b101d] dark:text-slate-200 cursor-pointer"
+              >
+                <option value="All Modules">All Modules</option>
+                <option value="Verification Hub">Verification Hub</option>
+                <option value="Applications">Applications</option>
+                <option value="Scheme Management">Scheme Management</option>
+                <option value="System">System</option>
+              </CustomSelect>
 
-              <div className="relative inline-flex items-center">
-                <select
-                  value={actPeriod}
-                  onChange={(e) => setActPeriod(e.target.value)}
-                  aria-label="Filter activity timeframe"
-                  className="appearance-none rounded-xl border border-slate-200 bg-white py-2 pr-8 pl-3 text-[12.5px] font-semibold text-slate-700 outline-none dark:border-white/15 dark:bg-[#0b101d] dark:text-slate-200 cursor-pointer"
-                >
-                  <option value="Last 30 Days">Last 30 Days</option>
-                  <option value="Last 7 Days">Last 7 Days</option>
-                </select>
-                <ChevronDown className="pointer-events-none absolute right-2.5 h-3.5 w-3.5 text-slate-400" />
-              </div>
+              <CustomSelect
+                value={actPeriod}
+                onChange={(e) => setActPeriod(e.target.value)}
+                aria-label="Filter activity timeframe"
+                className="rounded-xl border border-slate-200 bg-white py-2 pr-3 pl-3 text-[12.5px] font-semibold text-slate-700 outline-none dark:border-white/15 dark:bg-[#0b101d] dark:text-slate-200 cursor-pointer"
+              >
+                <option value="Last 30 Days">Last 30 Days</option>
+                <option value="Last 7 Days">Last 7 Days</option>
+              </CustomSelect>
 
               <button
                 type="button"

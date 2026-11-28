@@ -1,5 +1,6 @@
 import { useContext, useMemo, useRef, useState } from 'react';
 import { Search, UserPlus, CheckCircle2, Clock, X, SlidersHorizontal } from 'lucide-react';
+import CustomSelect from '../../components/CustomSelect';
 import { AuthContext } from '../../context/AuthContext';
 import { usePortalOps } from '../../context/PortalOpsContext';
 
@@ -104,7 +105,7 @@ export default function PortalCitizensPage({ roleLabel = 'Admin', canAdd = true 
 
         <div className="inline-flex items-center gap-2 shrink-0 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 dark:border-white/15 dark:bg-white/5">
           <SlidersHorizontal className="h-3.5 w-3.5 text-slate-500" />
-          <select
+          <CustomSelect
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
             aria-label="Filter citizens by verification status"
@@ -113,7 +114,7 @@ export default function PortalCitizensPage({ roleLabel = 'Admin', canAdd = true 
             <option value="All">Filters: All</option>
             <option value="Verified">Verified</option>
             <option value="Pending">Pending</option>
-          </select>
+          </CustomSelect>
         </div>
       </div>
 
