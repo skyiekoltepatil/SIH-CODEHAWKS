@@ -141,7 +141,7 @@ export default function PortalApplicationsPage({ roleLabel = 'Admin' }) {
         </div>
 
         {detailTab === 'applicant' && (
-          <div className="grid gap-6 rounded-2xl border border-slate-200/90 bg-white p-6 shadow-2xs dark:border-white/10 dark:bg-[#0b101d] md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-6 rounded-2xl border border-slate-200/90 bg-white p-4 sm:p-6 shadow-2xs dark:border-white/10 dark:bg-[#0b101d] md:grid-cols-2">
             <div className="flex items-start gap-4">
               <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-300">
                 <User className="h-7 w-7" />
@@ -218,7 +218,7 @@ export default function PortalApplicationsPage({ roleLabel = 'Admin' }) {
             <p className="break-all rounded-xl bg-slate-50 p-3 font-mono text-[12px] dark:bg-white/5">
               SHA-256 Digest: {selectedApp.docHash}
             </p>
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
                 <p className="mb-1.5 text-[12px] font-bold text-slate-500">DPDP Permitted Scope</p>
                 <div className="flex flex-wrap gap-1.5">

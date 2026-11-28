@@ -385,7 +385,7 @@ export default function PortalProfilePage({ roleLabel = 'Admin' }) {
           onSubmit={saveProfileChanges}
           className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-2xs dark:border-white/10 dark:bg-[#0b101d]"
         >
-          <div className="grid gap-8 md:grid-cols-12">
+          <div className="grid grid-cols-1 gap-8 md:grid-cols-12">
             {/* Avatar Column */}
             <div className="flex flex-col items-center justify-center border-b border-slate-100 pb-6 md:col-span-4 md:border-r md:border-b-0 md:pr-6 md:pb-0 dark:border-white/10">
               <img
@@ -411,8 +411,8 @@ export default function PortalProfilePage({ roleLabel = 'Admin' }) {
             </div>
 
             {/* Form Inputs Column */}
-            <div className="space-y-4 md:col-span-8">
-              <div className="grid gap-4 sm:grid-cols-2">
+            <div className="min-w-0 space-y-4 md:col-span-8">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
                   <label htmlFor="ep-name" className="mb-1.5 block text-[12.5px] font-semibold text-slate-700 dark:text-slate-200">
                     Full Name <span className="text-rose-500">*</span>
@@ -657,7 +657,7 @@ export default function PortalProfilePage({ roleLabel = 'Admin' }) {
       {/* Tab 1: Overview (Personal Information + Official Assignment + Image 2 Donut Operational Snapshot & Quick Actions) */}
       {activeTab === 'overview' && (
         <div className="space-y-6">
-          <div className="grid gap-6 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             {/* Personal Information Card */}
             <section className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-2xs dark:border-white/10 dark:bg-[#0b101d]">
               <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3.5 dark:border-white/10">
@@ -745,7 +745,7 @@ export default function PortalProfilePage({ roleLabel = 'Admin' }) {
 
           {/* Operational Snapshot matching Panel 7 + Image 2 Donut Graph */}
           <div className="space-y-5">
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <div className="flex items-center gap-3.5 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-2xs dark:border-white/10 dark:bg-[#0b101d]">
                 <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-500/15 dark:text-blue-400">
                   <FileText className="h-5 w-5" />
@@ -787,9 +787,9 @@ export default function PortalProfilePage({ roleLabel = 'Admin' }) {
               </div>
             </div>
 
-            <div className="grid gap-6 lg:grid-cols-12">
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
               {/* Verification Trend Area Chart */}
-              <section className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-2xs dark:border-white/10 dark:bg-[#0b101d] lg:col-span-6">
+              <section className="min-w-0 rounded-2xl border border-slate-200/90 bg-white p-4 sm:p-6 shadow-2xs dark:border-white/10 dark:bg-[#0b101d] lg:col-span-6">
                 <h3 className="text-[16px] font-bold text-slate-900 dark:text-white">Verification Trend</h3>
                 <p className="text-[12px] text-slate-500 dark:text-slate-400">Daily verification clearances completed</p>
                 <div className="mt-3 w-full">
@@ -834,7 +834,7 @@ export default function PortalProfilePage({ roleLabel = 'Admin' }) {
                   </div>
                 </div>
 
-                <div className="my-auto grid items-center gap-4 pt-4 sm:grid-cols-[minmax(0,1.25fr)_minmax(0,0.85fr)]">
+                <div className="my-auto grid grid-cols-1 items-center gap-4 pt-4 sm:grid-cols-[minmax(0,1.25fr)_minmax(0,0.85fr)]">
                   <div className="flex items-center justify-center">
                     <RadarChart
                       data={statusRadarData}
@@ -881,7 +881,7 @@ export default function PortalProfilePage({ roleLabel = 'Admin' }) {
             {/* Quick Actions Strip matching Panel 7 & uploaded Quick Actions image */}
             <section className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-2xs dark:border-white/10 dark:bg-[#0b101d]">
               <h3 className="text-[15px] font-bold text-slate-900 dark:text-white">Quick Actions</h3>
-              <div className="mt-3.5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="mt-3.5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <Link
                   to={`${basePath}/verification`}
                   className="group flex flex-col items-center justify-center gap-2 rounded-xl border border-slate-200/90 bg-white px-4 py-4 text-center shadow-2xs transition-all hover:border-blue-300 hover:bg-blue-50/40 dark:border-white/10 dark:bg-white/[0.03] dark:hover:border-blue-500/40"
@@ -926,7 +926,7 @@ export default function PortalProfilePage({ roleLabel = 'Admin' }) {
 
       {/* Tab 2: Official Details (Panel 2) */}
       {activeTab === 'official' && (
-        <div className="grid gap-6 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           <section className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-2xs dark:border-white/10 dark:bg-[#0b101d]">
             <div className="flex items-center gap-2.5 border-b border-slate-100 pb-3.5 dark:border-white/10">
               <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-50 text-blue-600 dark:bg-blue-500/15 dark:text-blue-400">
@@ -1008,7 +1008,7 @@ export default function PortalProfilePage({ roleLabel = 'Admin' }) {
             </div>
           )}
 
-          <div className="grid gap-6 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             {/* My Role Card */}
             <section className="flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-6 shadow-2xs dark:border-white/10 dark:bg-[#0b101d]">
               <div>
@@ -1083,7 +1083,7 @@ export default function PortalProfilePage({ roleLabel = 'Admin' }) {
           {/* Assigned Permissions Grid */}
           <section className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-2xs dark:border-white/10 dark:bg-[#0b101d]">
             <h2 className="text-[16px] font-bold text-slate-900 dark:text-white">Assigned Permissions</h2>
-            <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {assignedPermissions.map((perm) => (
                 <div
                   key={perm}
@@ -1244,7 +1244,7 @@ export default function PortalProfilePage({ roleLabel = 'Admin' }) {
 
       {/* Tab 5: Security (Panel 5) */}
       {activeTab === 'security' && (
-        <div className="grid gap-6 lg:grid-cols-12">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           {/* Left Security Controls */}
           <div className="space-y-4 lg:col-span-6">
             <section className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-2xs dark:border-white/10 dark:bg-[#0b101d]">
@@ -1278,7 +1278,7 @@ export default function PortalProfilePage({ roleLabel = 'Admin' }) {
                     aria-label="Current Password"
                     className="w-full rounded-xl border border-slate-200 px-3 py-2 text-[13px] outline-none focus:border-blue-600 dark:border-white/15 dark:bg-white/5"
                   />
-                  <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <input
                       type="password"
                       required

@@ -467,9 +467,9 @@ function CrypMeshVisualizer({
       </div>
 
       {/* Interactive Orbital CrypMesh SVG + HTML Floating Nodes */}
-      <div className="relative z-10 my-2 flex items-center justify-between gap-2">
+      <div className="relative z-10 my-2 grid grid-cols-2 items-stretch gap-2 sm:flex sm:items-center sm:justify-between">
         {/* Left Vault Shards Column */}
-        <div className="z-10 flex w-[136px] shrink-0 flex-col gap-1.5 sm:w-[152px]">
+        <div className="z-10 flex min-w-0 flex-col gap-1.5 sm:w-[152px] sm:shrink-0">
           {VAULT_SOURCE_SHARDS.map((shard) => (
             <div
               key={shard.id}
@@ -631,7 +631,7 @@ function CrypMeshVisualizer({
         </div>
 
         {/* Right Column: Interactive 4 Ministry Endpoints */}
-        <div className="z-10 flex w-[132px] shrink-0 flex-col gap-1.5 sm:w-[144px]">
+        <div className="z-10 flex min-w-0 flex-col gap-1.5 sm:w-[144px] sm:shrink-0">
           {departments.map((d) => {
             const isSelected = activeDept?.id === d.id;
             return (
@@ -1015,7 +1015,7 @@ export default function PortalDataTransferPage({ roleLabel = 'Admin' }) {
       </div>
 
       {/* Top Row: CrypMesh Holographic Visualizer + Linked Departments */}
-      <div className="grid gap-5 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         <CrypMeshVisualizer
           departments={ops.departments}
           selectedDeptId={selectedBridgeDeptId}
@@ -1025,7 +1025,7 @@ export default function PortalDataTransferPage({ roleLabel = 'Admin' }) {
         />
 
         {/* Right: Linked Departments */}
-        <section className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-2xs dark:border-white/10 dark:bg-[#0b101d] lg:col-span-5">
+        <section className="min-w-0 rounded-2xl border border-slate-200/90 bg-white p-4 sm:p-5 shadow-2xs dark:border-white/10 dark:bg-[#0b101d] lg:col-span-5">
           <div className="mb-3.5 flex items-center justify-between gap-2">
             <h2 className="text-[16px] font-bold text-slate-900 dark:text-white">Linked Departments</h2>
             <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-emerald-600 dark:text-emerald-400">
@@ -1103,7 +1103,7 @@ export default function PortalDataTransferPage({ roleLabel = 'Admin' }) {
       </div>
 
       {/* Middle Row: 4 Smooth Feathered Sparkline KPI Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <TransferKpiCard
           icon={ArrowLeftRight}
           iconClass="bg-blue-50 text-blue-600 ring-1 ring-blue-100 dark:bg-blue-500/15 dark:text-blue-400 dark:ring-blue-500/20"
@@ -1656,7 +1656,7 @@ export default function PortalDataTransferPage({ roleLabel = 'Admin' }) {
                 <TransferStatusBadge status={inspectRow.status} />
               </div>
 
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="rounded-xl border border-emerald-200/70 bg-emerald-50/40 p-3.5 dark:border-emerald-500/25 dark:bg-emerald-500/10">
                   <p className="mb-2 text-[11.5px] font-bold uppercase text-emerald-700 dark:text-emerald-400">
                     Permitted Fields ({inspectRow.allowedFields.length})
