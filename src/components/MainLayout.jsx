@@ -9,7 +9,7 @@ export default function MainLayout() {
     <>
       <TopBar />
       <Navbar />
-      <div id="app-container" style={{ minHeight: 'calc(100vh - 140px)', display: 'flex', flexDirection: 'column' }}>
+      <div id="app-container" className="flex w-full min-w-0 flex-1 flex-col" style={{ minHeight: 'calc(100dvh - 140px)' }}>
         <Outlet />
       </div>
       <Footer />
