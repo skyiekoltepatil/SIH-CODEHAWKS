@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { Link } from 'react-router-dom';
+import CustomSelect from './CustomSelect';
 import Icon from './icons.jsx';
 import { Emblem, Avatar } from './Header.jsx';
 import { Btn } from './ui.jsx';
@@ -316,8 +317,9 @@ export default function AIAssistantDrawer({ isOpen, onClose, initialQuery = '' }
           </div>
 
           <div className="flex items-center gap-1.5">
-            <select
+            <CustomSelect
               value={selectedLang}
+              aria-label="Select AI assistant language"
               onChange={(e) => {
                 setSelectedLang(e.target.value);
                 localStorage.setItem('site_language', e.target.value);
@@ -329,7 +331,7 @@ export default function AIAssistantDrawer({ isOpen, onClose, initialQuery = '' }
                   {lang.native}
                 </option>
               ))}
-            </select>
+            </CustomSelect>
             <Link
               to="/dashboard/ai-assistant"
               onClick={onClose}

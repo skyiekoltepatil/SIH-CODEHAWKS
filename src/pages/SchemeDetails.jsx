@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
+import CustomSelect from '../components/CustomSelect';
 import { schemesData } from '../data';
 import './SchemeDetails.css';
 
@@ -381,11 +382,11 @@ export default function SchemeDetails() {
                 <p>Enter basic details to check if you are eligible under PM-JAY.</p>
                 <div className="form-group">
                   <label>State</label>
-                  <select><option>Select State</option></select>
+                  <CustomSelect className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-[13.5px] text-slate-700 dark:border-white/15 dark:bg-white/5 dark:text-slate-200"><option>Select State</option></CustomSelect>
                 </div>
                 <div className="form-group">
                   <label>Household Category</label>
-                  <select><option>Select Category</option></select>
+                  <CustomSelect className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-[13.5px] text-slate-700 dark:border-white/15 dark:bg-white/5 dark:text-slate-200"><option>Select Category</option></CustomSelect>
                 </div>
                 <div className="form-group">
                   <label>Ration Card Number (Optional)</label>
@@ -602,15 +603,15 @@ export default function SchemeDetails() {
               <div className="fh-filters">
                 <div className="form-group">
                   <label>State</label>
-                  <select><option>Select State</option></select>
+                  <CustomSelect className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-[13.5px] text-slate-700 dark:border-white/15 dark:bg-white/5 dark:text-slate-200"><option>Select State</option></CustomSelect>
                 </div>
                 <div className="form-group">
                   <label>District</label>
-                  <select><option>Select District</option></select>
+                  <CustomSelect className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-[13.5px] text-slate-700 dark:border-white/15 dark:bg-white/5 dark:text-slate-200"><option>Select District</option></CustomSelect>
                 </div>
                 <div className="form-group">
                   <label>Specialty</label>
-                  <select><option>Select Specialty</option></select>
+                  <CustomSelect className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-[13.5px] text-slate-700 dark:border-white/15 dark:bg-white/5 dark:text-slate-200"><option>Select Specialty</option></CustomSelect>
                 </div>
                 <button className="primary-btn-fixed">Find Hospitals &rarr;</button>
               </div>

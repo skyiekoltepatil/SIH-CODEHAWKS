@@ -1,11 +1,11 @@
 import { useContext, useMemo, useState } from 'react';
+import CustomSelect from '../../components/CustomSelect';
 import {
   Layers,
   CheckCircle2,
   Clock,
   AlertTriangle,
   Search,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Eye,
@@ -1062,23 +1062,20 @@ export default function PortalVerificationHub({ roleLabel = 'Admin' }) {
                   />
                 </div>
 
-                <div className="relative inline-flex items-center">
-                  <select
-                    value={statusFilter}
-                    onChange={(e) => {
-                      setStatusFilter(e.target.value);
-                      setPage(1);
-                    }}
-                    aria-label="Filter verifications by status"
-                    className="appearance-none rounded-xl border border-slate-200 bg-white py-1.5 pr-8 pl-3 text-[12.5px] font-semibold text-slate-700 outline-none hover:border-slate-300 dark:border-white/15 dark:bg-[#0b101d] dark:text-slate-200 cursor-pointer"
-                  >
-                    <option value="All">All Verifications</option>
-                    <option value="Verified">Verified</option>
-                    <option value="Pending Review">Pending Review</option>
-                    <option value="Flagged">Flagged</option>
-                  </select>
-                  <ChevronDown className="pointer-events-none absolute right-2.5 h-3.5 w-3.5 text-slate-400" />
-                </div>
+                <CustomSelect
+                  value={statusFilter}
+                  onChange={(e) => {
+                    setStatusFilter(e.target.value);
+                    setPage(1);
+                  }}
+                  aria-label="Filter verifications by status"
+                  className="rounded-xl border border-slate-200 bg-white py-1.5 pr-3 pl-3 text-[12.5px] font-semibold text-slate-700 outline-none hover:border-slate-300 dark:border-white/15 dark:bg-[#0b101d] dark:text-slate-200 cursor-pointer"
+                >
+                  <option value="All">All Verifications</option>
+                  <option value="Verified">Verified</option>
+                  <option value="Pending Review">Pending Review</option>
+                  <option value="Flagged">Flagged</option>
+                </CustomSelect>
               </div>
             </div>
 
@@ -1283,19 +1280,16 @@ export default function PortalVerificationHub({ roleLabel = 'Admin' }) {
           <section className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-2xs dark:border-white/10 dark:bg-[#0b101d]">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-[16px] font-bold text-slate-900 dark:text-white">Verification Overview</h2>
-              <div className="relative inline-flex items-center">
-                <select
-                  value={overviewPeriod}
-                  onChange={(e) => setOverviewPeriod(e.target.value)}
-                  aria-label="Verification overview period"
-                  className="appearance-none rounded-lg border border-slate-200 bg-slate-50/70 py-1 pr-7 pl-2.5 text-[11.5px] font-semibold text-slate-700 outline-none dark:border-white/15 dark:bg-white/5 dark:text-slate-200 cursor-pointer"
-                >
-                  <option value="Last 7 Days">Last 7 Days</option>
-                  <option value="Last 30 Days">Last 30 Days</option>
-                  <option value="All Time">All Time</option>
-                </select>
-                <ChevronDown className="pointer-events-none absolute right-2 h-3 w-3 text-slate-400" />
-              </div>
+              <CustomSelect
+                value={overviewPeriod}
+                onChange={(e) => setOverviewPeriod(e.target.value)}
+                aria-label="Verification overview period"
+                className="rounded-lg border border-slate-200 bg-slate-50/70 py-1 pr-2.5 pl-2.5 text-[11.5px] font-semibold text-slate-700 outline-none dark:border-white/15 dark:bg-white/5 dark:text-slate-200 cursor-pointer"
+              >
+                <option value="Last 7 Days">Last 7 Days</option>
+                <option value="Last 30 Days">Last 30 Days</option>
+                <option value="All Time">All Time</option>
+              </CustomSelect>
             </div>
 
             <div className="mt-4 flex flex-col items-center gap-4">
@@ -1475,7 +1469,7 @@ export default function PortalVerificationHub({ roleLabel = 'Admin' }) {
                 <label htmlFor="nv-type" className="mb-1 block font-semibold text-slate-700 dark:text-slate-200">
                   Verification Type
                 </label>
-                <select
+                <CustomSelect
                   id="nv-type"
                   value={newForm.typeLabel}
                   onChange={(e) => setNewForm((f) => ({ ...f, typeLabel: e.target.value }))}
@@ -1485,7 +1479,7 @@ export default function PortalVerificationHub({ roleLabel = 'Admin' }) {
                   <option value="Document Verification">Document Verification</option>
                   <option value="Life Certificate">Life Certificate</option>
                   <option value="Eligibility Verification">Eligibility Verification</option>
-                </select>
+                </CustomSelect>
               </div>
 
               <div>

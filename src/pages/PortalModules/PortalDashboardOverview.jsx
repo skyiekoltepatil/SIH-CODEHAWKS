@@ -1,6 +1,7 @@
 import { useContext, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { FileText, Clock, CheckCircle2, XCircle, ChevronDown, Users, ArrowUpRight, ArrowDownRight } from 'lucide-react';
+import CustomSelect from '../../components/CustomSelect';
+import { FileText, Clock, CheckCircle2, XCircle, Users, ArrowUpRight, ArrowDownRight } from 'lucide-react';
 import { AuthContext } from '../../context/AuthContext';
 import { usePortalOps } from '../../context/PortalOpsContext';
 import indiaGovBanner from '../../assets/india_gov_banner.jpg';
@@ -631,18 +632,15 @@ export default function PortalDashboardOverview({ roleMode = 'admin' }) {
           </p>
         </div>
 
-        <div className="relative inline-flex items-center">
-          <select
-            value={range}
-            onChange={(e) => setRange(e.target.value)}
-            aria-label="Select dashboard reporting period"
-            className="appearance-none rounded-xl border border-slate-200 bg-white py-2 pl-4 pr-9 text-[13px] font-semibold text-slate-700 shadow-2xs outline-none hover:border-slate-300 dark:border-white/15 dark:bg-[#0b101d] dark:text-slate-200 cursor-pointer"
-          >
-            <option value="Last 30 Days">Last 30 Days</option>
-            <option value="Last 6 Months">Last 6 Months</option>
-          </select>
-          <ChevronDown className="pointer-events-none absolute right-3 h-4 w-4 text-slate-400" />
-        </div>
+        <CustomSelect
+          value={range}
+          onChange={(e) => setRange(e.target.value)}
+          aria-label="Select dashboard reporting period"
+          className="rounded-xl border border-slate-200 bg-white py-2 pl-4 pr-3.5 text-[13px] font-semibold text-slate-700 shadow-2xs outline-none hover:border-slate-300 dark:border-white/15 dark:bg-[#0b101d] dark:text-slate-200 cursor-pointer"
+        >
+          <option value="Last 30 Days">Last 30 Days</option>
+          <option value="Last 6 Months">Last 6 Months</option>
+        </CustomSelect>
       </div>
 
       {/* Hero Welcome Banner Card */}

@@ -1,4 +1,5 @@
 import { useContext, useMemo, useRef, useState } from 'react';
+import CustomSelect from '../../components/CustomSelect';
 import {
   Users,
   UserCheck,
@@ -193,7 +194,7 @@ function AddEditUserPanel({ editingId, initialData, roles, onCancel, onSubmit })
             <label htmlFor="au-role" className="mb-1.5 block text-[12.5px] font-semibold">
               Role <span className="text-rose-500">*</span>
             </label>
-            <select
+            <CustomSelect
               id="au-role"
               value={form.role}
               onChange={(e) => setForm((f) => ({ ...f, role: e.target.value }))}
@@ -204,13 +205,13 @@ function AddEditUserPanel({ editingId, initialData, roles, onCancel, onSubmit })
                   {r.name}
                 </option>
               ))}
-            </select>
+            </CustomSelect>
           </div>
           <div>
             <label htmlFor="au-dept" className="mb-1.5 block text-[12.5px] font-semibold">
               Department <span className="text-rose-500">*</span>
             </label>
-            <select
+            <CustomSelect
               id="au-dept"
               value={form.department}
               onChange={(e) => setForm((f) => ({ ...f, department: e.target.value }))}
@@ -224,13 +225,13 @@ function AddEditUserPanel({ editingId, initialData, roles, onCancel, onSubmit })
               <option value="Verification">Verification</option>
               <option value="IT Cell">IT Cell</option>
               <option value="System">System</option>
-            </select>
+            </CustomSelect>
           </div>
           <div>
             <label htmlFor="au-jur" className="mb-1.5 block text-[12.5px] font-semibold">
               Jurisdiction
             </label>
-            <select
+            <CustomSelect
               id="au-jur"
               value={form.jurisdiction}
               onChange={(e) => setForm((f) => ({ ...f, jurisdiction: e.target.value }))}
@@ -241,7 +242,7 @@ function AddEditUserPanel({ editingId, initialData, roles, onCancel, onSubmit })
               <option value="Nashik District">Nashik District</option>
               <option value="Mumbai City">Mumbai City</option>
               <option value="Maharashtra State">Maharashtra State</option>
-            </select>
+            </CustomSelect>
           </div>
 
           <label className="flex items-center gap-2.5 pt-2 text-[13px] font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
@@ -293,7 +294,7 @@ function PermissionsMatrixPanel({
           <span className="text-[13px] font-semibold text-slate-500">
             {canManageRoles ? 'Editing Permissions For:' : 'Viewing Permissions For:'}
           </span>
-          <select
+          <CustomSelect
             value={roleName}
             onChange={(e) => onSelectRole(e.target.value)}
             aria-label="Select role to view permissions"
@@ -304,7 +305,7 @@ function PermissionsMatrixPanel({
                 {r.name}
               </option>
             ))}
-          </select>
+          </CustomSelect>
         </div>
 
         {canManageRoles ? (
@@ -441,7 +442,7 @@ function VerificationReviewPanel({ req, roles, canManageRoles, isUserRecord, onB
               </dt>
               <dd className="text-right font-semibold text-slate-900 dark:text-white">
                 {canManageRoles ? (
-                  <select
+                  <CustomSelect
                     value={grantedRole}
                     onChange={(e) => setGrantedRole(e.target.value)}
                     aria-label="Assign role to officer"
@@ -452,7 +453,7 @@ function VerificationReviewPanel({ req, roles, canManageRoles, isUserRecord, onB
                         {r.name}
                       </option>
                     ))}
-                  </select>
+                  </CustomSelect>
                 ) : (
                   req.roleRequested
                 )}
@@ -1273,7 +1274,7 @@ export default function PortalUsersPage({ roleLabel = 'Admin' }) {
               />
             </search>
 
-            <select
+            <CustomSelect
               value={roleFilter}
               onChange={(e) => {
                 setRoleFilter(e.target.value);
@@ -1288,9 +1289,9 @@ export default function PortalUsersPage({ roleLabel = 'Admin' }) {
                   {r.name}
                 </option>
               ))}
-            </select>
+            </CustomSelect>
 
-            <select
+            <CustomSelect
               value={statusFilter}
               onChange={(e) => {
                 setStatusFilter(e.target.value);
@@ -1303,7 +1304,7 @@ export default function PortalUsersPage({ roleLabel = 'Admin' }) {
               <option value="Active">Active</option>
               <option value="Inactive">Inactive</option>
               <option value="Suspended">Suspended</option>
-            </select>
+            </CustomSelect>
           </div>
 
           <div
@@ -1762,7 +1763,7 @@ export default function PortalUsersPage({ roleLabel = 'Admin' }) {
               ))}
             </div>
 
-            <select
+            <CustomSelect
               value={verifDeptFilter}
               onChange={(e) => setVerifDeptFilter(e.target.value)}
               aria-label="Filter onboarding requests by department"
@@ -1774,7 +1775,7 @@ export default function PortalUsersPage({ roleLabel = 'Admin' }) {
               <option value="Revenue">Revenue</option>
               <option value="Education">Education</option>
               <option value="Rural Development">Rural Development</option>
-            </select>
+            </CustomSelect>
           </div>
 
           <div
@@ -2029,7 +2030,7 @@ export default function PortalUsersPage({ roleLabel = 'Admin' }) {
         <form onSubmit={handleAssignSubmit} className="mt-4 space-y-4">
           <div>
             <label htmlFor="as-person" className="mb-1.5 block text-[12.5px] font-semibold">Select Person / Officer</label>
-            <select
+            <CustomSelect
               id="as-person"
               value={assignForm.userId}
               onChange={(e) => {
@@ -2048,7 +2049,7 @@ export default function PortalUsersPage({ roleLabel = 'Admin' }) {
                   {u.name} ({u.officerId || u.id} · Current: {u.role})
                 </option>
               ))}
-            </select>
+            </CustomSelect>
           </div>
 
           {selectedAssignPerson && (
@@ -2064,7 +2065,7 @@ export default function PortalUsersPage({ roleLabel = 'Admin' }) {
 
           <div>
             <label htmlFor="as-role" className="mb-1.5 block text-[12.5px] font-semibold">Assign Specific Role</label>
-            <select
+            <CustomSelect
               id="as-role"
               value={assignForm.role}
               onChange={(e) => setAssignForm((f) => ({ ...f, role: e.target.value }))}
@@ -2075,7 +2076,7 @@ export default function PortalUsersPage({ roleLabel = 'Admin' }) {
                   {r.name} — {r.shortAccess || r.accessLevel}
                 </option>
               ))}
-            </select>
+            </CustomSelect>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

@@ -1,4 +1,5 @@
 import { useContext, useEffect, useMemo, useState } from 'react';
+import CustomSelect from '../../components/CustomSelect';
 import {
   ArrowLeftRight,
   ShieldCheck,
@@ -15,7 +16,6 @@ import {
   MoreVertical,
   ChevronLeft,
   ChevronRight,
-  ChevronDown,
   Zap,
   Files,
   X,
@@ -1182,32 +1182,31 @@ export default function PortalDataTransferPage({ roleLabel = 'Admin' }) {
           <div className="flex flex-wrap items-center gap-2.5">
             <div className="relative flex items-center">
               <Calendar className="pointer-events-none absolute left-3 h-3.5 w-3.5 text-slate-500" />
-              <select
+              <CustomSelect
                 value={periodFilter}
                 onChange={(e) => {
                   setPeriodFilter(e.target.value);
                   setPage(1);
                 }}
                 aria-label="Filter transfers by time period"
-                className="appearance-none rounded-xl border border-slate-200 bg-white py-2 pr-8 pl-8.5 text-[12.5px] font-semibold text-slate-700 outline-none transition hover:border-slate-300 focus:border-blue-500 dark:border-white/15 dark:bg-white/5 dark:text-slate-200 cursor-pointer"
+                className="rounded-xl border border-slate-200 bg-white py-2 pr-3 pl-8.5 text-[12.5px] font-semibold text-slate-700 outline-none transition hover:border-slate-300 focus:border-blue-500 dark:border-white/15 dark:bg-white/5 dark:text-slate-200 cursor-pointer"
               >
                 <option value="Last 7 Days">Last 7 Days</option>
                 <option value="Last 30 Days">Last 30 Days</option>
                 <option value="All Time">All Time</option>
-              </select>
-              <ChevronDown className="pointer-events-none absolute right-2.5 h-3.5 w-3.5 text-slate-400" />
+              </CustomSelect>
             </div>
 
             <div className="relative flex items-center">
               <Filter className="pointer-events-none absolute left-3 h-3.5 w-3.5 text-slate-500" />
-              <select
+              <CustomSelect
                 value={deptFilter}
                 onChange={(e) => {
                   setDeptFilter(e.target.value);
                   setPage(1);
                 }}
                 aria-label="Filter transfers by department"
-                className="appearance-none rounded-xl border border-slate-200 bg-white py-2 pr-8 pl-8.5 text-[12.5px] font-semibold text-slate-700 outline-none transition hover:border-slate-300 focus:border-blue-500 dark:border-white/15 dark:bg-white/5 dark:text-slate-200 cursor-pointer"
+                className="rounded-xl border border-slate-200 bg-white py-2 pr-3 pl-8.5 text-[12.5px] font-semibold text-slate-700 outline-none transition hover:border-slate-300 focus:border-blue-500 dark:border-white/15 dark:bg-white/5 dark:text-slate-200 cursor-pointer"
               >
                 <option value="All Departments">All Departments</option>
                 {ops.departments.map((d) => (
@@ -1215,8 +1214,7 @@ export default function PortalDataTransferPage({ roleLabel = 'Admin' }) {
                     {d.name}
                   </option>
                 ))}
-              </select>
-              <ChevronDown className="pointer-events-none absolute right-2.5 h-3.5 w-3.5 text-slate-400" />
+              </CustomSelect>
             </div>
 
             <div className="relative">
@@ -1539,8 +1537,9 @@ export default function PortalDataTransferPage({ roleLabel = 'Admin' }) {
                 <label className="mb-1.5 block text-[12px] font-semibold text-slate-700 dark:text-slate-300">
                   Target Department Gateway
                 </label>
-                <select
+                <CustomSelect
                   value={draftTransfer.targetPortal}
+                  aria-label="Target Department Gateway"
                   onChange={(e) => setDraftTransfer((p) => ({ ...p, targetPortal: e.target.value }))}
                   className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-[13px] font-semibold text-slate-800 outline-none focus:border-blue-500 dark:border-white/15 dark:bg-white/5 dark:text-white"
                 >
@@ -1549,7 +1548,7 @@ export default function PortalDataTransferPage({ roleLabel = 'Admin' }) {
                       {d.name} ({getDeptShortCode(d.name)})
                     </option>
                   ))}
-                </select>
+                </CustomSelect>
               </div>
 
               <div>

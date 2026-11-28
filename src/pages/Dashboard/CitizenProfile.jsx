@@ -1,5 +1,6 @@
 import { useState, useEffect, useContext, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
+import CustomSelect from '../../components/CustomSelect';
 import { AuthContext } from '../../context/AuthContext';
 import { useAuth } from '../../context/BCAuthContext';
 import { db } from '../../firebase';
@@ -271,14 +272,20 @@ function Field({
         {optional && <span className="cp-optional">(optional)</span>}
       </label>
       {options ? (
-        <select value={value || ''} onChange={(e) => onChange(e.target.value)} disabled={disabled}>
+        <CustomSelect
+          value={value || ''}
+          onChange={(e) => onChange(e.target.value)}
+          disabled={disabled}
+          aria-label={label}
+          className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-[13.5px] text-slate-800 dark:border-white/15 dark:bg-white/5 dark:text-slate-100"
+        >
           <option value="">Select…</option>
           {options.map((o) => (
             <option key={o} value={o}>
               {o}
             </option>
           ))}
-        </select>
+        </CustomSelect>
       ) : type === 'textarea' ? (
         <textarea
           rows={2}

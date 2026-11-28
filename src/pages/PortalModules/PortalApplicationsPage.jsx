@@ -1,4 +1,5 @@
 import { useContext, useMemo, useState } from 'react';
+import CustomSelect from '../../components/CustomSelect';
 import {
   Search,
   ArrowLeft,
@@ -290,7 +291,7 @@ export default function PortalApplicationsPage({ roleLabel = 'Admin' }) {
 
           <div className="inline-flex shrink-0 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 dark:border-white/15 dark:bg-white/5">
             <SlidersHorizontal className="h-3.5 w-3.5 text-slate-500" />
-            <select
+            <CustomSelect
               value={priorityFilter}
               onChange={(e) => setPriorityFilter(e.target.value)}
               aria-label="Filter applications by SLA priority"
@@ -299,7 +300,7 @@ export default function PortalApplicationsPage({ roleLabel = 'Admin' }) {
               <option value="All">Filters: All</option>
               <option value="High SLA">High SLA Priority</option>
               <option value="Standard">Standard SLA</option>
-            </select>
+            </CustomSelect>
           </div>
         </div>
 

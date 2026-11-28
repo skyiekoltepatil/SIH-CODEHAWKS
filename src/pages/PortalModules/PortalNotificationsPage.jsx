@@ -1,5 +1,6 @@
 import { useContext, useRef, useState } from 'react';
 import { Bell, Plus, X, Megaphone } from 'lucide-react';
+import CustomSelect from '../../components/CustomSelect';
 import { AuthContext } from '../../context/AuthContext';
 import { usePortalOps } from '../../context/PortalOpsContext';
 
@@ -205,7 +206,7 @@ export default function PortalNotificationsPage({ roleLabel = 'Admin', canCreate
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label htmlFor="ntf-cat" className="mb-1 block text-[12.5px] font-semibold">Category</label>
-              <select
+              <CustomSelect
                 id="ntf-cat"
                 value={form.category}
                 onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}
@@ -214,11 +215,11 @@ export default function PortalNotificationsPage({ roleLabel = 'Admin', canCreate
                 <option value="System">System</option>
                 <option value="Scheme Update">Scheme Update</option>
                 <option value="Maintenance">Maintenance</option>
-              </select>
+              </CustomSelect>
             </div>
             <div>
               <label htmlFor="ntf-aud" className="mb-1 block text-[12.5px] font-semibold">Audience</label>
-              <select
+              <CustomSelect
                 id="ntf-aud"
                 value={form.audience}
                 onChange={(e) => setForm((f) => ({ ...f, audience: e.target.value }))}
@@ -227,7 +228,7 @@ export default function PortalNotificationsPage({ roleLabel = 'Admin', canCreate
                 <option value="Citizens">Citizens</option>
                 <option value="Officers">Officers</option>
                 <option value="All">All Users</option>
-              </select>
+              </CustomSelect>
             </div>
           </div>
           <div>

@@ -1,4 +1,5 @@
 import { useContext, useState } from 'react';
+import CustomSelect from '../../components/CustomSelect';
 import { RefreshCw, Copy, Check, KeyRound, Play, Download } from 'lucide-react';
 import { AuthContext } from '../../context/AuthContext';
 import { usePortalOps } from '../../context/PortalOpsContext';
@@ -110,7 +111,7 @@ export default function PortalSettingsPage({ roleLabel = 'Admin' }) {
                 </div>
                 <div>
                   <label htmlFor="st-landing" className="mb-1 block text-[12.5px] font-semibold">Default Landing Page</label>
-                  <select
+                  <CustomSelect
                     id="st-landing"
                     disabled={!isAdmin}
                     value={form.defaultLandingPage}
@@ -121,11 +122,11 @@ export default function PortalSettingsPage({ roleLabel = 'Admin' }) {
                     <option value="Verification Hub">Verification Hub</option>
                     <option value="Applications">Applications</option>
                     <option value="My Profile">My Profile</option>
-                  </select>
+                  </CustomSelect>
                 </div>
                 <div>
                   <label htmlFor="st-lang" className="mb-1 block text-[12.5px] font-semibold">Default Language</label>
-                  <select
+                  <CustomSelect
                     id="st-lang"
                     disabled={!isAdmin}
                     value={form.defaultLanguage}
@@ -135,11 +136,11 @@ export default function PortalSettingsPage({ roleLabel = 'Admin' }) {
                     <option value="English">English</option>
                     <option value="Hindi">हिन्दी (Hindi)</option>
                     <option value="Marathi">मराठी (Marathi)</option>
-                  </select>
+                  </CustomSelect>
                 </div>
                 <div>
                   <label htmlFor="st-time" className="mb-1 block text-[12.5px] font-semibold">Session Timeout</label>
-                  <select
+                  <CustomSelect
                     id="st-time"
                     disabled={!isAdmin}
                     value={form.sessionTimeout}
@@ -149,7 +150,7 @@ export default function PortalSettingsPage({ roleLabel = 'Admin' }) {
                     <option value="15 minutes">15 minutes</option>
                     <option value="30 minutes">30 minutes</option>
                     <option value="60 minutes">60 minutes</option>
-                  </select>
+                  </CustomSelect>
                 </div>
                 {isAdmin && (
                   <button

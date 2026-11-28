@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Search, Download, ShieldCheck } from 'lucide-react';
+import CustomSelect from '../../components/CustomSelect';
 import { usePortalOps } from '../../context/PortalOpsContext';
 import { downloadFile } from '../../services/portalOpsStore';
 
@@ -83,7 +84,7 @@ export default function PortalAuditLogsPage({ roleLabel = 'Admin' }) {
           />
         </search>
 
-        <select
+        <CustomSelect
           value={actionFilter}
           onChange={(e) => setActionFilter(e.target.value)}
           aria-label="Filter by module"
@@ -96,9 +97,9 @@ export default function PortalAuditLogsPage({ roleLabel = 'Admin' }) {
           <option value="Data Transfer">Data Transfer</option>
           <option value="Schemes & Services">Schemes</option>
           <option value="Users & Roles">Users &amp; Roles</option>
-        </select>
+        </CustomSelect>
 
-        <select
+        <CustomSelect
           value={timeRange}
           onChange={(e) => setTimeRange(e.target.value)}
           aria-label="Filter audit log timeframe"
@@ -107,7 +108,7 @@ export default function PortalAuditLogsPage({ roleLabel = 'Admin' }) {
           <option value="Last 7 days">Last 7 days</option>
           <option value="Last 30 days">Last 30 days</option>
           <option value="All Time">All Time</option>
-        </select>
+        </CustomSelect>
       </div>
 
       {/* Audit Table matching screenshot */}
