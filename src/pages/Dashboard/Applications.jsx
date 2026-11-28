@@ -1,5 +1,6 @@
 import { useLocation } from 'react-router-dom';
 import React, { useState, useEffect, useContext } from 'react';
+import CustomSelect from '../../components/CustomSelect';
 import { AuthContext } from '../../context/AuthContext';
 import { db } from '../../firebase';
 import { collection, getDocs } from 'firebase/firestore';
@@ -104,8 +105,9 @@ export default function Applications() {
     <div className="applications-container">
       <div className="section-header">
         <h3>Schemes Applied & Details</h3>
-        <select
+        <CustomSelect
           value={filter}
+          aria-label="Filter applications by status"
           onChange={(e) => setFilter(e.target.value)}
           className="filter-select"
         >
@@ -113,7 +115,7 @@ export default function Applications() {
           <option value="Approved">Approved</option>
           <option value="Pending">Pending</option>
           <option value="Rejected">Rejected</option>
-        </select>
+        </CustomSelect>
       </div>
 
       <div className="table-card">
@@ -523,15 +525,16 @@ export default function Applications() {
         <div className="table-footer">
           <div className="pagination-info">
             Rows per page:
-            <select
+            <CustomSelect
               value={rowsPerPage}
+              aria-label="Rows per page"
               onChange={(e) => setRowsPerPage(Number(e.target.value))}
               className="rows-select"
             >
               <option value={5}>5</option>
               <option value={10}>10</option>
               <option value={20}>20</option>
-            </select>
+            </CustomSelect>
           </div>
         </div>
       </div>
