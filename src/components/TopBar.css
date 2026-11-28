@@ -4,11 +4,12 @@
   align-items: center;
   background-color: #0c5999;
   color: white;
-  padding: 4px 3rem;
+  padding: 4px 2.5rem;
   font-family: Arial, sans-serif;
   font-size: 0.85rem;
-  position: static; /* Static positioning means it scrolls out of view */
+  position: relative;
   z-index: 60;
+  gap: 0.75rem;
 }
 
 .topbar-left {
@@ -69,30 +70,167 @@
 }
 
 .language-selector {
+  position: relative;
   margin-left: 4px;
 }
 
-.language-selector select {
+.language-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   background: transparent;
-  border: 1px solid white;
+  border: 1px solid rgba(255, 255, 255, 0.85);
   color: white;
   height: 32px;
-  padding: 0 8px;
-  border-radius: 4px;
+  padding: 0 10px;
+  border-radius: 6px;
   cursor: pointer;
-  outline: none;
   font-weight: 600;
+  font-size: 0.82rem;
+  white-space: nowrap;
+  transition: background 0.15s ease;
 }
 
-.language-selector select option {
-  color: var(--text-main);
+.language-trigger:hover {
+  background: rgba(255, 255, 255, 0.12);
 }
 
-/* Make it responsive */
+.language-chevron {
+  font-size: 0.65rem;
+  transition: transform 0.15s ease;
+}
+
+.language-chevron.open {
+  transform: rotate(180deg);
+}
+
+.language-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 152px;
+  max-width: calc(100vw - 1.5rem);
+  list-style: none;
+  margin: 0;
+  padding: 6px;
+  border-radius: 12px;
+  background: #ffffff;
+  color: #0f172a;
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  box-shadow: 0 14px 32px rgba(15, 23, 42, 0.18);
+  z-index: 120;
+}
+
+html.dark .language-menu {
+  background: #0b101d;
+  color: #f8fafc;
+  border-color: rgba(255, 255, 255, 0.15);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.55);
+}
+
+.language-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 38px;
+  padding: 6px 10px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.language-option:hover {
+  background: rgba(12, 89, 153, 0.08);
+}
+
+html.dark .language-option:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.language-option.active {
+  background: #0c5999;
+  color: #ffffff;
+}
+
+.language-check {
+  width: 14px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+/* Make it responsive: compact single-row bar on phones & tablets */
+@media (max-width: 1024px) {
+  .topbar {
+    padding: 6px 1rem;
+  }
+}
+
 @media (max-width: 768px) {
   .topbar {
-    padding: 8px 1rem;
-    flex-direction: column;
-    gap: 12px;
+    padding: 6px 0.75rem;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+  .topbar-left {
+    gap: 0.5rem;
+    min-width: 0;
+    flex: 1;
+  }
+  .emblem-logo {
+    height: 22px;
+    flex-shrink: 0;
+  }
+  .gov-text {
+    font-size: 0.65rem;
+    line-height: 1.15;
+    min-width: 0;
+  }
+  .gov-text span {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .topbar-right {
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .topbar-icon-btn {
+    width: 36px;
+    height: 36px;
+    font-size: 0.9rem;
+  }
+  .language-selector {
+    margin-left: 0;
+  }
+  .language-trigger {
+    height: 36px;
+    padding: 0 8px;
+    font-size: 0.78rem;
+  }
+}
+
+@media (max-width: 420px) {
+  .topbar {
+    padding: 5px 0.5rem;
+    gap: 6px;
+  }
+  .topbar-icon-btn {
+    width: 34px;
+    height: 34px;
+    font-size: 0.85rem;
+  }
+  .language-trigger {
+    height: 34px;
+    padding: 0 7px;
+    font-size: 0.74rem;
   }
 }
