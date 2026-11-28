@@ -1227,11 +1227,43 @@ html.dark .btn-outline:hover {
 
 /* Floating widget adjustments */
 .floating-chat-widget {
-  max-width: 380px;
+  width: min(430px, calc(100vw - 2rem));
+  height: min(615px, calc(100dvh - 2.5rem));
 }
 
-.floating-chat-widget .chat-container {
-  height: 420px;
+dialog.floating-chat-panel {
+  position: fixed;
+  inset-block-start: auto;
+  inset-inline-start: auto;
+  inset-block-end: 1.25rem;
+  inset-inline-end: 1.25rem;
+  margin: 0;
+  padding: 0;
+  z-index: 94;
+}
+
+dialog.floating-chat-panel:where([open], :popover-open) {
+  display: flex;
+  flex-direction: column;
+}
+
+@media (max-width: 640px) {
+  .floating-chat-widget {
+    width: calc(100vw - 1.5rem);
+    height: min(560px, calc(100dvh - 2rem));
+  }
+
+  dialog.floating-chat-panel {
+    inset-block-end: 0.75rem;
+    inset-inline-end: 0.75rem;
+  }
+}
+
+.floating-ai-trigger button:focus-visible,
+dialog.floating-chat-panel button:focus-visible,
+dialog.floating-chat-panel a:focus-visible {
+  outline: 2px solid #60a5fa;
+  outline-offset: 2px;
 }
 
 /* Content Pages (About, Services) */
