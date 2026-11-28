@@ -1,7 +1,7 @@
 import { useContext, useState, useEffect, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
-import { db } from '../firebase';
+import { db, auth } from '../firebase';
 import { collection, onSnapshot, query, orderBy, writeBatch, doc } from 'firebase/firestore';
 import praamanIcon from '../assets/Praamanprotallogo.svg';
 import logoTextLight from '../assets/logo-text-light.png';
@@ -9,7 +9,7 @@ import logoTextDark from '../assets/logo-text-dark.png';
 import defaultUserAvatar from '../assets/user.jpg';
 
 export default function Navbar() {
-  const { isLoggedIn, user, logout } = useContext(AuthContext);
+  const { isLoggedIn, user, role, logout } = useContext(AuthContext);
   const location = useLocation();
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [isNotificationOpen, setIsNotificationOpen] = useState(false);
@@ -40,9 +40,11 @@ export default function Navbar() {
   }, []);
 
   useEffect(() => {
-    if (!user) {
-      setNotifications([]);
-      setUnreadCount(0);
+    if (!user || user.isDemoSession || !auth.currentUser) {
+      queueMicrotask(() => {
+        setNotifications([]);
+        setUnreadCount(0);
+      });
       return;
     }
 
@@ -51,39 +53,46 @@ export default function Navbar() {
       orderBy('timestamp', 'desc')
     );
 
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      const notifs = [];
-      let unread = 0;
-      const thirtyDaysAgo = Date.now() - 30 * 24 * 60 * 60 * 1000;
-      const batch = writeBatch(db);
-      let batchHasOps = false;
+    const unsubscribe = onSnapshot(
+      q,
+      (snapshot) => {
+        const notifs = [];
+        let unread = 0;
+        const thirtyDaysAgo = Date.now() - 30 * 24 * 60 * 60 * 1000;
+        const batch = writeBatch(db);
+        let batchHasOps = false;
 
-      snapshot.forEach((docSnap) => {
-        const data = docSnap.data();
-        const timestampMs = data.timestamp?.seconds ? data.timestamp.seconds * 1000 : Date.now();
-        
-        if (timestampMs < thirtyDaysAgo) {
-          batch.delete(docSnap.ref);
-          batchHasOps = true;
-        } else {
-          notifs.push({ id: docSnap.id, ...data });
-          if (!data.read) unread++;
+        snapshot.forEach((docSnap) => {
+          const data = docSnap.data();
+          const timestampMs = data.timestamp?.seconds ? data.timestamp.seconds * 1000 : Date.now();
+
+          if (timestampMs < thirtyDaysAgo) {
+            batch.delete(docSnap.ref);
+            batchHasOps = true;
+          } else {
+            notifs.push({ id: docSnap.id, ...data });
+            if (!data.read) unread++;
+          }
+        });
+
+        if (batchHasOps) {
+          batch.commit().catch(console.error);
         }
-      });
-      
-      if (batchHasOps) {
-        batch.commit().catch(console.error);
+
+        setNotifications(notifs);
+        setUnreadCount(unread);
+      },
+      () => {
+        setNotifications([]);
+        setUnreadCount(0);
       }
-      
-      setNotifications(notifs);
-      setUnreadCount(unread);
-    });
+    );
 
     return () => unsubscribe();
   }, [user]);
 
   const handleMarkAllRead = async () => {
-    if (!user || unreadCount === 0) return;
+    if (!user || unreadCount === 0 || !auth.currentUser) return;
 
     try {
       const batch = writeBatch(db);
@@ -99,9 +108,12 @@ export default function Navbar() {
     }
   };
 
+  const dashboardHomePath =
+    role === 'admin' ? '/admin' : role === 'officer' ? '/officer' : '/dashboard';
+
   const isActive = (path) => {
-    if (path === '/dashboard') {
-      return location.pathname.startsWith('/dashboard') ? 'nav-link active' : 'nav-link';
+    if (path === dashboardHomePath) {
+      return location.pathname.startsWith(dashboardHomePath) ? 'nav-link active' : 'nav-link';
     }
     return location.pathname === path ? 'nav-link active' : 'nav-link';
   };
@@ -123,8 +135,8 @@ export default function Navbar() {
           <Link to="/about" className={isActive('/about')}>
             About Us
           </Link>
-          <Link to="/dashboard" className={isActive('/dashboard')}>
-            Dashboard
+          <Link to={dashboardHomePath} className={isActive(dashboardHomePath)}>
+            {role === 'admin' ? 'Admin Console' : role === 'officer' ? 'Officer Desk' : 'Dashboard'}
           </Link>
           <Link to="/schemes" className={isActive('/schemes')}>
             Schemes
@@ -229,7 +241,7 @@ export default function Navbar() {
                             try {
                               const ref = doc(db, 'users', user.uid, 'notifications', notif.id);
                               await writeBatch(db).update(ref, { read: true }).commit();
-                            } catch (err) {}
+                            } catch {}
                           }}
                           style={{
                             padding: '15px',
@@ -336,37 +348,63 @@ export default function Navbar() {
                   </div>
                   <div className="dropdown-divider"></div>
                   <ul className="dropdown-menu-list">
-                    <li>
-                      <Link to="/dashboard/citizen-profile" onClick={() => setIsAuthModalOpen(false)}>
-                        <i className="fa-solid fa-user" style={{ color: '#3b82f6' }}></i> User
-                        Profile
-                      </Link>
-                    </li>
-                    <li>
-                      <Link
-                        to="/dashboard/profile"
-                        state={{ highlightSection: 'security' }}
-                        onClick={() => setIsAuthModalOpen(false)}
-                      >
-                        <i className="fa-solid fa-lock" style={{ color: '#64748b' }}></i> Change
-                        Password
-                      </Link>
-                    </li>
-                    <li>
-                      <Link to="/dashboard/id-card" onClick={() => setIsAuthModalOpen(false)}>
-                        <i className="fa-solid fa-id-badge" style={{ color: '#3b82f6' }}></i>{' '}
-                        Virtual ID Card
-                      </Link>
-                    </li>
-                    <li>
-                      <Link
-                        to="/dashboard/audit-log"
-                        onClick={() => setIsAuthModalOpen(false)}
-                      >
-                        <i className="fa-solid fa-clock-rotate-left" style={{ color: '#10b981' }}></i>{' '}
-                        Data Access History
-                      </Link>
-                    </li>
+                    {role === 'officer' && (
+                      <li>
+                        <Link to="/officer" onClick={() => setIsAuthModalOpen(false)}>
+                          <i className="fa-solid fa-briefcase" style={{ color: '#0f766e' }}></i> Officer
+                          Desk
+                        </Link>
+                      </li>
+                    )}
+                    {role === 'admin' && (
+                      <li>
+                        <Link to="/admin" onClick={() => setIsAuthModalOpen(false)}>
+                          <i className="fa-solid fa-shield-halved" style={{ color: '#2563eb' }}></i>{' '}
+                          Admin Control Plane
+                        </Link>
+                      </li>
+                    )}
+                    {role === 'citizen' && (
+                      <>
+                        <li>
+                          <Link to="/dashboard" onClick={() => setIsAuthModalOpen(false)}>
+                            <i className="fa-solid fa-gauge" style={{ color: '#0f2447' }}></i> Citizen
+                            Dashboard
+                          </Link>
+                        </li>
+                        <li>
+                          <Link to="/dashboard/citizen-profile" onClick={() => setIsAuthModalOpen(false)}>
+                            <i className="fa-solid fa-user" style={{ color: '#3b82f6' }}></i> User
+                            Profile
+                          </Link>
+                        </li>
+                        <li>
+                          <Link
+                            to="/dashboard/profile"
+                            state={{ highlightSection: 'security' }}
+                            onClick={() => setIsAuthModalOpen(false)}
+                          >
+                            <i className="fa-solid fa-lock" style={{ color: '#64748b' }}></i> Change
+                            Password
+                          </Link>
+                        </li>
+                        <li>
+                          <Link to="/dashboard/id-card" onClick={() => setIsAuthModalOpen(false)}>
+                            <i className="fa-solid fa-id-badge" style={{ color: '#3b82f6' }}></i>{' '}
+                            Virtual ID Card
+                          </Link>
+                        </li>
+                        <li>
+                          <Link
+                            to="/dashboard/audit-log"
+                            onClick={() => setIsAuthModalOpen(false)}
+                          >
+                            <i className="fa-solid fa-clock-rotate-left" style={{ color: '#10b981' }}></i>{' '}
+                            Data Access History
+                          </Link>
+                        </li>
+                      </>
+                    )}
                     <li>
                       <button
                         onClick={() => {
