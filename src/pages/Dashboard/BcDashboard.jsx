@@ -6,6 +6,7 @@ import { Btn, Card, IconTile, LinkMore, ProgressRing, SectionHead, StatusPill } 
 import { useAuth } from "../../context/BCAuthContext.jsx";
 import { fmtDateTime } from "../../services/bharatBackend.js";
 import bannerImg from "../../assets/india_gov_banner.jpg";
+import defaultUserAvatar from "../../assets/user.jpg";
 /* Mirror of Profile's completion calculation so dashboard & profile agree */
 const PROFILE_SECTIONS = [
  { key: "basic", label: "Contact Information", fields: ["fullName", "dob", "gender", "mobile", "email"] },
@@ -131,7 +132,12 @@ export default function Dashboard() {
  {/* Profile completion — LIVE from backend */}
  <Card className="mt-6 p-6 sm:p-7">
  <div className="grid items-center gap-7 lg:grid-cols-[auto_1fr_auto]">
- <ProgressRing value={completion.pct} />
+ <ProgressRing
+ value={completion.pct}
+ avatarSrc={cp?.basic?.photoURL || user?.photoURL || defaultUserAvatar}
+ fallbackSrc={defaultUserAvatar}
+ avatarAlt={cp?.basic?.fullName || user?.name || "Citizen"}
+ />
  <div>
  <h2 className="text-[18px] font-bold text-ink-900 dark:text-white ">Profile Completion</h2>
  <p className="mt-1 max-w-sm text-[13px] text-ink-500 dark:text-ink-400 ">

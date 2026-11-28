@@ -96,28 +96,73 @@ export const LinkMore = ({ to = "#", children = "View All" }) => (
  </a>
 );
 
-export const ProgressRing = ({ value, size = 120, stroke = 10, tone = "#1f3d73" }) => {
+export const ProgressRing = ({
+ value,
+ size = 120,
+ stroke = 10,
+ tone = "#1f3d73",
+ avatarSrc,
+ fallbackSrc,
+ avatarAlt = "Citizen",
+}) => {
  const r = (size - stroke) / 2;
  const c = 2 * Math.PI * r;
  const [v, setV] = useState(0);
+ const [failedSrc, setFailedSrc] = useState(null);
  useEffect(() => {
  const t = setTimeout(() => setV(value), 250);
  return () => clearTimeout(t);
  }, [value]);
+ const resolvedAvatar =
+ avatarSrc && failedSrc !== avatarSrc
+ ? avatarSrc
+ : fallbackSrc && failedSrc !== fallbackSrc
+ ? fallbackSrc
+ : null;
+ const avatarInset = stroke + 4;
  return (
- <div className="relative inline-flex items-center justify-center" style={{ width: size, height: size }}>
+ <div className="relative inline-flex shrink-0 items-center justify-center" style={{ width: size, height: size }}>
  <svg width={size} height={size} className="-rotate-90">
- <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#e9edf5" strokeWidth={stroke} />
+ <circle
+ cx={size / 2}
+ cy={size / 2}
+ r={r}
+ fill="none"
+ className="stroke-[#e9edf5] dark:stroke-white/10"
+ strokeWidth={stroke}
+ />
  <circle
  cx={size / 2} cy={size / 2} r={r} fill="none" stroke={tone} strokeWidth={stroke} strokeLinecap="round"
  strokeDasharray={c} strokeDashoffset={c - (c * v) / 100}
  style={{ transition: "stroke-dashoffset 1.1s cubic-bezier(0.22,1,0.36,1)" }}
  />
  </svg>
+ {resolvedAvatar ? (
+ <>
+ <div
+ className="absolute overflow-hidden rounded-full bg-ink-50 ring-1 ring-black/5 dark:bg-white/5 dark:ring-white/15"
+ style={{ inset: avatarInset }}
+ >
+ <img
+ src={resolvedAvatar}
+ alt={avatarAlt}
+ onError={() => setFailedSrc(resolvedAvatar)}
+ className="h-full w-full object-cover object-top"
+ />
+ </div>
+ <div
+ className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 rounded-full border border-ink-100 bg-white px-2.5 py-0.5 shadow-sm dark:border-white/15 dark:bg-ink-900"
+ aria-label={`${value}% complete`}
+ >
+ <span className="nums block text-[11px] font-bold leading-tight text-ink-900 dark:text-white">{value}%</span>
+ </div>
+ </>
+ ) : (
  <div className="absolute inset-0 flex flex-col items-center justify-center">
  <span className="nums text-[26px] font-bold leading-none text-ink-900 dark:text-white ">{value}%</span>
  <span className="mt-1 text-[11px] font-medium text-ink-400 dark:text-ink-500 ">complete</span>
  </div>
+ )}
  </div>
  );
 };

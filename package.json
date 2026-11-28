@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@emailjs/browser": "^4.4.1",
+    "@svg-maps/india": "^2.0.0",
     "@visx/gradient": "^4.0.0",
     "@visx/group": "^4.0.0",
     "@visx/pattern": "^4.0.0",

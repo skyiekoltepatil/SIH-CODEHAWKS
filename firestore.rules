@@ -2,40 +2,637 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    
-    // Hackathon Easy-Mode Admin Check:
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: {userId} (Firebase Auth UID)
+    // Fields:
+    //   - uid: string (optional, <= 128 chars; if present must equal {userId}, immutable)
+    //   - email: string (optional, <= 254 chars)
+    //   - name: string (optional, <= 120 chars)
+    //   - displayName: string (optional, <= 120 chars)
+    //   - photoURL: string (optional, <= 500000 chars)
+    //   - role: string (optional; non-admins may only have 'citizen' and cannot modify)
+    //   - authMethod: string (optional, <= 120 chars)
+    //   - profileSavedAt: number | timestamp | string (optional)
+    //   - isProfileLocked: bool (optional)
+    //   - citizenProfile: map (optional, <= 40 top-level keys; AES-256-GCM encrypted fields)
+    //   - profile: map (optional, <= 40 keys)
+    //   - personalDetails: map (optional, <= 40 keys)
+    //   - contactDetails: map (optional, <= 25 keys)
+    //   - identityDetails: map (optional, <= 20 keys)
+    //   - educationDetails: map (optional, <= 25 keys)
+    //   - familyDetails: map (optional, <= 25 keys)
+    //   - bankDetails: map (optional, <= 20 keys)
+    //   - documents: map (optional, <= 30 keys; uploaded metadata & data/cloud URLs)
+    //   - createdAt: timestamp | string (optional, immutable after creation)
+    //   - updatedAt: timestamp | string (optional)
+    //
+    // Subcollection: users/{userId}/applications/{appId}
+    // Fields:
+    //   - appId: string (optional, <= 64 chars)
+    //   - uid / userId: string (optional, <= 128 chars; must equal {userId}, immutable)
+    //   - schemeId: string (required, 1..120 chars, immutable on update)
+    //   - schemeName: string (required, 1..250 chars)
+    //   - department: string (optional, <= 200 chars)
+    //   - dateApplied: string (optional, <= 64 chars)
+    //   - status: string (required, enum: Pending, Applied, In Review, Under Review, Approved, Rejected, Escalated)
+    //   - desc: string (optional, <= 1000 chars)
+    //   - currentStep: int (optional, 0..20)
+    //   - totalSteps: int (optional, 1..20)
+    //   - steps: list (optional, <= 20 map items)
+    //   - dataProtection: map (optional, <= 10 keys)
+    //   - applicantName: string (optional, <= 150 chars)
+    //   - applicantEmail: string (optional, <= 254 chars)
+    //   - applicantPhone: string (optional, <= 512 chars; AES-GCM encrypted)
+    //   - applicantAadhaar: string (optional, <= 512 chars; AES-GCM encrypted)
+    //   - applicantDob: string (optional, <= 64 chars)
+    //   - applicantAddress: string (optional, <= 1000 chars)
+    //   - academicDetails, familyIncomeDetails, bankDetails: map (optional, <= 20 keys)
+    //   - documents: list (optional, <= 20 map items)
+    //   - timestamp, createdAt, updatedAt: timestamp | string (optional; timestamp/createdAt immutable)
+    //
+    // Subcollection: users/{userId}/consents/{consentId}
+    // Fields:
+    //   - departmentId: string (required, 1..100 chars, immutable)
+    //   - departmentName: string (required, 1..200 chars, immutable)
+    //   - purpose: string (optional, <= 500 chars)
+    //   - duration: string (optional, <= 300 chars)
+    //   - fieldsShared: list<string> (optional, <= 30 items, <= 1000 chars joined)
+    //   - fieldLabels: map (optional, <= 30 keys)
+    //   - status: string (required, enum: Authorized, Revoked; Authorized -> Revoked only for non-admin)
+    //   - grantedAt: string (optional, <= 64 chars, immutable)
+    //   - revokedAt: string (optional, <= 64 chars)
+    //   - createdAt: timestamp | string (optional, immutable)
+    //
+    // Subcollection: users/{userId}/transfers/{transferId}
+    // Fields:
+    //   - departmentId: string (required, 1..100 chars)
+    //   - departmentName: string (required, 1..200 chars)
+    //   - fields: list<string> (required, 1..30 items, <= 1000 chars joined)
+    //   - snapshot: map (optional, <= 30 keys)
+    //   - status: string (required, enum: Transferred, Pending, Completed, Failed)
+    //   - createdAt: timestamp | string (optional)
+    //
+    // Subcollection: users/{userId}/documents/{docId}
+    // Fields:
+    //   - name: string (required, 1..255 chars)
+    //   - url: string (required, 8..1000000 chars, https://, http://, or data: prefix)
+    //   - size: number | null (optional, 0..52428800)
+    //   - storage: string (optional, <= 40 chars)
+    //   - uploadedAt, type, status, number, expiry, fileName: string (optional, bounded)
+    //   - createdAt: timestamp | string (optional, immutable)
+    //
+    // Subcollection: users/{userId}/dataAccessHistory/{eventId}
+    // Fields:
+    //   - type: string (required, 1..64 chars)
+    //   - status: string (required, 1..64 chars)
+    //   - title, body, tone, department, departmentId, requested, purpose, duration, consentId: string (optional, bounded)
+    //   - read: bool (optional; only field mutable by owner after creation)
+    //   - createdAt: timestamp | string (optional, immutable)
+    //
+    // Subcollection: users/{userId}/notifications/{notifId}
+    // Fields:
+    //   - type: string (required, 1..50 chars)
+    //   - message: string (required, 1..1000 chars)
+    //   - title, body: string (optional, bounded)
+    //   - read: bool (required; only field mutable by owner after creation)
+    //   - timestamp, createdAt: timestamp | string (optional, immutable)
+    //
+    // Subcollection: users/{userId}/ai_chats/{chatId}
+    // Fields:
+    //   - id: string (required, 1..128 chars; must equal {chatId}, immutable)
+    //   - userId: string (required, 1..128 chars; must equal {userId}, immutable)
+    //   - userEmail: string (optional, 0..254 chars)
+    //   - title: string (required, 1..300 chars)
+    //   - isPinned: bool (required)
+    //   - createdAt: timestamp | string (optional, <= 64 chars if string)
+    //   - updatedAt: timestamp | string (optional, <= 64 chars if string)
+    //   - messages: list<map> (required, <= 500 items; messages[0] has id, role, text)
+    //
+    // Subcollection: users/{userId}/ai_meta/{metaId}
+    // Fields:
+    //   - activeSessionId: string (required, 0..128 chars)
+    //   - updatedAt: timestamp | string (optional, <= 64 chars if string)
+    //
+    // Collection: mock_site_b/{docId}
+    //   - Read: any signed-in user; Create/Update/Delete: admin only with schema validation.
+    // Collections: mock_site_c/{docId}, mock_site_d/{docId}
+    //   - Unused by client; locked down (no client read or write).
+    //
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.uid != null;
+    }
+
+    function isAuthenticated() {
+      return isSignedIn();
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
     function isAdmin() {
-      return request.auth != null && (
-        request.auth.token.email == 'bhushankolte20@gmail.com' ||
-        request.auth.token.email == 'thatskyie7@gmail.com'
+      return isSignedIn() && (
+        ('admin' in request.auth.token && request.auth.token.admin == true) ||
+        ('role' in request.auth.token && request.auth.token.role == 'admin') ||
+        ('email_verified' in request.auth.token &&
+         request.auth.token.email_verified == true &&
+         'email' in request.auth.token &&
+         request.auth.token.email in ['bhushankolte20@gmail.com', 'thatskyie7@gmail.com'])
       );
     }
 
-    // Allow collection group query for applications across all users
-    match /{path=**}/applications/{appId} {
-      allow read, write: if request.auth != null;
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == request.auth.uid;
     }
 
+    function uidNotModified() {
+      return !('uid' in request.resource.data) ||
+        !('uid' in resource.data) ||
+        request.resource.data.uid == resource.data.uid;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidOptionalString(field, minLen, maxLen) {
+      return !(field in request.resource.data) ||
+        (request.resource.data[field] is string &&
+         request.resource.data[field].size() >= minLen &&
+         request.resource.data[field].size() <= maxLen);
+    }
+
+    function isValidOptionalBool(field) {
+      return !(field in request.resource.data) ||
+        request.resource.data[field] is bool;
+    }
+
+    function isValidOptionalMap(field, maxKeys) {
+      return !(field in request.resource.data) ||
+        (request.resource.data[field] is map &&
+         request.resource.data[field].keys().size() <= maxKeys);
+    }
+
+    function isValidOptionalTimestampOrStr(field) {
+      return !(field in request.resource.data) ||
+        (request.resource.data[field] is timestamp &&
+         request.resource.data[field] <= request.time + duration.value(5, 'm')) ||
+        (request.resource.data[field] is string &&
+         request.resource.data[field].size() <= 64);
+    }
+
+    function isValidStringList(listVal, minItems, maxItems, maxTotalChars) {
+      return listVal is list &&
+        listVal.size() >= minItems &&
+        listVal.size() <= maxItems &&
+        (listVal.size() == 0 || listVal.join(',').size() <= maxTotalChars);
+    }
+
+    function isValidDocUrl(url) {
+      return url is string &&
+        url.size() >= 8 &&
+        url.size() <= 1000000 &&
+        ((url[0:8] == 'https://') ||
+         (url[0:7] == 'http://') ||
+         (url[0:5] == 'data:'));
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidUserDoc(data) {
+      return hasOnlyAllowedFields([
+          'uid', 'email', 'name', 'displayName', 'photoURL', 'role',
+          'citizenProfile', 'profile', 'profileSavedAt', 'authMethod',
+          'isProfileLocked', 'personalDetails', 'contactDetails',
+          'identityDetails', 'educationDetails', 'familyDetails',
+          'bankDetails', 'documents', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidOptionalString('uid', 1, 128) &&
+        isValidOptionalString('email', 0, 254) &&
+        isValidOptionalString('name', 0, 120) &&
+        isValidOptionalString('displayName', 0, 120) &&
+        isValidOptionalString('photoURL', 0, 500000) &&
+        (!('role' in data) || (data.role is string && data.role in ['citizen', 'officer', 'admin'])) &&
+        isValidOptionalString('authMethod', 0, 120) &&
+        (!('profileSavedAt' in data) ||
+          data.profileSavedAt is number ||
+          data.profileSavedAt is timestamp ||
+          (data.profileSavedAt is string && data.profileSavedAt.size() <= 64)) &&
+        isValidOptionalBool('isProfileLocked') &&
+        isValidOptionalMap('citizenProfile', 40) &&
+        (!('citizenProfile' in data) || (
+          (!('lastStep' in data.citizenProfile) ||
+            (data.citizenProfile.lastStep is int &&
+             data.citizenProfile.lastStep >= 1 &&
+             data.citizenProfile.lastStep <= 20)) &&
+          (!('submitted' in data.citizenProfile) || data.citizenProfile.submitted is bool) &&
+          (!('savedAt' in data.citizenProfile) ||
+            (data.citizenProfile.savedAt is string && data.citizenProfile.savedAt.size() <= 64)) &&
+          (!('completedAt' in data.citizenProfile) ||
+            (data.citizenProfile.completedAt is string && data.citizenProfile.completedAt.size() <= 64))
+        )) &&
+        isValidOptionalMap('profile', 40) &&
+        isValidOptionalMap('personalDetails', 40) &&
+        isValidOptionalMap('contactDetails', 25) &&
+        isValidOptionalMap('identityDetails', 20) &&
+        isValidOptionalMap('educationDetails', 25) &&
+        isValidOptionalMap('familyDetails', 25) &&
+        isValidOptionalMap('bankDetails', 20) &&
+        isValidOptionalMap('documents', 30) &&
+        isValidOptionalTimestampOrStr('createdAt') &&
+        isValidOptionalTimestampOrStr('updatedAt');
+    }
+
+    function isValidApplication(data) {
+      return hasRequiredFields(['schemeId', 'schemeName', 'status']) &&
+        hasOnlyAllowedFields([
+          'appId', 'uid', 'userId', 'schemeId', 'schemeName', 'department',
+          'dateApplied', 'timestamp', 'createdAt', 'updatedAt', 'status',
+          'desc', 'currentStep', 'totalSteps', 'steps', 'dataProtection',
+          'applicantName', 'applicantEmail', 'applicantPhone',
+          'applicantAadhaar', 'applicantDob', 'applicantAddress',
+          'academicDetails', 'familyIncomeDetails', 'bankDetails', 'documents'
+        ]) &&
+        data.schemeId is string && data.schemeId.size() >= 1 && data.schemeId.size() <= 120 &&
+        data.schemeName is string && data.schemeName.size() >= 1 && data.schemeName.size() <= 250 &&
+        data.status is string && data.status in [
+          'Pending', 'Applied', 'In Review', 'Under Review',
+          'Approved', 'Rejected', 'Escalated'
+        ] &&
+        isValidOptionalString('appId', 1, 64) &&
+        isValidOptionalString('uid', 1, 128) &&
+        isValidOptionalString('userId', 1, 128) &&
+        isValidOptionalString('department', 0, 200) &&
+        isValidOptionalString('dateApplied', 0, 64) &&
+        isValidOptionalString('desc', 0, 1000) &&
+        isValidOptionalString('applicantName', 0, 150) &&
+        isValidOptionalString('applicantEmail', 0, 254) &&
+        isValidOptionalString('applicantPhone', 0, 512) &&
+        isValidOptionalString('applicantAadhaar', 0, 512) &&
+        isValidOptionalString('applicantDob', 0, 64) &&
+        isValidOptionalString('applicantAddress', 0, 1000) &&
+        (!('currentStep' in data) ||
+          (data.currentStep is int && data.currentStep >= 0 && data.currentStep <= 20)) &&
+        (!('totalSteps' in data) ||
+          (data.totalSteps is int && data.totalSteps >= 1 && data.totalSteps <= 20)) &&
+        (!('steps' in data) ||
+          (data.steps is list && data.steps.size() <= 20 &&
+           (data.steps.size() == 0 || data.steps[0] is map))) &&
+        (!('documents' in data) ||
+          (data.documents is list && data.documents.size() <= 20 &&
+           (data.documents.size() == 0 ||
+            (data.documents[0] is map &&
+             (!('name' in data.documents[0]) || data.documents[0].name is string))))) &&
+        isValidOptionalMap('dataProtection', 10) &&
+        isValidOptionalMap('academicDetails', 20) &&
+        isValidOptionalMap('familyIncomeDetails', 20) &&
+        isValidOptionalMap('bankDetails', 20) &&
+        isValidOptionalTimestampOrStr('timestamp') &&
+        isValidOptionalTimestampOrStr('createdAt') &&
+        isValidOptionalTimestampOrStr('updatedAt');
+    }
+
+    function isValidConsent(data) {
+      return hasRequiredFields(['departmentId', 'departmentName', 'status']) &&
+        hasOnlyAllowedFields([
+          'departmentId', 'departmentName', 'purpose', 'duration',
+          'fieldsShared', 'fieldLabels', 'status', 'grantedAt',
+          'revokedAt', 'createdAt'
+        ]) &&
+        data.departmentId is string && data.departmentId.size() >= 1 && data.departmentId.size() <= 100 &&
+        data.departmentName is string && data.departmentName.size() >= 1 && data.departmentName.size() <= 200 &&
+        data.status is string && data.status in ['Authorized', 'Revoked'] &&
+        isValidOptionalString('purpose', 0, 500) &&
+        isValidOptionalString('duration', 0, 300) &&
+        isValidOptionalString('grantedAt', 0, 64) &&
+        isValidOptionalString('revokedAt', 0, 64) &&
+        (!('fieldsShared' in data) || isValidStringList(data.fieldsShared, 0, 30, 1000)) &&
+        isValidOptionalMap('fieldLabels', 30) &&
+        isValidOptionalTimestampOrStr('createdAt');
+    }
+
+    function isValidTransfer(data) {
+      return hasRequiredFields(['departmentId', 'departmentName', 'fields', 'status']) &&
+        hasOnlyAllowedFields([
+          'departmentId', 'departmentName', 'fields', 'snapshot', 'status', 'createdAt'
+        ]) &&
+        data.departmentId is string && data.departmentId.size() >= 1 && data.departmentId.size() <= 100 &&
+        data.departmentName is string && data.departmentName.size() >= 1 && data.departmentName.size() <= 200 &&
+        isValidStringList(data.fields, 1, 30, 1000) &&
+        isValidOptionalMap('snapshot', 30) &&
+        data.status is string && data.status in ['Transferred', 'Pending', 'Completed', 'Failed'] &&
+        isValidOptionalTimestampOrStr('createdAt');
+    }
+
+    function isValidVaultDocument(data) {
+      return hasRequiredFields(['name', 'url']) &&
+        hasOnlyAllowedFields([
+          'name', 'url', 'size', 'storage', 'uploadedAt', 'createdAt',
+          'type', 'status', 'number', 'expiry', 'fileName'
+        ]) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 255 &&
+        isValidDocUrl(data.url) &&
+        (!('size' in data) || data.size == null ||
+          (data.size is number && data.size >= 0 && data.size <= 52428800)) &&
+        isValidOptionalString('storage', 0, 40) &&
+        isValidOptionalString('uploadedAt', 0, 64) &&
+        isValidOptionalString('type', 0, 64) &&
+        isValidOptionalString('status', 0, 64) &&
+        isValidOptionalString('number', 0, 128) &&
+        isValidOptionalString('expiry', 0, 64) &&
+        isValidOptionalString('fileName', 0, 255) &&
+        isValidOptionalTimestampOrStr('createdAt');
+    }
+
+    function isValidAuditEvent(data) {
+      return hasRequiredFields(['type', 'status']) &&
+        hasOnlyAllowedFields([
+          'type', 'title', 'body', 'tone', 'read', 'status',
+          'department', 'departmentId', 'requested', 'purpose',
+          'duration', 'consentId', 'createdAt'
+        ]) &&
+        data.type is string && data.type.size() >= 1 && data.type.size() <= 64 &&
+        data.status is string && data.status.size() >= 1 && data.status.size() <= 64 &&
+        isValidOptionalString('title', 0, 200) &&
+        isValidOptionalString('body', 0, 2000) &&
+        isValidOptionalString('tone', 0, 32) &&
+        isValidOptionalString('department', 0, 200) &&
+        isValidOptionalString('departmentId', 0, 120) &&
+        isValidOptionalString('requested', 0, 500) &&
+        isValidOptionalString('purpose', 0, 500) &&
+        isValidOptionalString('duration', 0, 200) &&
+        isValidOptionalString('consentId', 0, 128) &&
+        isValidOptionalBool('read') &&
+        isValidOptionalTimestampOrStr('createdAt');
+    }
+
+    function isValidNotification(data) {
+      return hasRequiredFields(['type', 'message', 'read']) &&
+        hasOnlyAllowedFields([
+          'type', 'title', 'message', 'body', 'read', 'timestamp', 'createdAt'
+        ]) &&
+        data.type is string && data.type.size() >= 1 && data.type.size() <= 50 &&
+        data.message is string && data.message.size() >= 1 && data.message.size() <= 1000 &&
+        isValidOptionalString('title', 0, 200) &&
+        isValidOptionalString('body', 0, 2000) &&
+        data.read is bool &&
+        isValidOptionalTimestampOrStr('timestamp') &&
+        isValidOptionalTimestampOrStr('createdAt');
+    }
+
+    function isValidAiChat(data, userId, chatId) {
+      return hasRequiredFields(['id', 'userId', 'title', 'isPinned', 'messages']) &&
+        hasOnlyAllowedFields([
+          'id', 'userId', 'userEmail', 'title', 'isPinned',
+          'createdAt', 'updatedAt', 'messages'
+        ]) &&
+        data.id is string && data.id == chatId && data.id.size() >= 1 && data.id.size() <= 128 &&
+        data.userId is string && data.userId == userId &&
+        isValidOptionalString('userEmail', 0, 254) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 300 &&
+        data.isPinned is bool &&
+        isValidOptionalTimestampOrStr('createdAt') &&
+        isValidOptionalTimestampOrStr('updatedAt') &&
+        data.messages is list &&
+        data.messages.size() <= 500 &&
+        (data.messages.size() == 0 || (
+          data.messages[0] is map &&
+          'id' in data.messages[0] &&
+          data.messages[0].id is string &&
+          data.messages[0].id.size() <= 128 &&
+          'role' in data.messages[0] &&
+          data.messages[0].role is string &&
+          data.messages[0].role in ['user', 'ai', 'assistant', 'system'] &&
+          'text' in data.messages[0] &&
+          data.messages[0].text is string &&
+          data.messages[0].text.size() <= 50000
+        ));
+    }
+
+    function isValidAiMeta(data) {
+      return hasRequiredFields(['activeSessionId']) &&
+        hasOnlyAllowedFields(['activeSessionId', 'updatedAt']) &&
+        data.activeSessionId is string &&
+        data.activeSessionId.size() >= 0 &&
+        data.activeSessionId.size() <= 128 &&
+        isValidOptionalTimestampOrStr('updatedAt');
+    }
+
+    function isValidMockSiteDoc(data) {
+      return hasOnlyAllowedFields([
+          'userId', 'timestamp', 'createdAt', 'personalDetails',
+          'contactDetails', 'identityDetails', 'documents', 'citizenProfile'
+        ]) &&
+        isValidOptionalString('userId', 1, 128) &&
+        (!('timestamp' in data) ||
+          data.timestamp is timestamp ||
+          data.timestamp is number ||
+          (data.timestamp is string && data.timestamp.size() <= 64)) &&
+        isValidOptionalTimestampOrStr('createdAt') &&
+        isValidOptionalMap('personalDetails', 40) &&
+        isValidOptionalMap('contactDetails', 25) &&
+        isValidOptionalMap('identityDetails', 20) &&
+        isValidOptionalMap('documents', 30) &&
+        isValidOptionalMap('citizenProfile', 40);
+    }
+
+    // ===============================================================
+    // Collection Group Rules
+    // ===============================================================
+
+    // Admin-only collection-group read for applications; writes via wildcard are always denied.
+    match /{path=**}/applications/{appId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    // ===============================================================
+    // User Profiles & User-Scoped Subcollections
+    // ===============================================================
+
     match /users/{userId} {
-      // Users can read/edit their own profile. Admins can read all profiles.
-      allow read, write: if request.auth != null && (request.auth.uid == userId || isAdmin());
-      
-      // Applications and Notifications Subcollections
-      match /{document=**} {
-        // Users can see their own subcollections. Admins can see EVERYTHING.
-        allow read, write: if request.auth != null && (request.auth.uid == userId || isAdmin());
+      // Strictly owner or admin (contains PII — never expose broadly)
+      allow read: if isOwner(userId) || isAdmin();
+
+      allow create: if (isOwner(userId) || isAdmin()) &&
+        isValidUserDoc(request.resource.data) &&
+        (!('uid' in request.resource.data) || request.resource.data.uid == userId) &&
+        (isAdmin() || (
+          !('isAdmin' in request.resource.data) &&
+          !('admin' in request.resource.data) &&
+          !('roles' in request.resource.data) &&
+          !('permissions' in request.resource.data) &&
+          !('claims' in request.resource.data) &&
+          (!('role' in request.resource.data) || request.resource.data.role == 'citizen')
+        ));
+
+      allow update: if (isOwner(userId) || isAdmin()) &&
+        isValidUserDoc(request.resource.data) &&
+        (!('uid' in request.resource.data) || request.resource.data.uid == userId) &&
+        areImmutableFieldsUnchanged(['uid', 'createdAt']) &&
+        (isAdmin() || areImmutableFieldsUnchanged([
+          'role', 'roles', 'isAdmin', 'admin', 'permissions', 'claims'
+        ]));
+
+      allow delete: if isOwner(userId) || isAdmin();
+
+      match /applications/{appId} {
+        allow read: if isOwner(userId) || isAdmin();
+
+        allow create: if isValidApplication(request.resource.data) &&
+          (!('userId' in request.resource.data) || request.resource.data.userId == userId) &&
+          (!('uid' in request.resource.data) || request.resource.data.uid == userId) &&
+          ((isOwner(userId) && request.resource.data.status in ['Pending', 'Applied']) || isAdmin());
+
+        allow update: if isValidApplication(request.resource.data) &&
+          (!('userId' in request.resource.data) || request.resource.data.userId == userId) &&
+          (!('uid' in request.resource.data) || request.resource.data.uid == userId) &&
+          areImmutableFieldsUnchanged(['uid', 'userId', 'schemeId', 'createdAt', 'timestamp']) &&
+          ((isOwner(userId) && request.resource.data.status == resource.data.status) || isAdmin());
+
+        allow delete: if isOwner(userId) || isAdmin();
+      }
+
+      match /consents/{consentId} {
+        allow read: if isOwner(userId) || isAdmin();
+
+        allow create: if isValidConsent(request.resource.data) &&
+          ((isOwner(userId) && request.resource.data.status == 'Authorized') || isAdmin());
+
+        allow update: if isValidConsent(request.resource.data) &&
+          areImmutableFieldsUnchanged(['departmentId', 'departmentName', 'grantedAt', 'createdAt']) &&
+          ((isOwner(userId) &&
+            ((resource.data.status == 'Authorized' && request.resource.data.status == 'Revoked') ||
+             request.resource.data.status == resource.data.status)) ||
+           isAdmin());
+
+        allow delete: if isOwner(userId) || isAdmin();
+      }
+
+      match /transfers/{transferId} {
+        allow read: if isOwner(userId) || isAdmin();
+
+        allow create: if (isOwner(userId) || isAdmin()) &&
+          isValidTransfer(request.resource.data);
+
+        allow update: if isAdmin() &&
+          isValidTransfer(request.resource.data) &&
+          areImmutableFieldsUnchanged(['departmentId', 'departmentName', 'fields', 'snapshot', 'createdAt']);
+
+        allow delete: if isOwner(userId) || isAdmin();
+      }
+
+      match /documents/{docId} {
+        allow read: if isOwner(userId) || isAdmin();
+
+        allow create: if (isOwner(userId) || isAdmin()) &&
+          isValidVaultDocument(request.resource.data);
+
+        allow update: if (isOwner(userId) || isAdmin()) &&
+          isValidVaultDocument(request.resource.data) &&
+          areImmutableFieldsUnchanged(['createdAt']);
+
+        allow delete: if isOwner(userId) || isAdmin();
+      }
+
+      match /dataAccessHistory/{eventId} {
+        allow read: if isOwner(userId) || isAdmin();
+
+        allow create: if (isOwner(userId) || isAdmin()) &&
+          isValidAuditEvent(request.resource.data);
+
+        allow update: if isValidAuditEvent(request.resource.data) &&
+          ((isOwner(userId) &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read'])) ||
+           (isAdmin() && areImmutableFieldsUnchanged(['createdAt'])));
+
+        allow delete: if isOwner(userId) || isAdmin();
+      }
+
+      match /notifications/{notifId} {
+        allow read: if isOwner(userId) || isAdmin();
+
+        allow create: if (isOwner(userId) || isAdmin()) &&
+          isValidNotification(request.resource.data);
+
+        allow update: if isValidNotification(request.resource.data) &&
+          ((isOwner(userId) &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read'])) ||
+           (isAdmin() && areImmutableFieldsUnchanged(['timestamp', 'createdAt'])));
+
+        allow delete: if isOwner(userId) || isAdmin();
+      }
+
+      match /ai_chats/{chatId} {
+        allow read: if isOwner(userId) || isAdmin();
+
+        allow create: if (isOwner(userId) || isAdmin()) &&
+          isValidAiChat(request.resource.data, userId, chatId);
+
+        allow update: if (isOwner(userId) || isAdmin()) &&
+          isValidAiChat(request.resource.data, userId, chatId) &&
+          areImmutableFieldsUnchanged(['id', 'userId']);
+
+        allow delete: if isOwner(userId) || isAdmin();
+      }
+
+      match /ai_meta/{metaId} {
+        allow read: if isOwner(userId) || isAdmin();
+
+        allow create: if (isOwner(userId) || isAdmin()) &&
+          isValidAiMeta(request.resource.data);
+
+        allow update: if (isOwner(userId) || isAdmin()) &&
+          isValidAiMeta(request.resource.data);
+
+        allow delete: if isOwner(userId) || isAdmin();
       }
     }
 
-    // Allow read/write for Mock Sites Demo collections
+    // ===============================================================
+    // Mock Sites Demo Collections
+    // ===============================================================
+
     match /mock_site_b/{docId} {
-      allow read, write: if true;
+      allow read: if isSignedIn();
+      allow create, update: if isAdmin() && isValidMockSiteDoc(request.resource.data);
+      allow delete: if isAdmin();
     }
+
     match /mock_site_c/{docId} {
-      allow read, write: if true;
+      allow read, write: if false;
     }
+
     match /mock_site_d/{docId} {
-      allow read, write: if true;
+      allow read, write: if false;
+    }
+
+    // ===============================================================
+    // Catch-all Deny
+    // ===============================================================
+
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }

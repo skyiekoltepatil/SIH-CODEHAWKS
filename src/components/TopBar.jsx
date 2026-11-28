@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useContext } from 'react';
 import { AuthContext } from '../context/AuthContext';
-import { db } from '../firebase';
+import { db, auth } from '../firebase';
 import { collection, getDocs } from 'firebase/firestore';
 import './TopBar.css';
 import AccessibilityMenu from './AccessibilityMenu';
@@ -21,8 +21,9 @@ export default function TopBar() {
   }, []);
 
   useEffect(() => {
+    let alive = true;
     const fetchUserApps = async () => {
-      if (!user?.uid) {
+      if (!user?.uid || user?.isDemoSession || !auth.currentUser) {
         setChatLoading(false);
         return;
       }
@@ -31,14 +32,20 @@ export default function TopBar() {
         const snapshot = await getDocs(appsRef);
         const apps = [];
         snapshot.forEach((d) => apps.push({ id: d.id, ...d.data() }));
-        setUserApplications(apps);
+        if (alive) setUserApplications(apps);
       } catch (err) {
         console.error('Failed to load user applications for TopBar chatbot:', err);
       } finally {
-        setChatLoading(false);
+        if (alive) setChatLoading(false);
       }
     };
     fetchUserApps();
+    return () => {
+      alive = false;
+    };
+  }, [user?.uid, user?.isDemoSession]);
+
+  useEffect(() => {
 
     // Check if script is already added to prevent duplicates during HMR
     if (!document.getElementById('google-translate-script')) {
