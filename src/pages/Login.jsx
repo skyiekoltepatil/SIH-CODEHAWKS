@@ -1,6 +1,5 @@
 import { useContext, useEffect, useRef, useState } from 'react';
-const DEMO_ACCESS_ENABLED = true;
-import { AuthContext, ROLE_PRESETS } from '../context/AuthContext';
+import { AuthContext, DEMO_ACCESS_ENABLED, ROLE_PRESETS } from '../context/AuthContext';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { updateProfile, sendPasswordResetEmail, signInAnonymously } from 'firebase/auth';
 import { auth } from '../firebase';
