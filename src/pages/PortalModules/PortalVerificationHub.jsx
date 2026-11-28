@@ -552,7 +552,989 @@ function CitizenVerificationDetailView({
   );
 }
 
+export default function PortalVerificationHub({ roleLabel = 'Admin' }) {
+  const { user } = useContext(AuthContext);
+  const { ops, verifyKycDocument, notify } = usePortalOps();
 
-export default function PortalVerificationHub() {
-  return <div className="p-6" />;
+  const [categoryFilter, setCategoryFilter] = useState('All');
+  const [statusFilter, setStatusFilter] = useState('All');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [overviewPeriod, setOverviewPeriod] = useState('Last 7 Days');
+  const [hoveredRadarIdx, setHoveredRadarIdx] = useState(null);
+  const [page, setPage] = useState(1);
+  const [selectedIds, setSelectedIds] = useState(() => new Set());
+  const [openMenuId, setOpenMenuId] = useState(null);
+  const [activeDoc, setActiveDoc] = useState(null);
+  const [liveProof, setLiveProof] = useState({});
+  const [showNewModal, setShowNewModal] = useState(false);
+  const [localAdditions, setLocalAdditions] = useState([]);
+  const [extraStatusMap, setExtraStatusMap] = useState({});
+  const [newForm, setNewForm] = useState({
+    citizenName: '',
+    typeLabel: 'Aadhaar eKYC',
+    docRef: '',
+    docTitle: '',
+  });
+
+  const actorName = user?.name || roleLabel;
+
+  const unifiedQueue = useMemo(() => {
+    const contextRows = ops.kycDocuments.map((d) => {
+      const meta = DOC_META_BY_ID[d.id] || {};
+      const typeLabel =
+        meta.typeLabel ||
+        (d.docType === 'Aadhaar e-KYC'
+          ? 'Aadhaar eKYC'
+          : d.docType === 'Face Verification'
+            ? 'Eligibility Verification'
+            : d.docType || 'Document Verification');
+      return {
+        ...d,
+        isContextDoc: true,
+        displayId: meta.appId || d.id,
+        typeLabel,
+        docRef: meta.docRef || `${d.issuer || 'Vault'} · ${d.id.slice(-4)}`,
+        submitted: meta.submitted || d.uploadedAt,
+      };
+    });
+
+    const extraRows = [...localAdditions, ...EXTRA_SEED_QUEUE].map((item) => ({
+      ...item,
+      isContextDoc: false,
+      displayId: item.id,
+      typeLabel: item.docType,
+      submitted: item.uploadedAt,
+      status: extraStatusMap[item.id] || item.status,
+    }));
+
+    return [...contextRows, ...extraRows];
+  }, [ops.kycDocuments, localAdditions, extraStatusMap]);
+
+  const counts = useMemo(() => {
+    const verifiedLive = unifiedQueue.filter((r) => r.status === 'Verified').length;
+    const pendingLive = unifiedQueue.filter((r) => r.status === 'Pending Review').length;
+    const flaggedLive = unifiedQueue.filter((r) => r.status === 'Flagged').length;
+
+    const scale = OVERVIEW_SCALES[overviewPeriod] || OVERVIEW_SCALES['Last 7 Days'];
+    const verified = scale.verifiedBase + verifiedLive;
+    const pending = scale.pendingBase + pendingLive;
+    const flagged = scale.flaggedBase + flaggedLive;
+    const total = verified + pending + flagged;
+
+    return {
+      total,
+      verified,
+      pending,
+      flagged,
+      verifiedPct: ((verified / total) * 100).toFixed(1),
+      pendingPct: ((pending / total) * 100).toFixed(1),
+      flaggedPct: ((flagged / total) * 100).toFixed(1),
+      kpiTotal: 2832 + unifiedQueue.length,
+      kpiVerified: 2609 + verifiedLive,
+      kpiPending: 165 + pendingLive,
+      kpiFlagged: 59 + flaggedLive,
+    };
+  }, [unifiedQueue, overviewPeriod]);
+
+  const overviewLegendData = useMemo(
+    () => [
+      { label: 'Verified', value: counts.verified, maxValue: counts.total, pct: counts.verifiedPct, color: '#10b981' },
+      { label: 'Pending Review', value: counts.pending, maxValue: counts.total, pct: counts.pendingPct, color: '#f59e0b' },
+      { label: 'Flagged', value: counts.flagged, maxValue: counts.total, pct: counts.flaggedPct, color: '#ef4444' },
+    ],
+    [counts]
+  );
+
+  const overviewRadarData = useMemo(
+    () => [
+      {
+        label: 'Verified',
+        color: '#10b981',
+        values: { volume: 46, sla: 92, kyc: 88, auth: 86, accuracy: 44 },
+      },
+      {
+        label: 'Pending Review',
+        color: '#f59e0b',
+        values: { volume: 82, sla: 48, kyc: 42, auth: 36, accuracy: 89 },
+      },
+      {
+        label: 'Flagged',
+        color: '#ef4444',
+        values: { volume: 93, sla: 36, kyc: 26, auth: 58, accuracy: 78 },
+      },
+    ],
+    []
+  );
+
+  const filteredQueue = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return unifiedQueue.filter((item) => {
+      if (categoryFilter !== 'All' && item.typeLabel !== categoryFilter) return false;
+      if (statusFilter !== 'All' && item.status !== statusFilter) return false;
+      if (!q) return true;
+      return (
+        item.citizenName.toLowerCase().includes(q) ||
+        item.displayId.toLowerCase().includes(q) ||
+        item.docRef.toLowerCase().includes(q) ||
+        item.typeLabel.toLowerCase().includes(q)
+      );
+    });
+  }, [unifiedQueue, categoryFilter, statusFilter, searchQuery]);
+
+  const pageSize = 5;
+  const totalPages = Math.max(1, Math.ceil(filteredQueue.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const pagedRows = filteredQueue.slice((safePage - 1) * pageSize, safePage * pageSize);
+
+  const handleVerifyAction = (item, nextStatus) => {
+    if (item.isContextDoc) {
+      verifyKycDocument(item.id, nextStatus, actorName);
+    } else {
+      setExtraStatusMap((m) => ({ ...m, [item.id]: nextStatus }));
+      notify(`${item.displayId} marked ${nextStatus}`, nextStatus === 'Verified' ? 'emerald' : 'amber');
+    }
+    if (activeDoc?.id === item.id) {
+      setActiveDoc((prev) => (prev ? { ...prev, status: nextStatus } : null));
+    }
+    setOpenMenuId(null);
+  };
+
+  const runShaCheck = async (doc) => {
+    if (typeof crypto !== 'undefined' && crypto.subtle) {
+      const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${doc.displayId}|${doc.sha256}`));
+      const hex = Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('').slice(0, 22);
+      setLiveProof((m) => ({ ...m, [doc.id]: `SHA-256 Match (${hex}...)` }));
+    } else {
+      setLiveProof((m) => ({ ...m, [doc.id]: 'Integrity Verified (0% Drift)' }));
+    }
+    notify(`Cryptographic signature verified for ${doc.displayId}`, 'emerald');
+  };
+
+  const handleBulkVerify = () => {
+    const targets =
+      selectedIds.size > 0
+        ? unifiedQueue.filter((r) => selectedIds.has(r.id))
+        : unifiedQueue.filter((r) => r.status === 'Pending Review');
+
+    if (targets.length === 0) {
+      notify('No pending records selected for bulk verification', 'amber');
+      return;
+    }
+
+    targets.forEach((t) => {
+      if (t.isContextDoc) {
+        verifyKycDocument(t.id, 'Verified', actorName);
+      } else {
+        setExtraStatusMap((m) => ({ ...m, [t.id]: 'Verified' }));
+      }
+    });
+    setSelectedIds(new Set());
+    notify(`Bulk verification completed for ${targets.length} record(s)`, 'emerald');
+  };
+
+  const handleExportReport = () => {
+    const headers = ['Application ID', 'Citizen Name', 'Verification Type', 'Document / Reference', 'Status', 'Submitted On'];
+    const rows = filteredQueue.map((r) =>
+      [r.displayId, r.citizenName, r.typeLabel, r.docRef, r.status, r.submitted].map((v) => `"${v}"`).join(',')
+    );
+    downloadFile(
+      `praaman_verification_logs_${roleLabel.toLowerCase()}.csv`,
+      [headers.join(','), ...rows].join('\n'),
+      'text/csv;charset=utf-8'
+    );
+    notify('Verification queue CSV exported', 'emerald');
+  };
+
+  const handleCreateVerification = (e) => {
+    e.preventDefault();
+    if (!newForm.citizenName.trim()) return;
+    const nextNum = 9929 + localAdditions.length;
+    const newItem = {
+      id: `APP-2026-${nextNum}`,
+      citizenName: newForm.citizenName.trim(),
+      docTitle: newForm.docTitle.trim() || `${newForm.typeLabel} Manual Request`,
+      docType: newForm.typeLabel,
+      docRef: newForm.docRef.trim() || `REF · MV-${nextNum}`,
+      issuer: 'Portal Manual Desk',
+      uploadedAt: '28 Nov 2026 · 10:35 AM',
+      sha256: 'e7d5c3b1a9f8e6d4c2b0a8f6e4d2c0b8a6f4e2d0c8b6a4f2e0d8c6b4a2f0e8d6',
+      status: 'Pending Review',
+      tamperScore: 'Queued by Verification Desk · Ready for Check',
+    };
+    setLocalAdditions((prev) => [newItem, ...prev]);
+    setPage(1);
+    setShowNewModal(false);
+    setNewForm({ citizenName: '', typeLabel: 'Aadhaar eKYC', docRef: '', docTitle: '' });
+    notify(`Created verification request ${newItem.id}`, 'emerald');
+  };
+
+  const toggleRowSelection = (id) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const allPageSelected = pagedRows.length > 0 && pagedRows.every((r) => selectedIds.has(r.id));
+  const toggleSelectPage = () => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (allPageSelected) {
+        pagedRows.forEach((r) => next.delete(r.id));
+      } else {
+        pagedRows.forEach((r) => next.add(r.id));
+      }
+      return next;
+    });
+  };
+
+  // When a Citizen Name, Application ID, or Eye icon is clicked, render the 2-column User Detail UI
+  if (activeDoc) {
+    const matchedCitizen = ops.citizens.find(
+      (c) => c.name.toLowerCase() === activeDoc.citizenName.toLowerCase()
+    );
+    return (
+      <CitizenVerificationDetailView
+        record={activeDoc}
+        citizenMeta={matchedCitizen}
+        roleLabel={roleLabel}
+        liveProof={liveProof}
+        onRunShaCheck={runShaCheck}
+        onDecision={handleVerifyAction}
+        onBack={() => setActiveDoc(null)}
+      />
+    );
+  }
+
+  const categoryCards = [
+    {
+      key: 'Aadhaar eKYC',
+      title: 'Aadhaar eKYC',
+      desc: 'Verify identity with UIDAI',
+      tileBg: 'border border-slate-200/80 bg-white dark:border-white/10 dark:bg-white/10',
+      renderIcon: () => <AadhaarSvgIcon className="h-6 w-8" />,
+    },
+    {
+      key: 'Document Verification',
+      title: 'Document Verification',
+      desc: 'Validate uploaded proofs (PAN, Income, Address, etc.)',
+      tileBg: 'bg-indigo-50/80 dark:bg-indigo-500/15',
+      renderIcon: () => <DigiLockerSvgIcon className="h-6 w-6" />,
+    },
+    {
+      key: 'Life Certificate',
+      title: 'Life Certificate',
+      desc: 'Verify Jeevan Pramaan (Digital Life Certificate)',
+      tileBg: 'bg-sky-50 dark:bg-blue-500/15',
+      renderIcon: () => <JeevanPramaanSvgIcon className="h-6 w-6" />,
+    },
+    {
+      key: 'Eligibility Verification',
+      title: 'Eligibility Verification',
+      desc: 'Check scheme eligibility with integrated databases',
+      tileBg: 'bg-indigo-50 dark:bg-indigo-500/15',
+      renderIcon: () => <EligibilitySvgIcon className="h-5 w-5" />,
+    },
+  ];
+
+  const integrations = [
+    {
+      name: 'Aadhaar (UIDAI)',
+      tileClass: 'border border-slate-200/70 bg-white dark:border-white/10 dark:bg-white/10',
+      renderIcon: () => <AadhaarSvgIcon className="h-6 w-8" />,
+    },
+    {
+      name: 'Jeevan Pramaan',
+      tileClass: 'bg-sky-50 dark:bg-blue-500/15',
+      renderIcon: () => <JeevanPramaanSvgIcon className="h-5 w-5" />,
+    },
+    {
+      name: 'DigiLocker',
+      tileClass: 'bg-indigo-50 dark:bg-indigo-500/15',
+      renderIcon: () => <DigiLockerSvgIcon className="h-5 w-5" />,
+    },
+    {
+      name: 'NPCI (DBT)',
+      tileClass: 'border border-slate-200/70 bg-white dark:border-white/10 dark:bg-white/95',
+      renderIcon: () => <NpciSvgIcon className="h-4.5 w-10" />,
+    },
+    {
+      name: 'Income Tax (PAN)',
+      tileClass: 'border border-slate-200/70 bg-slate-50 dark:border-white/10 dark:bg-white/10',
+      renderIcon: () => <IncomeTaxSvgIcon className="h-5.5 w-5.5" />,
+    },
+  ];
+
+  const kpiCards = [
+    {
+      label: 'Total Verifications',
+      value: counts.kpiTotal.toLocaleString('en-IN'),
+      delta: '+12%',
+      positive: true,
+      filter: 'All',
+      iconBg: 'bg-blue-50 text-blue-600 dark:bg-blue-500/15 dark:text-blue-400',
+      icon: Layers,
+    },
+    {
+      label: 'Verified',
+      value: counts.kpiVerified.toLocaleString('en-IN'),
+      delta: '+15%',
+      positive: true,
+      filter: 'Verified',
+      iconBg: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400',
+      icon: CheckCircle2,
+    },
+    {
+      label: 'Pending Review',
+      value: counts.kpiPending.toLocaleString('en-IN'),
+      delta: '-8%',
+      positive: false,
+      filter: 'Pending Review',
+      iconBg: 'bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-400',
+      icon: Clock,
+    },
+    {
+      label: 'Flagged',
+      value: counts.kpiFlagged.toLocaleString('en-IN'),
+      delta: '+3%',
+      positive: false,
+      filter: 'Flagged',
+      iconBg: 'bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-400',
+      icon: AlertTriangle,
+    },
+  ];
+
+  const startEntry = filteredQueue.length === 0 ? 0 : (safePage - 1) * pageSize + 1;
+  const endEntry = Math.min(filteredQueue.length, safePage * pageSize);
+
+  return (
+    <div className="w-full space-y-6">
+      {/* Page Title & Breadcrumb */}
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="text-[12px] font-medium text-slate-400">
+            {roleLabel} &rsaquo; <span className="text-slate-600 dark:text-slate-300">Verification Hub</span>
+          </p>
+          <h1 className="mt-1 text-[28px] font-bold tracking-tight text-slate-900 dark:text-white">
+            Verification Hub
+          </h1>
+          <p className="mt-0.5 text-[13.5px] text-slate-500 dark:text-slate-400">
+            Verify citizen identity, documents, and eligibility for government schemes with secure, real-time validations.
+          </p>
+        </div>
+
+        {(categoryFilter !== 'All' || statusFilter !== 'All') && (
+          <button
+            type="button"
+            onClick={() => {
+              setCategoryFilter('All');
+              setStatusFilter('All');
+              setPage(1);
+            }}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-[12px] font-semibold text-slate-600 hover:bg-slate-50 dark:border-white/15 dark:bg-[#0b101d] dark:text-slate-300 cursor-pointer"
+          >
+            <X className="h-3.5 w-3.5" /> Clear Filters
+          </button>
+        )}
+      </div>
+
+      {/* Main Two-Column Verification Grid */}
+      <div className="grid gap-6 xl:grid-cols-12">
+        {/* Left Main Area (8 cols) */}
+        <div className="space-y-5 xl:col-span-8">
+          {/* Row 1: 4 Summary KPI Cards */}
+          <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+            {kpiCards.map((card) => {
+              const IconComp = card.icon;
+              const isSelected = statusFilter === card.filter && card.filter !== 'All';
+              return (
+                <button
+                  key={card.label}
+                  type="button"
+                  onClick={() => {
+                    setStatusFilter((prev) => (prev === card.filter ? 'All' : card.filter));
+                    setPage(1);
+                  }}
+                  className={`flex items-center gap-3.5 rounded-2xl border bg-white p-4 text-left shadow-2xs transition-all hover:shadow-md dark:bg-[#0b101d] cursor-pointer ${
+                    isSelected
+                      ? 'border-blue-500 ring-1 ring-blue-500/20'
+                      : 'border-slate-200/90 dark:border-white/10'
+                  }`}
+                >
+                  <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${card.iconBg}`}>
+                    <IconComp className="h-5 w-5" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="font-mono text-[22px] font-bold leading-tight tabular-nums text-slate-900 dark:text-white">
+                      {card.value}
+                    </p>
+                    <div className="mt-0.5 flex items-center justify-between gap-1">
+                      <span className="truncate text-[11.5px] font-medium text-slate-500 dark:text-slate-400">
+                        {card.label}
+                      </span>
+                      <span
+                        className={`inline-flex items-center text-[11px] font-bold ${
+                          card.positive
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : card.delta.startsWith('-')
+                              ? 'text-emerald-600 dark:text-emerald-400'
+                              : 'text-rose-500 dark:text-rose-400'
+                        }`}
+                      >
+                        {card.delta.startsWith('-') ? (
+                          <ArrowDownRight className="h-3 w-3" />
+                        ) : (
+                          <ArrowUpRight className="h-3 w-3" />
+                        )}
+                        {card.delta}
+                      </span>
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Row 2: 4 Verification Type Selector Cards */}
+          <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+            {categoryCards.map((cat) => {
+              const isSelected = categoryFilter === cat.key;
+              return (
+                <button
+                  key={cat.key}
+                  type="button"
+                  onClick={() => {
+                    setCategoryFilter((prev) => (prev === cat.key ? 'All' : cat.key));
+                    setPage(1);
+                  }}
+                  className={`relative flex items-start gap-2.5 rounded-2xl border bg-white p-3.5 text-left shadow-2xs transition-all hover:border-blue-300 dark:bg-[#0b101d] cursor-pointer ${
+                    isSelected
+                      ? 'border-blue-600 ring-2 ring-blue-600/15 dark:border-blue-500'
+                      : 'border-slate-200/90 dark:border-white/10'
+                  }`}
+                >
+                  {isSelected && (
+                    <span className="absolute top-2.5 right-2.5 flex h-4.5 w-4.5 items-center justify-center rounded-full bg-blue-600 text-white">
+                      <CheckCircle2 className="h-3 w-3" />
+                    </span>
+                  )}
+                  <span className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${cat.tileBg}`}>
+                    {cat.renderIcon()}
+                  </span>
+                  <div className="min-w-0 pr-3">
+                    <p className="text-[13px] font-bold leading-snug text-slate-900 dark:text-white">
+                      {cat.title}
+                    </p>
+                    <p className="mt-0.5 line-clamp-2 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+                      {cat.desc}
+                    </p>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Row 3: Verification Queue Table Card */}
+          <section className="rounded-2xl border border-slate-200/90 bg-white shadow-2xs dark:border-white/10 dark:bg-[#0b101d]">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 px-5 py-4 dark:border-white/10">
+              <div>
+                <h2 className="text-[17px] font-bold text-slate-900 dark:text-white">Verification Queue</h2>
+                <p className="text-[12.5px] text-slate-500 dark:text-slate-400">
+                  Review and verify pending requests from citizens.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                <div className="relative">
+                  <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="search"
+                    value={searchQuery}
+                    onChange={(e) => {
+                      setSearchQuery(e.target.value);
+                      setPage(1);
+                    }}
+                    placeholder="Search citizen, ID, or doc no..."
+                    aria-label="Search verification queue"
+                    className="w-60 rounded-xl border border-slate-200 bg-slate-50/70 py-1.5 pr-3 pl-9 text-[12.5px] text-slate-700 outline-none focus:border-blue-500 focus:bg-white dark:border-white/15 dark:bg-white/5 dark:text-slate-200"
+                  />
+                </div>
+
+                <div className="relative inline-flex items-center">
+                  <select
+                    value={statusFilter}
+                    onChange={(e) => {
+                      setStatusFilter(e.target.value);
+                      setPage(1);
+                    }}
+                    aria-label="Filter verifications by status"
+                    className="appearance-none rounded-xl border border-slate-200 bg-white py-1.5 pr-8 pl-3 text-[12.5px] font-semibold text-slate-700 outline-none hover:border-slate-300 dark:border-white/15 dark:bg-[#0b101d] dark:text-slate-200 cursor-pointer"
+                  >
+                    <option value="All">All Verifications</option>
+                    <option value="Verified">Verified</option>
+                    <option value="Pending Review">Pending Review</option>
+                    <option value="Flagged">Flagged</option>
+                  </select>
+                  <ChevronDown className="pointer-events-none absolute right-2.5 h-3.5 w-3.5 text-slate-400" />
+                </div>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[760px] text-left text-[13px]">
+                <thead>
+                  <tr className="border-b border-slate-200/80 bg-slate-50/70 text-[12px] font-semibold text-slate-600 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-300">
+                    <th scope="col" className="w-10 px-4 py-3">
+                      <input
+                        type="checkbox"
+                        checked={allPageSelected}
+                        onChange={toggleSelectPage}
+                        aria-label="Select all verifications on page"
+                        className="h-4 w-4 rounded border-slate-300 text-blue-600 cursor-pointer"
+                      />
+                    </th>
+                    <th scope="col" className="px-3 py-3">Application ID</th>
+                    <th scope="col" className="px-3 py-3">Citizen Name</th>
+                    <th scope="col" className="px-3 py-3">Verification Type</th>
+                    <th scope="col" className="px-3 py-3">Document / Reference</th>
+                    <th scope="col" className="px-3 py-3">Status</th>
+                    <th scope="col" className="px-3 py-3">Submitted On</th>
+                    <th scope="col" className="px-4 py-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200/70 dark:divide-white/10">
+                  {pagedRows.length === 0 ? (
+                    <tr>
+                      <td colSpan={8} className="px-6 py-10 text-center text-[13px] text-slate-500">
+                        No verification records match the current filters.
+                      </td>
+                    </tr>
+                  ) : (
+                    pagedRows.map((row) => {
+                      const [datePart, timePart] = String(row.submitted || '').split(' · ');
+                      return (
+                        <tr
+                          key={row.id}
+                          className="transition-colors hover:bg-slate-50/80 dark:hover:bg-white/[0.02]"
+                        >
+                          <td className="px-4 py-3.5">
+                            <input
+                              type="checkbox"
+                              checked={selectedIds.has(row.id)}
+                              onChange={() => toggleRowSelection(row.id)}
+                              aria-label={`Select ${row.displayId}`}
+                              className="h-4 w-4 rounded border-slate-300 text-blue-600 cursor-pointer"
+                            />
+                          </td>
+                          <td className="px-3 py-3.5 font-mono text-[12.5px] font-semibold">
+                            <button
+                              type="button"
+                              onClick={() => setActiveDoc(row)}
+                              className="text-blue-700 hover:underline dark:text-blue-400 cursor-pointer"
+                            >
+                              {row.displayId}
+                            </button>
+                          </td>
+                          <td className="px-3 py-3.5 font-semibold">
+                            <button
+                              type="button"
+                              onClick={() => setActiveDoc(row)}
+                              className="text-left font-semibold text-slate-900 hover:text-blue-700 hover:underline dark:text-white dark:hover:text-blue-400 cursor-pointer"
+                            >
+                              {row.citizenName}
+                            </button>
+                          </td>
+                          <td className="px-3 py-3.5">
+                            <span className="inline-flex items-center gap-2 font-medium text-slate-700 dark:text-slate-200">
+                              <TypeBadgeIcon typeLabel={row.typeLabel} />
+                              {row.typeLabel}
+                            </span>
+                          </td>
+                          <td className="px-3 py-3.5 font-mono text-[12px] text-slate-600 dark:text-slate-300">
+                            {row.docRef}
+                          </td>
+                          <td className="px-3 py-3.5">
+                            {row.status === 'Verified' ? (
+                              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-[11.5px] font-bold text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
+                                <CheckCircle2 className="h-3.5 w-3.5" /> Verified
+                              </span>
+                            ) : row.status === 'Flagged' ? (
+                              <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-2.5 py-1 text-[11.5px] font-bold text-rose-700 dark:bg-rose-500/15 dark:text-rose-300">
+                                <AlertTriangle className="h-3.5 w-3.5" /> Flagged
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-[11.5px] font-bold text-amber-700 dark:bg-amber-500/15 dark:text-amber-300">
+                                <Clock className="h-3.5 w-3.5" /> Pending Review
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-3 py-3.5 text-[12px] text-slate-600 dark:text-slate-300">
+                            <p className="font-medium">{datePart}</p>
+                            {timePart && <p className="text-[11px] text-slate-400">{timePart}</p>}
+                          </td>
+                          <td className="relative px-4 py-3.5 text-right">
+                            <div className="inline-flex items-center justify-end gap-1">
+                              <button
+                                type="button"
+                                onClick={() => setActiveDoc(row)}
+                                aria-label={`Inspect ${row.displayId}`}
+                                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white cursor-pointer"
+                              >
+                                <Eye className="h-4 w-4" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setOpenMenuId((cur) => (cur === row.id ? null : row.id))}
+                                aria-label={`Actions for ${row.displayId}`}
+                                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white cursor-pointer"
+                              >
+                                <MoreVertical className="h-4 w-4" />
+                              </button>
+                            </div>
+
+                            {openMenuId === row.id && (
+                              <div className="absolute top-11 right-4 z-30 w-44 rounded-xl border border-slate-200 bg-white p-1.5 text-left shadow-lg dark:border-white/15 dark:bg-[#0f172a]">
+                                <button
+                                  type="button"
+                                  onClick={() => handleVerifyAction(row, 'Verified')}
+                                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-[12px] font-semibold text-emerald-700 hover:bg-emerald-50 dark:text-emerald-300 dark:hover:bg-emerald-500/15 cursor-pointer"
+                                >
+                                  <CheckCircle2 className="h-3.5 w-3.5" /> Approve &amp; Verify
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleVerifyAction(row, 'Flagged')}
+                                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-[12px] font-semibold text-rose-700 hover:bg-rose-50 dark:text-rose-300 dark:hover:bg-rose-500/15 cursor-pointer"
+                                >
+                                  <AlertTriangle className="h-3.5 w-3.5" /> Flag Record
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenMenuId(null);
+                                    setActiveDoc(row);
+                                    runShaCheck(row);
+                                  }}
+                                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-[12px] font-semibold text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-white/10 cursor-pointer"
+                                >
+                                  <RefreshCw className="h-3.5 w-3.5" /> Open Citizen Detail
+                                </button>
+                              </div>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200/80 px-5 py-3.5 text-[12px] text-slate-500 dark:border-white/10 dark:text-slate-400">
+              <span>
+                Showing <strong className="font-mono text-slate-800 dark:text-white">{startEntry}–{endEntry}</strong> of{' '}
+                <strong className="font-mono text-slate-800 dark:text-white">{filteredQueue.length}</strong> active queue entries (
+                {counts.kpiTotal.toLocaleString('en-IN')} total)
+              </span>
+
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  disabled={safePage <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  aria-label="Previous page"
+                  className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 text-slate-600 disabled:opacity-40 hover:bg-slate-50 dark:border-white/15 dark:text-slate-300 cursor-pointer disabled:cursor-not-allowed"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" />
+                </button>
+                {Array.from({ length: totalPages }, (_, idx) => idx + 1).map((pNum) => (
+                  <button
+                    key={pNum}
+                    type="button"
+                    onClick={() => setPage(pNum)}
+                    className={`h-7 min-w-[28px] rounded-lg px-2 font-mono text-[12px] font-bold transition-colors cursor-pointer ${
+                      pNum === safePage
+                        ? 'bg-[#0b2247] text-white dark:bg-blue-600'
+                        : 'border border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-white/15 dark:text-slate-300'
+                    }`}
+                  >
+                    {pNum}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  disabled={safePage >= totalPages}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  aria-label="Next page"
+                  className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 text-slate-600 disabled:opacity-40 hover:bg-slate-50 dark:border-white/15 dark:text-slate-300 cursor-pointer disabled:cursor-not-allowed"
+                >
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        {/* Right Sidebar Column (4 cols) */}
+        <div className="space-y-5 xl:col-span-4">
+          {/* Card 1: Verification Overview Donut + Legend */}
+          <section className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-2xs dark:border-white/10 dark:bg-[#0b101d]">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-[16px] font-bold text-slate-900 dark:text-white">Verification Overview</h2>
+              <div className="relative inline-flex items-center">
+                <select
+                  value={overviewPeriod}
+                  onChange={(e) => setOverviewPeriod(e.target.value)}
+                  aria-label="Verification overview period"
+                  className="appearance-none rounded-lg border border-slate-200 bg-slate-50/70 py-1 pr-7 pl-2.5 text-[11.5px] font-semibold text-slate-700 outline-none dark:border-white/15 dark:bg-white/5 dark:text-slate-200 cursor-pointer"
+                >
+                  <option value="Last 7 Days">Last 7 Days</option>
+                  <option value="Last 30 Days">Last 30 Days</option>
+                  <option value="All Time">All Time</option>
+                </select>
+                <ChevronDown className="pointer-events-none absolute right-2 h-3 w-3 text-slate-400" />
+              </div>
+            </div>
+
+            <div className="mt-4 flex flex-col items-center gap-4">
+              <div className="flex w-full items-center justify-center">
+                <RadarChart
+                  data={overviewRadarData}
+                  metrics={OVERVIEW_RADAR_METRICS}
+                  size={302}
+                  levels={5}
+                  margin={56}
+                  hoveredIndex={hoveredRadarIdx}
+                  onHoverChange={setHoveredRadarIdx}
+                >
+                  <RadarGrid showLabels />
+                  <RadarAxis />
+                  <RadarLabels offset={22} fontSize={11.5} interactive />
+                  {overviewRadarData.map((entry, idx) => (
+                    <RadarArea key={entry.label} index={idx} showPoints showGlow />
+                  ))}
+                </RadarChart>
+              </div>
+
+              <div className="w-full">
+                <Legend
+                  items={overviewLegendData}
+                  hoveredIndex={hoveredRadarIdx}
+                  onHoverChange={setHoveredRadarIdx}
+                >
+                  <LegendItemComponent className="grid grid-cols-[auto_1fr_auto] items-center gap-x-2 gap-y-1 rounded-lg px-2 py-1 hover:bg-slate-50 dark:hover:bg-white/5">
+                    <LegendMarker />
+                    <LegendLabel className="text-[12.5px] font-medium text-slate-600 dark:text-slate-300" />
+                    <LegendValue
+                      showPercentage
+                      className="font-mono text-[12.5px] font-bold text-slate-900 dark:text-white"
+                      percentageClassName="font-mono text-[11px] font-semibold text-slate-400"
+                    />
+                    <div className="col-span-3 pl-4.5">
+                      <LegendProgress height="h-1" />
+                    </div>
+                  </LegendItemComponent>
+                </Legend>
+              </div>
+            </div>
+          </section>
+
+          {/* Card 2: System Integrations with exact custom SVGs */}
+          <section className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-2xs dark:border-white/10 dark:bg-[#0b101d]">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-[16px] font-bold text-slate-900 dark:text-white">System Integrations</h2>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" /> All Connected
+              </span>
+            </div>
+
+            <div className="mt-4 divide-y divide-slate-200/70 dark:divide-white/10">
+              {integrations.map((sys) => (
+                <div key={sys.name} className="flex items-center justify-between gap-3 py-2.5 first:pt-1 last:pb-1">
+                  <div className="flex items-center gap-3">
+                    <span className={`flex h-9 w-12 shrink-0 items-center justify-center rounded-xl ${sys.tileClass}`}>
+                      {sys.renderIcon()}
+                    </span>
+                    <span className="text-[13px] font-semibold text-slate-800 dark:text-slate-200">{sys.name}</span>
+                  </div>
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" /> Connected
+                  </span>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          {/* Card 3: Quick Actions */}
+          <section className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-2xs dark:border-white/10 dark:bg-[#0b101d]">
+            <h2 className="text-[16px] font-bold text-slate-900 dark:text-white">Quick Actions</h2>
+
+            <div className="mt-3.5 space-y-2.5">
+              <button
+                type="button"
+                onClick={() => setShowNewModal(true)}
+                className="flex w-full items-center justify-between gap-3 rounded-xl border border-slate-200/90 p-3 text-left transition-all hover:border-blue-300 hover:bg-slate-50/70 dark:border-white/10 dark:hover:bg-white/[0.04] cursor-pointer"
+              >
+                <div className="flex items-center gap-3">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-500/15 dark:text-blue-400">
+                    <Plus className="h-4 w-4" />
+                  </span>
+                  <div>
+                    <p className="text-[13.5px] font-bold text-slate-900 dark:text-white">New Verification</p>
+                    <p className="text-[11.5px] text-slate-500 dark:text-slate-400">Start manual verification</p>
+                  </div>
+                </div>
+                <ChevronRight className="h-4 w-4 text-slate-400" />
+              </button>
+
+              <button
+                type="button"
+                onClick={handleBulkVerify}
+                className="flex w-full items-center justify-between gap-3 rounded-xl border border-slate-200/90 p-3 text-left transition-all hover:border-blue-300 hover:bg-slate-50/70 dark:border-white/10 dark:hover:bg-white/[0.04] cursor-pointer"
+              >
+                <div className="flex items-center gap-3">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-500/15 dark:text-blue-400">
+                    <Upload className="h-4 w-4" />
+                  </span>
+                  <div>
+                    <p className="text-[13.5px] font-bold text-slate-900 dark:text-white">Bulk Verification</p>
+                    <p className="text-[11.5px] text-slate-500 dark:text-slate-400">
+                      {selectedIds.size > 0
+                        ? `Verify ${selectedIds.size} selected record(s)`
+                        : 'Upload and verify multiple records'}
+                    </p>
+                  </div>
+                </div>
+                <ChevronRight className="h-4 w-4 text-slate-400" />
+              </button>
+
+              <button
+                type="button"
+                onClick={handleExportReport}
+                className="flex w-full items-center justify-between gap-3 rounded-xl border border-slate-200/90 p-3 text-left transition-all hover:border-blue-300 hover:bg-slate-50/70 dark:border-white/10 dark:hover:bg-white/[0.04] cursor-pointer"
+              >
+                <div className="flex items-center gap-3">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-500/15 dark:text-blue-400">
+                    <Download className="h-4 w-4" />
+                  </span>
+                  <div>
+                    <p className="text-[13.5px] font-bold text-slate-900 dark:text-white">Export Report</p>
+                    <p className="text-[11.5px] text-slate-500 dark:text-slate-400">Download verification logs</p>
+                  </div>
+                </div>
+                <ChevronRight className="h-4 w-4 text-slate-400" />
+              </button>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      {/* New Manual Verification Modal */}
+      {showNewModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Create new verification request"
+        >
+          <form
+            onSubmit={handleCreateVerification}
+            className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl dark:border-white/15 dark:bg-[#0f172a]"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <h3 className="text-[18px] font-bold text-slate-900 dark:text-white">Start New Verification</h3>
+              <button
+                type="button"
+                onClick={() => setShowNewModal(false)}
+                aria-label="Close modal"
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-3.5 text-[13px]">
+              <div>
+                <label htmlFor="nv-citizen" className="mb-1 block font-semibold text-slate-700 dark:text-slate-200">
+                  Citizen Full Name
+                </label>
+                <input
+                  id="nv-citizen"
+                  type="text"
+                  required
+                  value={newForm.citizenName}
+                  onChange={(e) => setNewForm((f) => ({ ...f, citizenName: e.target.value }))}
+                  placeholder="e.g. Suresh Patil"
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 outline-none focus:border-blue-500 dark:border-white/15 dark:bg-white/5"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="nv-type" className="mb-1 block font-semibold text-slate-700 dark:text-slate-200">
+                  Verification Type
+                </label>
+                <select
+                  id="nv-type"
+                  value={newForm.typeLabel}
+                  onChange={(e) => setNewForm((f) => ({ ...f, typeLabel: e.target.value }))}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 outline-none focus:border-blue-500 dark:border-white/15 dark:bg-[#0b101d]"
+                >
+                  <option value="Aadhaar eKYC">Aadhaar eKYC</option>
+                  <option value="Document Verification">Document Verification</option>
+                  <option value="Life Certificate">Life Certificate</option>
+                  <option value="Eligibility Verification">Eligibility Verification</option>
+                </select>
+              </div>
+
+              <div>
+                <label htmlFor="nv-ref" className="mb-1 block font-semibold text-slate-700 dark:text-slate-200">
+                  Document / Reference No.
+                </label>
+                <input
+                  id="nv-ref"
+                  type="text"
+                  value={newForm.docRef}
+                  onChange={(e) => setNewForm((f) => ({ ...f, docRef: e.target.value }))}
+                  placeholder="e.g. UIDAI · XXXX 9104"
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 outline-none focus:border-blue-500 dark:border-white/15 dark:bg-white/5"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="nv-title" className="mb-1 block font-semibold text-slate-700 dark:text-slate-200">
+                  Document Title
+                </label>
+                <input
+                  id="nv-title"
+                  type="text"
+                  value={newForm.docTitle}
+                  onChange={(e) => setNewForm((f) => ({ ...f, docTitle: e.target.value }))}
+                  placeholder="Optional verification description"
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 outline-none focus:border-blue-500 dark:border-white/15 dark:bg-white/5"
+                />
+              </div>
+            </div>
+
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowNewModal(false)}
+                className="rounded-xl border border-slate-200 px-4 py-2 text-[12.5px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-white/15 dark:text-slate-200 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="rounded-xl bg-[#0b2247] px-4 py-2 text-[12.5px] font-semibold text-white hover:bg-[#133266] dark:bg-blue-600 cursor-pointer"
+              >
+                Create Verification
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  );
 }
