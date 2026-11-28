@@ -255,7 +255,7 @@ export default function PortalSettingsPage({ roleLabel = 'Admin' }) {
                         <KeyRound className="h-3.5 w-3.5 text-amber-500" /> {d.apiKey.slice(0, 14)}•••
                       </span>
                       <div className="flex gap-1.5">
-                        {true && (
+                        {isAdmin && (
                           <button
                             type="button"
                             onClick={() => copyKey(d.id, d.apiKey)}
@@ -356,8 +356,15 @@ export default function PortalSettingsPage({ roleLabel = 'Admin' }) {
               <button
                 type="button"
                 onClick={() => {
-                  downloadFile('praaman_full_backup.json', JSON.stringify(ops, null, 2), 'application/json');
-                  notify('Full JSON backup exported', 'emerald');
+                  const redactedSnapshot = {
+                    ...ops,
+                    departments: (ops.departments || []).map((d) => ({
+                      ...d,
+                      apiKey: d.apiKey ? `${d.apiKey.slice(0, 14)}•••REDACTED` : '•••REDACTED',
+                    })),
+                  };
+                  downloadFile('praaman_full_backup.json', JSON.stringify(redactedSnapshot, null, 2), 'application/json');
+                  notify('Full JSON backup exported (gateway secrets masked)', 'emerald');
                 }}
                 className="inline-flex items-center gap-2 rounded-xl bg-[#0b2247] px-5 py-2.5 text-[13px] font-semibold text-white cursor-pointer"
               >
