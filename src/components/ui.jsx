@@ -70,7 +70,7 @@ export const Btn = ({ children, variant = "primary", icon, iconRight, className 
 
 export const Card = ({ children, className = "", hover = false, ...rest }) => (
  <div
- className={`rounded-2xl border border-ink-100 dark:border-white/10 bg-white dark:bg-[#000000] shadow-[0_1px_2px_rgba(16,31,60,0.04)] ${
+ className={`min-w-0 rounded-2xl border border-ink-100 dark:border-white/10 bg-white dark:bg-[#000000] shadow-[0_1px_2px_rgba(16,31,60,0.04)] ${
  hover ? "transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_14px_36px_-14px_rgba(16,31,60,0.25)] hover:border-ink-200 dark:border-white/20 " : ""
  } ${className}`}
  {...rest}
@@ -80,8 +80,8 @@ export const Card = ({ children, className = "", hover = false, ...rest }) => (
 );
 
 export const SectionHead = ({ title, sub, action, className = "" }) => (
- <div className={`flex items-end justify-between gap-4 ${className}`}>
- <div>
+ <div className={`flex flex-wrap items-end justify-between gap-3 sm:gap-4 ${className}`}>
+ <div className="min-w-0">
  <h2 className="text-[17px] font-bold tracking-tight text-ink-900 dark:text-white ">{title}</h2>
  {sub && <p className="mt-0.5 text-[13px] text-ink-400 dark:text-ink-500 ">{sub}</p>}
  </div>
