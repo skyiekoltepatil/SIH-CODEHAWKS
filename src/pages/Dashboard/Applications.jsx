@@ -129,7 +129,7 @@ export default function Applications() {
           </div>
         </div>
 
-        <div className="table-responsive">
+        <div className="table-responsive" tabIndex={0} role="region" aria-label="Applications table">
           <table className="applications-table">
             <thead>
               <tr>

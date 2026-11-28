@@ -73,7 +73,7 @@ export default function PortalSettingsPage({ roleLabel = 'Admin' }) {
       )}
 
       {/* Exact 3-Part Layout matching screenshot */}
-      <div className="grid gap-6 rounded-2xl border border-slate-200/90 bg-white p-6 shadow-2xs dark:border-white/10 dark:bg-[#0b101d] lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-6 rounded-2xl border border-slate-200/90 bg-white p-4 sm:p-6 shadow-2xs dark:border-white/10 dark:bg-[#0b101d] lg:grid-cols-12">
         {/* Left Settings Sub-Menu */}
         <div className="space-y-1 border-b border-slate-200/80 pb-4 lg:col-span-3 lg:border-b-0 lg:border-r lg:pb-0 lg:pr-5 dark:border-white/10">
           {SETTINGS_MENU.map((item) => (
@@ -93,9 +93,9 @@ export default function PortalSettingsPage({ roleLabel = 'Admin' }) {
         </div>
 
         {/* Main Active Settings Pane */}
-        <div className="lg:col-span-9">
+        <div className="min-w-0 lg:col-span-9">
           {section === 'General' && (
-            <div className="grid gap-8 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-8 md:grid-cols-2">
               <form onSubmit={saveGeneral} className="space-y-4">
                 <h2 className="text-[17px] font-bold">General Settings</h2>
                 <div>
@@ -242,9 +242,9 @@ export default function PortalSettingsPage({ roleLabel = 'Admin' }) {
           {section === 'Integrations' && (
             <div className="space-y-4">
               <h2 className="text-[17px] font-bold">Connected Department API Bridges</h2>
-              <div className="grid gap-4 md:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 {ops.departments.map((d) => (
-                  <div key={d.id} className="rounded-xl border border-slate-200/80 p-4 dark:border-white/10">
+                  <div key={d.id} className="min-w-0 rounded-xl border border-slate-200/80 p-4 dark:border-white/10">
                     <div className="flex items-center justify-between">
                       <p className="font-bold">{d.name}</p>
                       <span className="font-mono text-[11px] font-bold text-emerald-600">{d.latencyMs}ms</span>

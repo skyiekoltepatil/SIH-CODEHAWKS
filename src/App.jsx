@@ -1,35 +1,10 @@
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
 import MainLayout from './components/MainLayout';
 import Home from './pages/Home';
-import About from './pages/About';
-import PrivacyPolicy from './pages/PrivacyPolicy';
-import TermsOfService from './pages/TermsOfService';
-import Schemes from './pages/Schemes';
-import SchemeDetails from './pages/SchemeDetails';
-import Services from './pages/Services';
-import Dashboard from './pages/Dashboard/Dashboard';
-import BcDashboard from './pages/Dashboard/BcDashboard';
+import Login from './pages/Login';
 import { FontProvider } from './components/ui';
 import { BCAuthProvider } from './context/BCAuthContext';
-import Applications from './pages/Dashboard/Applications';
-import Profile from './pages/Dashboard/Profile';
-import AIAssistant from './pages/Dashboard/AIAssistant';
-import VirtualIdCard from './pages/Dashboard/VirtualIdCard';
-import DashboardOverview from './pages/Dashboard/DashboardOverview';
-import SchemeApplication from './pages/Dashboard/SchemeApplication';
-import CitizenProfile from './pages/Dashboard/CitizenProfile';
-
-import AuditLogs from './pages/Dashboard/AuditLogs';
-import Faq from './pages/Dashboard/Faq';
-import Benefits from './pages/Dashboard/Benefits';
-import DataTransfer from './pages/Dashboard/DataTransfer';
-import Notifications from './pages/Dashboard/Notifications';
-import DashboardSchemes from './pages/Dashboard/Schemes';
-
-import Login from './pages/Login';
-import MockSite from './pages/Demo/MockSite';
-import MockSiteSSO from './pages/Demo/MockSiteSSO';
-import MockSiteLookup from './pages/Demo/MockSiteLookup';
 import ProtectedRoute from './components/ProtectedRoute';
 import { AuthProvider } from './context/AuthContext';
 import { PortalOpsProvider } from './context/PortalOpsContext';
@@ -37,24 +12,57 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import AuditToast from './components/AuditToast';
 import './components/AuditToast.css';
 
-import OfficerShell from './pages/Officer/OfficerShell';
-import OfficerGrievances from './pages/Officer/OfficerGrievances';
-import AdminShell from './pages/Admin/AdminShell';
+// Lazy-load secondary routes and heavy role workspaces for fast mobile startup
+const About = lazy(() => import('./pages/About'));
+const PrivacyPolicy = lazy(() => import('./pages/PrivacyPolicy'));
+const TermsOfService = lazy(() => import('./pages/TermsOfService'));
+const Schemes = lazy(() => import('./pages/Schemes'));
+const SchemeDetails = lazy(() => import('./pages/SchemeDetails'));
+const Services = lazy(() => import('./pages/Services'));
+const Dashboard = lazy(() => import('./pages/Dashboard/Dashboard'));
+const BcDashboard = lazy(() => import('./pages/Dashboard/BcDashboard'));
+const Applications = lazy(() => import('./pages/Dashboard/Applications'));
+const Profile = lazy(() => import('./pages/Dashboard/Profile'));
+const AIAssistant = lazy(() => import('./pages/Dashboard/AIAssistant'));
+const VirtualIdCard = lazy(() => import('./pages/Dashboard/VirtualIdCard'));
+const DashboardOverview = lazy(() => import('./pages/Dashboard/DashboardOverview'));
+const SchemeApplication = lazy(() => import('./pages/Dashboard/SchemeApplication'));
+const CitizenProfile = lazy(() => import('./pages/Dashboard/CitizenProfile'));
+const AuditLogs = lazy(() => import('./pages/Dashboard/AuditLogs'));
+const Faq = lazy(() => import('./pages/Dashboard/Faq'));
+const Benefits = lazy(() => import('./pages/Dashboard/Benefits'));
+const DataTransfer = lazy(() => import('./pages/Dashboard/DataTransfer'));
+const Notifications = lazy(() => import('./pages/Dashboard/Notifications'));
+const DashboardSchemes = lazy(() => import('./pages/Dashboard/Schemes'));
+const MockSite = lazy(() => import('./pages/Demo/MockSite'));
+const MockSiteSSO = lazy(() => import('./pages/Demo/MockSiteSSO'));
+const MockSiteLookup = lazy(() => import('./pages/Demo/MockSiteLookup'));
+const OfficerShell = lazy(() => import('./pages/Officer/OfficerShell'));
+const OfficerGrievances = lazy(() => import('./pages/Officer/OfficerGrievances'));
+const AdminShell = lazy(() => import('./pages/Admin/AdminShell'));
+const PortalDashboardOverview = lazy(() => import('./pages/PortalModules/PortalDashboardOverview'));
+const PortalApplicationsPage = lazy(() => import('./pages/PortalModules/PortalApplicationsPage'));
+const PortalCitizensPage = lazy(() => import('./pages/PortalModules/PortalCitizensPage'));
+const PortalVerificationHub = lazy(() => import('./pages/PortalModules/PortalVerificationHub'));
+const PortalDataTransferPage = lazy(() => import('./pages/PortalModules/PortalDataTransferPage'));
+const PortalReportsPage = lazy(() => import('./pages/PortalModules/PortalReportsPage'));
+const PortalNotificationsPage = lazy(() => import('./pages/PortalModules/PortalNotificationsPage'));
+const PortalSchemesPage = lazy(() => import('./pages/PortalModules/PortalSchemesPage'));
+const PortalUsersPage = lazy(() => import('./pages/PortalModules/PortalUsersPage'));
+const PortalAuditLogsPage = lazy(() => import('./pages/PortalModules/PortalAuditLogsPage'));
+const PortalSettingsPage = lazy(() => import('./pages/PortalModules/PortalSettingsPage'));
+const PortalProfilePage = lazy(() => import('./pages/PortalModules/PortalProfilePage'));
 
-import PortalDashboardOverview from './pages/PortalModules/PortalDashboardOverview';
-import PortalApplicationsPage from './pages/PortalModules/PortalApplicationsPage';
-import PortalCitizensPage from './pages/PortalModules/PortalCitizensPage';
-import PortalVerificationHub from './pages/PortalModules/PortalVerificationHub';
-import PortalDataTransferPage from './pages/PortalModules/PortalDataTransferPage';
-import PortalReportsPage from './pages/PortalModules/PortalReportsPage';
-import PortalNotificationsPage from './pages/PortalModules/PortalNotificationsPage';
-import PortalSchemesPage from './pages/PortalModules/PortalSchemesPage';
-import PortalUsersPage from './pages/PortalModules/PortalUsersPage';
-import PortalAuditLogsPage from './pages/PortalModules/PortalAuditLogsPage';
-import PortalSettingsPage from './pages/PortalModules/PortalSettingsPage';
-import PortalProfilePage from './pages/PortalModules/PortalProfilePage';
-
-import { useEffect, useState } from 'react';
+function RouteLoader() {
+  return (
+    <div className="flex min-h-[40dvh] w-full items-center justify-center p-8 text-[14px] font-medium text-ink-500 dark:text-ink-400">
+      <div className="flex items-center gap-3">
+        <span className="h-5 w-5 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" />
+        <span>Loading workspace...</span>
+      </div>
+    </div>
+  );
+}
 
 function App() {
   const [isOffline, setIsOffline] = useState(!navigator.onLine);
@@ -100,6 +108,7 @@ function App() {
             </div>
           )}
           <AuditToast />
+          <Suspense fallback={<RouteLoader />}>
           <Routes>
             <Route path="/login" element={<Login />} />
             <Route path="/register" element={<Login initialMode="signup" />} />
@@ -198,6 +207,7 @@ function App() {
               <Route path="mock-d" element={<MockSiteSSO siteName="Mock Site D" />} />
             </Route>
           </Routes>
+          </Suspense>
         </Router>
       </ErrorBoundary>
       </PortalOpsProvider>

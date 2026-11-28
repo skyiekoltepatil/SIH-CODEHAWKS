@@ -1,17 +1,47 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import './TopBar.css';
 import AccessibilityMenu from './AccessibilityMenu';
 import { AnimatedThemeToggler } from './AnimatedThemeToggler';
 
+const LANGUAGES = [
+  { code: 'en', label: 'English' },
+  { code: 'hi', label: 'हिन्दी' },
+  { code: 'ta', label: 'தமிழ்' },
+  { code: 'te', label: 'తెలుగు' },
+  { code: 'pa', label: 'ਪੰਜਾਬੀ' },
+  { code: 'gu', label: 'ગુજરાતી' },
+  { code: 'mr', label: 'मराठी' },
+];
+
 export default function TopBar() {
   const [lang, setLang] = useState(() => localStorage.getItem('site_language') || 'en');
   const [isA11yOpen, setIsA11yOpen] = useState(false);
+  const [langOpen, setLangOpen] = useState(false);
+  const langMenuRef = useRef(null);
 
   useEffect(() => {
     const handleOpenA11y = () => setIsA11yOpen(true);
     window.addEventListener('open-a11y-menu', handleOpenA11y);
     return () => window.removeEventListener('open-a11y-menu', handleOpenA11y);
   }, []);
+
+  useEffect(() => {
+    if (!langOpen) return;
+    const onPointerDown = (e) => {
+      if (langMenuRef.current && !langMenuRef.current.contains(e.target)) {
+        setLangOpen(false);
+      }
+    };
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setLangOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [langOpen]);
 
   useEffect(() => {
     // Check if script is already added to prevent duplicates during HMR
@@ -50,9 +80,9 @@ export default function TopBar() {
     }
   }, []);
 
-  const handleLanguageChange = (e) => {
-    const selectedLang = e.target.value;
+  const handleLanguageChange = (selectedLang) => {
     setLang(selectedLang);
+    setLangOpen(false);
     localStorage.setItem('site_language', selectedLang);
     
     // Dispatch custom event and storage event so all components and TTS know immediately
@@ -88,26 +118,58 @@ export default function TopBar() {
       </div>
       
       <div className="topbar-right">
-        <button className="topbar-icon-btn" title="Accessibility" onClick={() => setIsA11yOpen(true)}>
-          <i className="fa-solid fa-universal-access"></i>
+        <button
+          type="button"
+          className="topbar-icon-btn"
+          title="Accessibility"
+          aria-label="Open accessibility options"
+          onClick={() => setIsA11yOpen(true)}
+        >
+          <i className="fa-solid fa-universal-access" aria-hidden="true"></i>
         </button>
         <AnimatedThemeToggler className="topbar-icon-btn" title="Dark Mode" variant="circle">
-          {(isDark) => <i className={isDark ? "fa-solid fa-sun" : "fa-solid fa-moon"}></i>}
+          {(isDark) => <i className={isDark ? "fa-solid fa-sun" : "fa-solid fa-moon"} aria-hidden="true"></i>}
         </AnimatedThemeToggler>
-        <div className="language-selector notranslate">
-          <select value={lang} onChange={handleLanguageChange}>
-            <option value="en">English</option>
-            <option value="hi">हिन्दी</option>
-            <option value="ta">தமிழ்</option>
-            <option value="te">తెలుగు</option>
-            <option value="pa">ਪੰਜਾਬੀ</option>
-            <option value="gu">ગુજરાતી</option>
-            <option value="mr">मराठी</option>
-          </select>
+        <div className="language-selector notranslate" ref={langMenuRef}>
+          <button
+            type="button"
+            className="language-trigger"
+            aria-haspopup="listbox"
+            aria-expanded={langOpen}
+            aria-label="Select language"
+            onClick={() => setLangOpen((o) => !o)}
+          >
+            <span>{(LANGUAGES.find((l) => l.code === lang) || LANGUAGES[0]).label}</span>
+            <i className={`fa-solid fa-chevron-down language-chevron ${langOpen ? 'open' : ''}`} aria-hidden="true"></i>
+          </button>
+          {langOpen && (
+            <ul role="listbox" aria-label="Language options" className="language-menu">
+              {LANGUAGES.map((item) => {
+                const active = lang === item.code;
+                return (
+                  <li key={item.code} role="option" aria-selected={active}>
+                    <button
+                      type="button"
+                      className={`language-option ${active ? 'active' : ''}`}
+                      onClick={() => handleLanguageChange(item.code)}
+                    >
+                      <span className="language-check" aria-hidden="true">
+                        {active ? '✓' : ''}
+                      </span>
+                      <span>{item.label}</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </div>
       </div>
       {/* Hidden element for Google Translate to mount its select box */}
-      <div id="google_translate_element" style={{ width: 0, height: 0, overflow: 'hidden', position: 'absolute', opacity: 0 }}></div>
+      <div
+        id="google_translate_element"
+        style={{ width: 0, height: 0, overflow: 'hidden', position: 'absolute', top: 0, left: 0, opacity: 0, pointerEvents: 'none' }}
+      ></div>
       <style>{`
         /* Aggressive Google Translate UI Hiding */
         .goog-te-banner-frame { display: none !important; }

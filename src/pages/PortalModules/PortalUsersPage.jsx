@@ -125,7 +125,7 @@ function AddEditUserPanel({ editingId, initialData, roles, onCancel, onSubmit })
       onSubmit={handleFormSubmit}
       className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-2xs dark:border-white/10 dark:bg-[#0b101d]"
     >
-      <div className="grid gap-8 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-8 md:grid-cols-2">
         <div className="space-y-4">
           <h2 className="border-b border-slate-100 pb-2.5 text-[16px] font-bold dark:border-white/10">
             Basic Information
@@ -403,9 +403,9 @@ function VerificationReviewPanel({ req, roles, canManageRoles, isUserRecord, onB
   return (
     <div className="space-y-6">
       {/* Two-Column Split matching Verify Officer Details Screen */}
-      <div className="grid gap-6 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Left Profile Card */}
-        <div className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-2xs dark:border-white/10 dark:bg-[#0b101d] lg:col-span-5">
+        <div className="min-w-0 rounded-2xl border border-slate-200/90 bg-white p-4 sm:p-6 shadow-2xs dark:border-white/10 dark:bg-[#0b101d] lg:col-span-5">
           <div className="flex items-center gap-4 border-b border-slate-100 pb-5 dark:border-white/10">
             <img
               src={defaultUserAvatar}
@@ -569,7 +569,7 @@ function VerificationReviewPanel({ req, roles, canManageRoles, isUserRecord, onB
           {/* Details Tab */}
           {innerTab === 'details' && (
             <div className="mt-5 space-y-5">
-              <div className="grid gap-4 rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 sm:grid-cols-2 dark:border-white/10 dark:bg-white/[0.03]">
+              <div className="grid grid-cols-1 gap-4 rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 sm:grid-cols-2 dark:border-white/10 dark:bg-white/[0.03]">
                 <div>
                   <p className="text-[11px] font-semibold uppercase text-slate-400">Record / App ID</p>
                   <p className="mt-0.5 font-mono text-[13.5px] font-bold">{req.id}</p>
@@ -1146,7 +1146,7 @@ export default function PortalUsersPage({ roleLabel = 'Admin' }) {
       {/* 1. OVERVIEW PANEL */}
       {view === 'overview' && (
         <div className="space-y-6">
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <button
               type="button"
               onClick={() => setView('users')}
@@ -1219,7 +1219,7 @@ export default function PortalUsersPage({ roleLabel = 'Admin' }) {
               </button>
             </div>
 
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {roles.map((r) => {
                 const styleMeta = ROLE_ICON_MAP[r.name] || {
                   Icon: Shield,
@@ -1616,7 +1616,7 @@ export default function PortalUsersPage({ roleLabel = 'Admin' }) {
 
               <div>
                 <h3 className="mb-3 text-[14.5px] font-bold">Role Configuration</h3>
-                <div className="grid gap-4 rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 sm:grid-cols-3 dark:border-white/10 dark:bg-white/[0.03]">
+                <div className="grid grid-cols-1 gap-4 rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 sm:grid-cols-3 dark:border-white/10 dark:bg-white/[0.03]">
                   <div>
                     <p className="text-[11.5px] text-slate-400">Access Level</p>
                     <p className="mt-0.5 text-[14.5px] font-bold">{selectedRole.shortAccess || selectedRole.accessLevel}</p>
@@ -2078,7 +2078,7 @@ export default function PortalUsersPage({ roleLabel = 'Admin' }) {
             </select>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label htmlFor="as-dept" className="mb-1.5 block text-[12.5px] font-semibold">Department Duty</label>
               <input

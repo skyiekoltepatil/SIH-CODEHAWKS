@@ -103,7 +103,7 @@ export default function Schemes() {
  Showing {list.length} scheme{list.length === 1 ? "" : "s"}
  </p>
 
- <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+ <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
  {list.map((s) => (
  <Card key={s.key + s.cat} hover className="group flex flex-col p-5">
  <div className="flex items-start justify-between">

@@ -125,7 +125,7 @@ export default function FloatingAIAssistant() {
       } else if (!dialog.open) {
         dialog.show();
       }
-      requestAnimationFrame(() => inputRef.current?.focus());
+      requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
     } else {
       if (SUPPORTS_POPOVER) {
         try {
@@ -281,13 +281,13 @@ export default function FloatingAIAssistant() {
       >
         <div className="flex h-full min-h-0 w-full flex-col overflow-hidden rounded-2xl">
           {/* Royal Blue Header */}
-          <div className="flex shrink-0 items-center justify-between gap-2 bg-gradient-to-r from-[#1c4ac7] via-[#2256db] to-[#275fe6] px-4 py-3 text-white">
-            <div className="flex items-center gap-2.5">
+          <div className="flex shrink-0 items-center justify-between gap-2 bg-gradient-to-r from-[#1c4ac7] via-[#2256db] to-[#275fe6] px-3.5 py-2.5 sm:px-4 sm:py-3 text-white">
+            <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
               <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white/95 p-1 shadow-xs">
                 <img src={praamanIcon} alt="" aria-hidden="true" className="h-full w-full object-contain" />
               </span>
-              <span className="h-4.5 w-px bg-white/30" aria-hidden="true" />
-              <h2 id={titleId} className="flex items-baseline gap-0.5 text-[16.5px] font-bold tracking-tight leading-none">
+              <span className="h-4.5 w-px shrink-0 bg-white/30" aria-hidden="true" />
+              <h2 id={titleId} className="flex shrink-0 items-baseline gap-0.5 text-[15.5px] sm:text-[16.5px] font-bold tracking-tight leading-none">
                 <span className="font-semibold text-white">ask</span>
                 <span className="font-extrabold text-[#fb923c]">PRAAMAN</span>
               </h2>
@@ -296,14 +296,14 @@ export default function FloatingAIAssistant() {
               </span>
             </div>
 
-            <div className="flex items-center gap-1">
+            <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
               {messages.length > 0 && (
                 <button
                   type="button"
                   onClick={() => setMessages([])}
                   aria-label="New conversation"
                   title="New conversation"
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-white/85 transition-colors hover:bg-white/15 hover:text-white cursor-pointer"
+                  className="inline-flex h-9 w-9 sm:h-8 sm:w-8 items-center justify-center rounded-lg text-white/85 transition-colors hover:bg-white/15 hover:text-white cursor-pointer"
                 >
                   <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
@@ -314,7 +314,7 @@ export default function FloatingAIAssistant() {
                   onClick={() => setIsOpen(false)}
                   aria-label="Open full AI Assistant workspace"
                   title="Open full workspace"
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-white/85 transition-colors hover:bg-white/15 hover:text-white"
+                  className="inline-flex h-9 w-9 sm:h-8 sm:w-8 items-center justify-center rounded-lg text-white/85 transition-colors hover:bg-white/15 hover:text-white"
                 >
                   <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
                 </Link>
@@ -323,7 +323,7 @@ export default function FloatingAIAssistant() {
                 type="button"
                 onClick={() => setIsOpen(false)}
                 aria-label="Minimize AI Assistant"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-white/90 transition-colors hover:bg-white/15 hover:text-white cursor-pointer"
+                className="inline-flex h-9 w-9 sm:h-8 sm:w-8 items-center justify-center rounded-lg text-white/90 transition-colors hover:bg-white/15 hover:text-white cursor-pointer"
               >
                 <ChevronDown className="h-4.5 w-4.5" aria-hidden="true" />
               </button>
@@ -331,7 +331,7 @@ export default function FloatingAIAssistant() {
                 type="button"
                 onClick={() => setIsOpen(false)}
                 aria-label="Close AI Assistant"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-white/90 transition-colors hover:bg-white/15 hover:text-white cursor-pointer"
+                className="inline-flex h-9 w-9 sm:h-8 sm:w-8 items-center justify-center rounded-lg text-white/90 transition-colors hover:bg-white/15 hover:text-white cursor-pointer"
               >
                 <X className="h-4.5 w-4.5" aria-hidden="true" />
               </button>
@@ -339,7 +339,7 @@ export default function FloatingAIAssistant() {
           </div>
 
           {/* Scrollable Welcome / Conversation Area */}
-          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-[#fcfdff] px-5 py-5 dark:bg-[#0b101d]">
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-[#fcfdff] px-3.5 py-4 sm:px-5 sm:py-5 dark:bg-[#0b101d]">
             {appsLoading ? (
               <div className="my-auto flex flex-col items-center justify-center gap-3 text-slate-500 dark:text-slate-400">
                 <span className="h-7 w-7 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" />
@@ -382,7 +382,7 @@ export default function FloatingAIAssistant() {
                 </button>
 
                 {/* 2x2 Quick Prompts Grid */}
-                <div className="mt-3 grid w-full grid-cols-2 gap-2.5">
+                <div className="mt-3 grid w-full grid-cols-1 min-[360px]:grid-cols-2 gap-2.5">
                   {PROMPT_GRID.map((promptText) => (
                     <button
                       key={promptText}
@@ -460,7 +460,7 @@ export default function FloatingAIAssistant() {
               e.preventDefault();
               sendMessage();
             }}
-            className="shrink-0 border-t border-slate-200/80 bg-white px-4 pb-2.5 pt-3 dark:border-white/10 dark:bg-[#0b101d]"
+            className="shrink-0 border-t border-slate-200/80 bg-white px-3 pb-2.5 pt-2.5 sm:px-4 sm:pt-3 dark:border-white/10 dark:bg-[#0b101d]"
           >
             <div className="flex items-center gap-2">
               <button
@@ -468,7 +468,7 @@ export default function FloatingAIAssistant() {
                 onClick={toggleVoice}
                 aria-label={isListening ? 'Stop voice input' : 'Start voice input'}
                 title={isListening ? 'Listening...' : 'Voice input'}
-                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition cursor-pointer ${
+                className={`flex h-11 w-11 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-full transition cursor-pointer ${
                   isListening
                     ? 'animate-pulse bg-rose-500 text-white'
                     : 'bg-[#eef3ff] text-[#2563eb] hover:bg-blue-100 dark:bg-blue-500/15 dark:text-blue-400 dark:hover:bg-blue-500/25'
@@ -486,14 +486,14 @@ export default function FloatingAIAssistant() {
                 placeholder={isListening ? 'Listening...' : "Try: Find schemes I'm eligible for"}
                 aria-label="Ask PRAAMAN AI Assistant"
                 disabled={loading}
-                className="min-w-0 flex-1 rounded-full border border-slate-200 bg-white px-4 py-2 text-[13.5px] text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-blue-500 dark:border-white/15 dark:bg-white/5 dark:text-white dark:placeholder:text-slate-500"
+                className="min-w-0 flex-1 rounded-full border border-slate-200 bg-white px-4 py-2.5 sm:py-2 text-[14px] sm:text-[13.5px] text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-blue-500 dark:border-white/15 dark:bg-white/5 dark:text-white dark:placeholder:text-slate-500"
               />
 
               <button
                 type="submit"
                 disabled={loading || !input.trim()}
                 aria-label="Send message"
-                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition ${
+                className={`flex h-11 w-11 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-full transition ${
                   input.trim() && !loading
                     ? 'bg-[#1d4ed8] text-white hover:bg-[#1e40af] cursor-pointer'
                     : 'bg-slate-200 text-slate-400 dark:bg-white/10 dark:text-slate-500 cursor-not-allowed'
@@ -509,38 +509,39 @@ export default function FloatingAIAssistant() {
         </div>
       </dialog>
 
-      {/* Flush Right-Edge Lower-Center-Bottom askPRAAMAN Floating Launcher Tab */}
+      {/* Responsive askPRAAMAN Floating Launcher: compact circular FAB on phones, edge-docked expandable tab on tablet/desktop */}
       {!isOpen && (
-        <div className="floating-ai-trigger group fixed right-0 bottom-[clamp(4.5rem,18vh,9.5rem)] z-[95] flex items-center max-sm:bottom-5">
-          {/* Interactive Cursor-Tracking Mascot Medallion (collapsed default view) */}
-          <div
-            onClick={() => setIsOpen(true)}
-            className="relative z-10 -mr-5 flex h-[54px] w-[54px] shrink-0 cursor-pointer items-end justify-center overflow-hidden rounded-full border-[2.5px] border-[#0c2d7a] bg-white shadow-[0_6px_18px_rgba(12,45,122,0.34)] ring-[3px] ring-[#1d419e] transition-transform duration-300 ease-out dark:shadow-[0_6px_22px_rgba(37,99,235,0.45)]"
+        <button
+          type="button"
+          onClick={() => setIsOpen(true)}
+          aria-expanded={isOpen}
+          aria-controls={dialogId}
+          aria-label="Open askPRAAMAN AI Assistant"
+          className="floating-ai-trigger group fixed right-3 bottom-[max(1rem,calc(env(safe-area-inset-bottom,0px)+0.75rem))] sm:right-0 sm:bottom-[clamp(4.5rem,18vh,9.5rem)] z-[110] flex items-center cursor-pointer border-0 bg-transparent p-0"
+        >
+          {/* Interactive Cursor-Tracking Mascot Medallion */}
+          <span
+            className="relative z-10 sm:-mr-5 flex h-[54px] w-[54px] shrink-0 items-end justify-center overflow-hidden rounded-full border-[2.5px] border-[#0c2d7a] bg-white shadow-[0_8px_22px_rgba(12,45,122,0.36)] ring-[3px] ring-[#1d419e] transition-transform duration-300 ease-out group-hover:scale-105 group-active:scale-95 dark:shadow-[0_6px_22px_rgba(37,99,235,0.45)]"
           >
             <Mascot
               directions={MASCOT_DIRECTIONS}
               reactions={MASCOT_REACTIONS}
               size={54}
               label="askPRAAMAN assistant"
-              className="translate-y-[6%] scale-[1.1] cursor-pointer"
+              className="pointer-events-none translate-y-[6%] scale-[1.1]"
             />
-          </div>
+          </span>
 
-          {/* Royal-Blue Bar: peeking stub at rest, expands leftward on hover/focus to reveal askPRAAMAN */}
-          <button
-            type="button"
-            onClick={() => setIsOpen(true)}
-            aria-expanded={isOpen}
-            aria-controls={dialogId}
-            aria-label="Open askPRAAMAN AI Assistant"
-            className="flex h-[42px] items-center overflow-hidden bg-gradient-to-r from-[#1d419e] to-[#234cb5] pl-7 pr-2.5 text-[15.5px] font-bold tracking-tight text-white shadow-[0_10px_24px_rgba(12,45,122,0.34)] ring-1 ring-white/15 transition-all duration-300 ease-out group-hover:pl-8 group-hover:pr-5 group-focus-within:pl-8 group-focus-within:pr-5 cursor-pointer"
+          {/* Royal-Blue Bar (Desktop/Tablet): peeking stub at rest, expands leftward on hover/focus to reveal askPRAAMAN */}
+          <span
+            className="hidden sm:flex h-[42px] items-center overflow-hidden bg-gradient-to-r from-[#1d419e] to-[#234cb5] pl-7 pr-2.5 text-[15.5px] font-bold tracking-tight text-white shadow-[0_10px_24px_rgba(12,45,122,0.34)] ring-1 ring-white/15 transition-all duration-300 ease-out group-hover:pl-8 group-hover:pr-5 group-focus-visible:pl-8 group-focus-visible:pr-5"
           >
-            <span className="inline-flex max-w-0 items-center overflow-hidden whitespace-nowrap opacity-0 transition-all duration-300 ease-out group-hover:max-w-[140px] group-hover:opacity-100 group-focus-within:max-w-[140px] group-focus-within:opacity-100">
+            <span className="inline-flex max-w-0 items-center overflow-hidden whitespace-nowrap opacity-0 transition-all duration-300 ease-out group-hover:max-w-[140px] group-hover:opacity-100 group-focus-visible:max-w-[140px] group-focus-visible:opacity-100">
               <span className="text-white">ask</span>
               <span className="text-[#fb923c]">PRAAMAN</span>
             </span>
-          </button>
-        </div>
+          </span>
+        </button>
       )}
     </>
   );

@@ -417,15 +417,15 @@ export default function PortalReportsPage({ roleLabel = 'Admin' }) {
       </div>
 
       {/* 4 Summary Cards with Sparklines matching Image 4 */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {summaryCards.map((c) => (
           <ReportSummaryCard key={c.label} card={c} />
         ))}
       </div>
 
       {/* Composable Charts Grid */}
-      <div className="grid gap-6 lg:grid-cols-12">
-        <div className="space-y-6 lg:col-span-6">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <div className="min-w-0 space-y-6 lg:col-span-6">
           {/* Horizontal BarChart: Applications by Scheme */}
           <section className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-2xs dark:border-white/10 dark:bg-[#0b101d]">
             <div className="flex items-center justify-between gap-2">
@@ -522,7 +522,7 @@ export default function PortalReportsPage({ roleLabel = 'Admin' }) {
             </span>
           </div>
 
-          <div className="my-4 grid items-center gap-6 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,0.9fr)]">
+          <div className="my-4 grid grid-cols-1 items-center gap-6 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,0.9fr)]">
             <IndiaStateMap
               data={stateMapData}
               metrics={STATE_METRICS}

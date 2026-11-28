@@ -52,16 +52,17 @@ const MockSiteSSO = ({ siteName }) => {
 
   return (
     <div
-      style={{ backgroundColor: '#f1f5f9', minHeight: '100vh', padding: '40px', color: '#334155' }}
+      style={{ backgroundColor: '#f1f5f9', minHeight: '100vh', padding: 'clamp(16px, 4vw, 40px)', color: '#334155' }}
     >
       <div style={{ maxWidth: '1000px', margin: '0 auto' }}>
         <h1
           style={{
             color: '#0f172a',
-            fontSize: '2.2rem',
+            fontSize: 'clamp(1.4rem, 4vw, 2.2rem)',
             marginBottom: '5px',
             display: 'flex',
             alignItems: 'center',
+            flexWrap: 'wrap',
             gap: '12px',
           }}
         >

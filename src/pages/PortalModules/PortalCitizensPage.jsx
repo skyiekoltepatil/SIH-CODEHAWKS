@@ -232,7 +232,7 @@ export default function PortalCitizensPage({ roleLabel = 'Admin', canAdd = true 
               className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-[13.5px] outline-none dark:border-white/15 dark:bg-white/5"
             />
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label htmlFor="cit-aadhaar" className="mb-1 block text-[12.5px] font-semibold">Masked Aadhaar</label>
               <input
@@ -256,7 +256,7 @@ export default function PortalCitizensPage({ roleLabel = 'Admin', canAdd = true 
               />
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label htmlFor="cit-mob" className="mb-1 block text-[12.5px] font-semibold">Mobile</label>
               <input

@@ -107,7 +107,7 @@ export default function Notifications() {
  {!loading && filtered.map((ev) => {
  const m = TYPE_META[ev.type] || { icon: "info", tone: "blue", label: "Activity" };
  return (
- <Card key={ev.id} hover className={`relative flex gap-4 p-5 ${ev.read ? "" : "border-ink-200 dark:border-white/20 "}`}>
+ <Card key={ev.id} hover className={`relative flex flex-col sm:flex-row gap-3.5 sm:gap-4 p-4 sm:p-5 ${ev.read ? "" : "border-ink-200 dark:border-white/20 "}`}>
  {!ev.read && <span className="absolute left-0 top-5 h-8 w-1 rounded-r-full bg-verd-600" aria-hidden="true" />}
  <IconTile icon={m.icon} tone={m.tone} size="lg" />
  <div className="min-w-0 flex-1">

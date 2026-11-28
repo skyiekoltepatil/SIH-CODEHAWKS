@@ -51,7 +51,7 @@ export default function Faq() {
         sub="Answers to common questions and ways to reach our support team."
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 mt-6">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 mt-6">
         <Card className="p-6">
           <IconTile icon="phone" tone="blue" size="lg" />
           <h2 className="mt-3.5 text-[16px] font-bold text-ink-900 dark:text-white">Call us</h2>

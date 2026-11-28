@@ -110,37 +110,37 @@ export default function Dashboard() {
  />
 
  {/* Hero */}
- <div className="relative overflow-hidden rounded-2xl border border-ink-100 dark:border-white/10 bg-[#eef2f9] dark:bg-[#000000] p-7 sm:p-9">
+ <div className="relative overflow-hidden rounded-2xl border border-ink-100 dark:border-white/10 bg-[#eef2f9] dark:bg-[#000000] p-4 sm:p-7 lg:p-9">
   <div className="absolute inset-0 z-0">
   <img src={bannerImg} alt="Government Banner" className="w-full h-full object-cover opacity-80 mix-blend-multiply dark:opacity-80 dark:mix-blend-lighten" />
-  <div className="absolute inset-0 bg-gradient-to-r from-[#eef2f9] via-[#eef2f9]/95 via-[50%] to-transparent dark:from-[#000000] dark:via-[#000000]/80 dark:via-[40%] dark:to-transparent" />
+  <div className="absolute inset-0 bg-gradient-to-r from-[#eef2f9] via-[#eef2f9]/95 via-[72%] to-[#eef2f9]/55 sm:to-transparent lg:via-[50%] dark:from-[#000000] dark:via-[#000000]/85 dark:via-[68%] lg:dark:via-[40%] dark:to-transparent" />
   </div>
- <div className="relative">
+ <div className="relative min-w-0">
  <p className="text-[13px] font-semibold text-ink-500 dark:text-ink-400 ">Welcome back,</p>
- <h1 className="mt-1 text-[30px] font-bold tracking-tight capitalize text-ink-900 dark:text-white ">{cp?.basic?.fullName || user?.name || 'Citizen'}</h1>
- <p className="mt-2 max-w-lg text-[13.5px] leading-relaxed text-ink-500 dark:text-ink-400 ">
+ <h1 className="mt-1 text-[24px] sm:text-[30px] font-bold tracking-tight capitalize text-ink-900 dark:text-white ">{cp?.basic?.fullName || user?.name || 'Citizen'}</h1>
+ <p className="mt-2 max-w-lg text-[13.5px] leading-relaxed text-ink-600 dark:text-ink-300 ">
  Access and manage your government data, schemes and services in one place.
  </p>
- <div className="mt-4 flex flex-wrap items-center gap-2 text-[12px] font-semibold text-ink-700 dark:text-ink-300 ">
+ <div className="mt-4 flex flex-wrap items-center gap-2 text-[11px] sm:text-[12px] font-semibold text-ink-700 dark:text-ink-300 ">
  {["Digital India", "Empowered Citizens", "Stronger Bharat"].map((t) => (
- <span key={t} className="rounded-full bg-white dark:bg-[#000000] px-3 py-1 shadow-sm ring-1 ring-ink-100 dark:ring-white/10 ">{t}</span>
+ <span key={t} className="rounded-full bg-white dark:bg-[#000000] px-2.5 sm:px-3 py-1 shadow-sm ring-1 ring-ink-100 dark:ring-white/10 ">{t}</span>
  ))}
  </div>
  </div>
  </div>
 
  {/* Profile completion — LIVE from backend */}
- <Card className="mt-6 p-6 sm:p-7">
- <div className="grid items-center gap-7 lg:grid-cols-[auto_1fr_auto]">
+ <Card className="mt-6 min-w-0 overflow-hidden p-4 sm:p-7">
+ <div className="grid grid-cols-1 items-center justify-items-center text-center gap-6 sm:justify-items-start sm:text-left sm:gap-7 lg:grid-cols-[auto_1fr_auto]">
  <ProgressRing
  value={completion.pct}
  avatarSrc={cp?.basic?.photoURL || user?.photoURL || defaultUserAvatar}
  fallbackSrc={defaultUserAvatar}
  avatarAlt={cp?.basic?.fullName || user?.name || "Citizen"}
  />
- <div>
+ <div className="min-w-0 w-full">
  <h2 className="text-[18px] font-bold text-ink-900 dark:text-white ">Profile Completion</h2>
- <p className="mt-1 max-w-sm text-[13px] text-ink-500 dark:text-ink-400 ">
+ <p className="mt-1 mx-auto sm:mx-0 max-w-sm text-[13px] text-ink-500 dark:text-ink-400 ">
  {completion.pct === 100
  ? "Your master profile is complete. All services unlocked."
  : "Complete your profile to access all services and faster approvals."}
@@ -148,11 +148,11 @@ export default function Dashboard() {
  {lastSaved && (
  <p className="nums mt-1 text-[12px] text-ink-400 dark:text-ink-500 ">Last saved {lastSaved}</p>
  )}
- <Btn variant="soft" className="mt-4 !py-2 !text-[13px]" iconRight="arrow" onClick={handleCompleteProfile}>
+ <Btn variant="soft" className="mt-4 w-full sm:w-auto !py-2 !text-[13px]" iconRight="arrow" onClick={handleCompleteProfile}>
  {completion.pct === 100 ? "Review Profile" : "Complete Profile"}
  </Btn>
  </div>
- <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+ <div className="grid min-w-0 w-full grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2 text-left">
  {PROFILE_SECTIONS.map((s) => {
  const st = completion.perSection[s.key];
  const full = st.done === st.total;
@@ -160,10 +160,10 @@ export default function Dashboard() {
  const icon = full ? "check" : some ? "clock" : "plus";
  const cls = full ? "text-verd-600 " : some ? "text-amber-ink " : "text-ink-300 ";
  return (
- <div key={s.key} className="flex items-center gap-2.5 text-[13px]">
+ <div key={s.key} className="flex min-w-0 items-center gap-2.5 text-[13px]">
  <Icon name={icon} className={`h-4 w-4 shrink-0 ${cls}`} strokeWidth={2} />
- <span className="font-medium text-ink-700 dark:text-ink-300 ">{s.label}</span>
- <span className={`nums ml-auto text-[12px] font-semibold ${cls}`}>
+ <span className="min-w-0 truncate font-medium text-ink-700 dark:text-ink-300 ">{s.label}</span>
+ <span className={`nums ml-auto shrink-0 text-[12px] font-semibold ${cls}`}>
  {st.done}/{st.total}
  </span>
  </div>
@@ -176,18 +176,18 @@ export default function Dashboard() {
  {/* Quick access */}
  <section className="mt-8">
  <SectionHead title="Quick Access" sub="Most used actions, one tap away" />
- <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+ <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
  {[
  { key: "apply", label: "Apply for a Scheme", sub: "Browse eligibility", icon: "doc", to: "/schemes" },
  { key: "track", label: "Track Application", sub: "Check status", icon: "search", to: "/dashboard/applications" },
  { key: "share", label: "Data Transfer", sub: "Share verified data", icon: "swap", to: "/dashboard/audit-log" },
  { key: "profile", label: "Update Profile", sub: "Keep information current", icon: "user", to: "/dashboard/profile" },
  ].map((q) => (
- <Link key={q.key} to={q.to}>
- <Card hover className="group h-full p-4.5">
- <div className="flex items-center gap-3.5">
+ <Link key={q.key} to={q.to} className="block min-w-0">
+ <Card hover className="group h-full p-4 sm:p-4.5">
+ <div className="flex min-w-0 items-center gap-3.5">
  <IconTile icon={q.icon} tone="blue" />
- <div className="min-w-0">
+ <div className="min-w-0 flex-1">
  <p className="truncate text-[14px] font-bold text-ink-900 dark:text-white ">{q.label}</p>
  <p className="truncate text-[12px] text-ink-400 dark:text-ink-500 ">{q.sub}</p>
  </div>
@@ -200,8 +200,8 @@ export default function Dashboard() {
  </section>
 
  {/* Activities + Applications */}
- <div className="mt-8 grid gap-5 lg:grid-cols-[1.4fr_1fr]">
- <Card className="p-6">
+ <div className="mt-8 grid grid-cols-1 gap-5 lg:grid-cols-[1.4fr_1fr]">
+ <Card className="min-w-0 overflow-hidden p-4 sm:p-6">
  <SectionHead title="Recent Activities" action={<LinkMore to="/dashboard/audit-log" />} />
  <ul className="mt-4 divide-y divide-ink-100 dark:divide-white/10 ">
  {events.length === 0 && (
@@ -212,20 +212,21 @@ export default function Dashboard() {
  {events.map((ev) => {
  const [icon, tone] = EVENT_ICON[ev.type] || ["info", "blue"];
  return (
- <li key={ev.id} className="flex items-start gap-3.5 py-3.5 first:pt-0 last:pb-0">
+ <li key={ev.id} className="flex flex-wrap items-start gap-3 py-3.5 first:pt-0 last:pb-0 sm:flex-nowrap sm:gap-3.5">
  <IconTile icon={icon} tone={toneMap[tone] || "blue"} />
  <div className="min-w-0 flex-1">
  <p className="truncate text-[14px] font-semibold text-ink-900 dark:text-white ">{ev.title || ev.department || "System Activity"}</p>
  <p className="mt-0.5 truncate text-[12.5px] text-ink-500 dark:text-ink-400 ">{ev.body || ev.purpose || ev.requested || "No details provided"}</p>
+ <p className="nums mt-1 text-[11.5px] text-ink-400 dark:text-ink-500 sm:hidden">{fmtDateTime(ev.createdAt)}</p>
  </div>
- <p className="nums shrink-0 text-right text-[11.5px] text-ink-400 dark:text-ink-500 ">{fmtDateTime(ev.createdAt)}</p>
+ <p className="nums hidden shrink-0 text-right text-[11.5px] text-ink-400 dark:text-ink-500 sm:block">{fmtDateTime(ev.createdAt)}</p>
  </li>
  );
  })}
  </ul>
  </Card>
 
- <Card className="p-6">
+ <Card className="min-w-0 overflow-hidden p-4 sm:p-6">
  <SectionHead title="My Applications" action={<LinkMore to="/dashboard/applications" />} />
  <ul className="mt-4 divide-y divide-ink-100 dark:divide-white/10 ">
  {apps.length === 0 && (
@@ -235,7 +236,7 @@ export default function Dashboard() {
  </li>
  )}
  {apps.slice(0, 4).map((a) => (
- <li key={a.id} className="flex items-center gap-3.5 py-3.5 first:pt-0 last:pb-0">
+ <li key={a.id} className="flex flex-wrap items-center gap-3 py-3.5 first:pt-0 last:pb-0 sm:flex-nowrap sm:gap-3.5">
  <IconTile icon="doc" tone={a.status === "Approved" ? "green" : a.status === "Rejected" ? "red" : "amber"} />
  <div className="min-w-0 flex-1">
  <p className="truncate text-[14px] font-semibold text-ink-900 dark:text-white ">{a.schemeName}</p>
@@ -256,9 +257,9 @@ export default function Dashboard() {
  </div>
 
  {/* Data safety */}
- <Card className="mt-8 flex flex-col items-start gap-4 border-ink-100 dark:border-white/10 bg-gradient-to-r from-ink-50 to-white dark:from-[#000000] dark:to-[#000000] p-6 sm:flex-row sm:items-center">
+ <Card className="mt-8 flex min-w-0 flex-col items-start gap-4 border-ink-100 dark:border-white/10 bg-gradient-to-r from-ink-50 to-white dark:from-[#000000] dark:to-[#000000] p-4 sm:flex-row sm:items-center sm:p-6">
  <IconTile icon="shield" tone="blue" size="lg" />
- <div className="flex-1">
+ <div className="min-w-0 flex-1">
  <p className="text-[14.5px] font-bold text-ink-900 dark:text-white ">Your data is protected by consent</p>
  <p className="mt-0.5 text-[13px] text-ink-500 dark:text-ink-400 ">
  Every data transfer requires your approval. Review and revoke access anytime from Data Transfer.

@@ -708,16 +708,16 @@ export default function PortalDashboardOverview({ roleMode = 'admin' }) {
       </section>
 
       {/* 4 KPI Stat Cards matching Image 4 */}
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Dashboard summary metrics">
+      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Dashboard summary metrics">
         {kpiCards.map((card) => (
           <DashboardKpiCard key={card.label} card={card} />
         ))}
       </section>
 
       {/* Two Bottom Visualizations */}
-      <div className="grid gap-6 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Left: 3-Line Wave Chart matching Image 6 (6 cols) */}
-        <section className="flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-6 shadow-2xs dark:border-white/10 dark:bg-[#0b101d] lg:col-span-6">
+        <section className="flex min-w-0 flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-4 sm:p-6 shadow-2xs dark:border-white/10 dark:bg-[#0b101d] lg:col-span-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-[17px] font-bold text-slate-900 dark:text-white">
@@ -821,7 +821,7 @@ export default function PortalDashboardOverview({ roleMode = 'admin' }) {
             </Link>
           </div>
 
-          <div className="my-auto grid items-center gap-5 pt-4 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,0.9fr)]">
+          <div className="my-auto grid grid-cols-1 items-center gap-5 pt-4 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,0.9fr)]">
             <IndiaStateMap
               data={stateMapData}
               metrics={stateMetrics}

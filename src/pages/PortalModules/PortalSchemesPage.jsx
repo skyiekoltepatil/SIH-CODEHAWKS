@@ -170,7 +170,7 @@ export default function PortalSchemesPage({ roleLabel = 'Admin', canCreate = tru
             const st = s.status || (s.active ? 'Active' : 'Archived');
             const IconComp = idx % 3 === 0 ? Layers : idx % 3 === 1 ? HeartPulse : ShieldCheck;
             return (
-              <div key={s.id} className="grid items-center gap-3 px-5 py-4 sm:grid-cols-12 hover:bg-slate-50/60 dark:hover:bg-white/[0.03]">
+              <div key={s.id} className="grid grid-cols-1 items-center gap-3 px-4 py-4 sm:grid-cols-12 sm:px-5 hover:bg-slate-50/60 dark:hover:bg-white/[0.03]">
                 <div className="flex items-start gap-3.5 sm:col-span-6">
                   <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-[#0b4d8c] dark:bg-blue-500/15 dark:text-blue-400">
                     <IconComp className="h-5 w-5" />
@@ -281,7 +281,7 @@ export default function PortalSchemesPage({ roleLabel = 'Admin', canCreate = tru
               className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-[13.5px] outline-none dark:border-white/15 dark:bg-white/5"
             />
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label htmlFor="sc-dept" className="mb-1 block text-[12.5px] font-semibold">Department</label>
               <input

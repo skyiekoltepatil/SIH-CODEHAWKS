@@ -1,11 +1,7 @@
 import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import Icon from "./icons.jsx";
-import { Avatar, Emblem } from "./Header.jsx";
-import { Btn, FontControls } from "./ui.jsx";
 import { useAuth } from "../context/BCAuthContext.jsx";
-import { isDemoMode } from "../services/bharatBackend.js";
-import { AnimatedThemeToggler } from "./AnimatedThemeToggler.jsx";
 
 const nav = [
  { to: "/dashboard", label: "Dashboard", icon: "home" },
@@ -117,110 +113,21 @@ function SidebarInner({ onNavigate }) {
 }
 
 export default function Shell() {
- const [open, setOpen] = useState(false);
  const location = useLocation();
- const { backend, user, notify, confirmAction } = useAuth();
- const [unread, setUnread] = useState(0);
 
  useEffect(() => {
- setOpen(false);
  window.scrollTo({ top: 0 });
  }, [location.pathname]);
 
- useEffect(() => {
- if (!user) return;
- const unsub = backend.subscribeEvents(user.uid, (rows) =>
- setUnread(rows.filter((r) => !r.read).length)
- );
- return unsub;
- }, [user, backend]);
-
- const markAllRead = async () => {
- if (!user || unread === 0) return;
- await backend.markAllEventsRead(user.uid);
- notify("All notifications marked as read.", "blue");
- };
-
- const name = user?.name || "Citizen";
- const initials = name.split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase();
-
  return (
- <div className="flex flex-row w-full min-h-screen bg-ink-50 dark:bg-[#000000] ">
+ <div className="flex flex-col lg:flex-row w-full min-h-screen bg-ink-50 dark:bg-[#000000]">
  {/* Desktop sidebar */}
- <aside className="sticky top-[72px] h-[calc(100vh-72px)] z-40 hidden w-[248px] shrink-0 flex-col border-r border-ink-100 dark:border-white/10 bg-white dark:bg-[#000000] lg:flex">
+ <aside className="sticky top-[80px] h-[calc(100dvh-80px)] z-40 hidden w-[248px] shrink-0 flex-col border-r border-ink-100 dark:border-white/10 bg-white dark:bg-[#000000] lg:flex">
  <SidebarInner />
  </aside>
 
- {/* Mobile top bar */}
- <div className="sticky top-[72px] z-40 flex h-14 items-center gap-3 border-b border-ink-100 dark:border-white/10 bg-white dark:bg-[#000000] px-4 backdrop-blur-md lg:hidden">
- <button
- onClick={() => setOpen(true)}
- className="rounded-lg border border-ink-200 dark:border-white/20 p-2 text-ink-700 dark:text-ink-300 "
- aria-label="Open menu"
- >
- <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
- <path d="M4 7h16M4 12h16M4 17h16" />
- </svg>
- </button>
- <div className="flex items-center gap-2">
- <Emblem size={28} />
- <span className="text-[13.5px] font-extrabold text-ink-900 dark:text-white ">Praaman Portal</span>
- </div>
- <div className="ml-auto flex items-center gap-2">
- <AnimatedThemeToggler className="rounded-lg p-2 text-ink-600 dark:text-ink-400 hover:bg-ink-50 dark:hover:bg-white/10 flex items-center justify-center" title="Toggle Theme">
- {(isDark) => isDark ? (
- <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
- <circle cx="12" cy="12" r="5" />
- <line x1="12" y1="1" x2="12" y2="3" />
- <line x1="12" y1="21" x2="12" y2="23" />
- <line x1="4.22" y1="4.22" x2="5.64" y2="5.64" />
- <line x1="18.36" y1="18.36" x2="19.78" y2="19.78" />
- <line x1="1" y1="12" x2="3" y2="12" />
- <line x1="21" y1="12" x2="23" y2="12" />
- <line x1="4.22" y1="19.78" x2="5.64" y2="18.36" />
- <line x1="18.36" y1="5.64" x2="19.78" y2="4.22" />
- </svg>
- ) : (
- <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
- <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
- </svg>
- )}
- </AnimatedThemeToggler>
- <button className="rounded-lg p-2 text-ink-600 dark:text-ink-400 hover:bg-ink-50 dark:hover:bg-white/10 " aria-label="Accessibility" title="Accessibility" onClick={() => window.dispatchEvent(new CustomEvent('open-a11y-menu'))}>
- <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
- <circle cx="12" cy="12" r="10" />
- <circle cx="12" cy="7" r="1.5" fill="currentColor" stroke="none" />
- <path d="M8 11h8M10 11v7M14 11v7" />
- </svg>
- </button>
- <button className="relative rounded-lg p-2 text-ink-600 dark:text-ink-400 hover:bg-ink-50 dark:hover:bg-white/10 " aria-label="Notifications" onClick={() => (window.location.hash = "#/notifications")}>
- <Icon name="bell" className="h-5 w-5" />
- {unread > 0 && <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-verd-600" />}
- </button>
- <Avatar initials={initials} size={30} ring={false} />
- </div>
- </div>
-
- {/* Mobile drawer */}
- {open && (
- <div className="fixed inset-0 z-50 lg:hidden">
- <div className="absolute inset-0 bg-ink-900/45 backdrop-blur-[2px]" onClick={() => setOpen(false)} />
- <aside className="absolute inset-y-0 left-0 flex w-[280px] flex-col bg-white dark:bg-[#000000] shadow-2xl animate-fade">
- <button
- onClick={() => setOpen(false)}
- className="absolute right-3 top-4 rounded-lg p-1.5 text-ink-400 dark:text-ink-500 hover:bg-ink-50 dark:hover:bg-white/10 "
- aria-label="Close menu"
- >
- <Icon name="x" className="h-5 w-5" />
- </button>
- <SidebarInner onNavigate={() => setOpen(false)} />
- </aside>
- </div>
- )}
-
  {/* Main */}
  <main className="flex-1 min-w-0">
- {/* Desktop utility topbar removed as per request */}
  <Outlet />
  </main>
  </div>

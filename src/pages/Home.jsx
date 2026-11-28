@@ -111,21 +111,21 @@ export default function Home() {
       {/* ---------------- Hero Carousel ---------------- */}
       <section className="relative overflow-hidden border-b border-ink-100 dark:border-white/10 bg-ink-50 dark:bg-[#000000]">
         {/* Carousel Content */}
-        <div className="relative w-full overflow-hidden" style={{ height: '620px' }}>
+        <div className="relative w-full overflow-hidden min-h-[480px] sm:min-h-[540px] lg:h-[620px]">
           <div 
-            className="flex transition-transform duration-500 ease-in-out h-full w-full"
+            className="flex transition-transform duration-500 ease-in-out min-h-[480px] sm:min-h-[540px] lg:h-full w-full"
             style={{ transform: `translateX(-${currentSlide * 100}%)` }}
           >
             {slides.map((s, index) => (
               <div 
                 key={index} 
-                className="w-full h-full flex-shrink-0 bg-cover bg-center" 
+                className="w-full min-h-[480px] sm:min-h-[540px] lg:h-full flex-shrink-0 bg-cover bg-center flex items-center" 
                 style={{ backgroundImage: `url(${s.image})` }}
               >
-                <div className="mx-auto grid h-full w-full max-w-[1440px] items-center gap-10 px-6 lg:grid-cols-[1.05fr_0.95fr] lg:px-10">
-                <div className="animate-rise z-10 p-6 rounded-2xl">
-                  <p className="text-[11.5px] font-bold uppercase tracking-[0.22em] text-ink-500 dark:text-ink-400">{s.kicker}</p>
-                  <h1 className="mt-3 font-display text-[clamp(40px,5.4vw,64px)] font-bold leading-[1.04] tracking-tight text-ink-900 dark:text-white">
+                <div className="mx-auto grid grid-cols-1 h-full w-full max-w-[1440px] items-center gap-8 px-4 pt-8 pb-16 sm:px-6 sm:py-12 lg:grid-cols-[1.05fr_0.95fr] lg:gap-10 lg:px-10 lg:py-0">
+                <div className="animate-rise z-10 rounded-2xl bg-white/80 p-5 backdrop-blur-xs dark:bg-black/70 sm:p-6 lg:bg-transparent lg:dark:bg-transparent lg:backdrop-blur-none">
+                  <p className="text-[11px] sm:text-[11.5px] font-bold uppercase tracking-[0.22em] text-ink-500 dark:text-ink-400">{s.kicker}</p>
+                  <h1 className="mt-2.5 sm:mt-3 font-display text-[clamp(30px,7.5vw,64px)] font-bold leading-[1.06] tracking-tight text-ink-900 dark:text-white">
                     <span className="block">{s.title1}</span>
                     <span className={`relative inline-block ${s.title2Color}`}>
                       {s.title2}
@@ -134,22 +134,22 @@ export default function Home() {
                       </svg>
                     </span>
                   </h1>
-                  <p className="nums mt-6 max-w-md text-[15px] leading-relaxed text-ink-500 dark:text-ink-400">
+                  <p className="nums mt-5 sm:mt-6 max-w-md text-[14px] sm:text-[15px] leading-relaxed text-ink-600 dark:text-ink-300">
                     {s.desc}
                   </p>
-                  <div className="mt-8 flex flex-wrap items-center gap-3">
+                  <div className="mt-6 sm:mt-8 flex flex-wrap items-center gap-3">
                     <Link to={s.btn1To}>
-                      <Btn className="!px-6 !py-3 !text-[14px]" iconRight="arrow">{s.btn1}</Btn>
+                      <Btn className="!px-5 !py-2.5 sm:!px-6 sm:!py-3 !text-[13.5px] sm:!text-[14px]" iconRight="arrow">{s.btn1}</Btn>
                     </Link>
                     <a href={s.btn2Href}>
-                      <Btn variant="outline" className="!px-6 !py-3 !text-[14px]" icon="help">{s.btn2}</Btn>
+                      <Btn variant="outline" className="!px-5 !py-2.5 sm:!px-6 sm:!py-3 !text-[13.5px] sm:!text-[14px]" icon="help">{s.btn2}</Btn>
                     </a>
                   </div>
-                  <div className="mt-10 flex items-center gap-6">
+                  <div className="mt-7 sm:mt-10 grid grid-cols-3 gap-3 sm:flex sm:items-center sm:gap-6">
                     {s.stats.map(([v, l]) => (
                       <div key={l}>
-                        <p className="nums text-[20px] font-bold text-ink-900 dark:text-white">{v}</p>
-                        <p className="text-[11.5px] font-medium text-ink-400 dark:text-ink-500">{l}</p>
+                        <p className="nums text-[17px] sm:text-[20px] font-bold text-ink-900 dark:text-white">{v}</p>
+                        <p className="text-[11px] sm:text-[11.5px] font-medium text-ink-500 dark:text-ink-400">{l}</p>
                       </div>
                     ))}
                   </div>
@@ -182,39 +182,58 @@ export default function Home() {
           <div className="pointer-events-none absolute inset-0 z-20 w-full">
             <button
               onClick={() => setCurrentSlide((prev) => (prev - 1 + slides.length) % slides.length)}
-              className="pointer-events-auto absolute left-2 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white text-[1.2rem] text-ink-600 shadow-md transition-colors hover:bg-ink-50 sm:left-4 lg:left-6"
+              className="pointer-events-auto hidden sm:flex absolute left-3 top-1/2 h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white text-[1.1rem] text-ink-600 shadow-md transition-colors hover:bg-ink-50 lg:left-6 cursor-pointer"
               aria-label="Previous slide"
             >
-              <i className="fa-solid fa-chevron-left"></i>
+              <i className="fa-solid fa-chevron-left" aria-hidden="true"></i>
             </button>
             <button
               onClick={() => setCurrentSlide((prev) => (prev + 1) % slides.length)}
-              className="pointer-events-auto absolute right-2 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-ink-600 bg-white text-[1.2rem] text-ink-600 shadow-sm transition-colors hover:bg-ink-50 sm:right-4 lg:right-6"
+              className="pointer-events-auto hidden sm:flex absolute right-3 top-1/2 h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-ink-600 bg-white text-[1.1rem] text-ink-600 shadow-sm transition-colors hover:bg-ink-50 lg:right-6 cursor-pointer"
               aria-label="Next slide"
             >
-              <i className="fa-solid fa-chevron-right"></i>
+              <i className="fa-solid fa-chevron-right" aria-hidden="true"></i>
             </button>
 
-            {/* Carousel Indicators */}
-            <div className="pointer-events-auto absolute bottom-6 left-1/2 flex -translate-x-1/2 gap-2">
-              {slides.map((_, index) => (
-                <button
-                  key={index}
-                  onClick={() => setCurrentSlide(index)}
-                  className={`h-2.5 w-2.5 rounded-full transition-colors ${
-                    currentSlide === index ? "bg-ink-800" : "bg-ink-300 hover:bg-ink-400"
-                  }`}
-                  aria-label={`Go to slide ${index + 1}`}
-                />
-              ))}
+            {/* Carousel Indicators + Mobile Slide Buttons */}
+            <div className="pointer-events-auto absolute bottom-4 sm:bottom-6 left-1/2 flex -translate-x-1/2 items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setCurrentSlide((prev) => (prev - 1 + slides.length) % slides.length)}
+                className="flex sm:hidden h-8 w-8 items-center justify-center rounded-full bg-white/90 text-ink-700 shadow-xs cursor-pointer"
+                aria-label="Previous slide"
+              >
+                <i className="fa-solid fa-chevron-left text-[11px]" aria-hidden="true"></i>
+              </button>
+              <div className="flex items-center gap-2">
+                {slides.map((_, index) => (
+                  <button
+                    key={index}
+                    type="button"
+                    onClick={() => setCurrentSlide(index)}
+                    className={`h-2.5 w-2.5 rounded-full transition-colors cursor-pointer ${
+                      currentSlide === index ? "bg-ink-800 dark:bg-white" : "bg-ink-300 dark:bg-white/35 hover:bg-ink-400"
+                    }`}
+                    aria-label={`Go to slide ${index + 1}`}
+                  />
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => setCurrentSlide((prev) => (prev + 1) % slides.length)}
+                className="flex sm:hidden h-8 w-8 items-center justify-center rounded-full bg-white/90 text-ink-700 shadow-xs cursor-pointer"
+                aria-label="Next slide"
+              >
+                <i className="fa-solid fa-chevron-right text-[11px]" aria-hidden="true"></i>
+              </button>
             </div>
           </div>
         </div>
       </section>
 
       {/* ---------------- Scheme tabs ---------------- */}
-      <section id="how" className="bg-white dark:bg-[#000000] pt-12">
-        <div className="mx-auto max-w-[1440px] px-6 lg:px-10">
+      <section id="how" className="bg-white dark:bg-[#000000] pt-10 sm:pt-12">
+        <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-10">
           <div className="hide-scrollbar flex gap-1 overflow-x-auto border-b border-ink-100 dark:border-white/10 " role="tablist" aria-label="Scheme categories">
             {schemeTabs.map((t) => (
               <button
@@ -232,7 +251,7 @@ export default function Home() {
             ))}
           </div>
 
-          <div className="mt-8 grid gap-4 pb-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          <div className="mt-8 grid grid-cols-1 gap-4 pb-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {(items.length ? items : schemes.popular).map((s) => (
               <SchemeCard key={s.key + tab} s={s} />
             ))}
@@ -249,7 +268,7 @@ export default function Home() {
 
       {/* ---------------- Trust strip ---------------- */}
       <section className="border-t border-ink-100 dark:border-white/10 bg-ink-50/70 dark:bg-white/5 ">
-        <div className="mx-auto grid max-w-[1440px] gap-8 px-6 py-14 sm:grid-cols-2 lg:grid-cols-4 lg:px-10">
+        <div className="mx-auto grid grid-cols-1 max-w-[1440px] gap-6 sm:gap-8 px-4 py-10 sm:px-6 sm:py-14 sm:grid-cols-2 lg:grid-cols-4 lg:px-10">
           {[
             { icon: "shield", title: "Your data, your consent", sub: "Nothing is shared without your explicit approval, ever." },
             { icon: "clock", title: "Live status, always", sub: "Track every application the moment it moves forward." },
@@ -269,16 +288,16 @@ export default function Home() {
 
       {/* ---------------- CTA footer ---------------- */}
       <section className="border-t border-ink-100 dark:border-white/10 bg-white dark:bg-[#000000] ">
-        <div className="mx-auto flex max-w-[1440px] flex-col items-start justify-between gap-6 px-6 py-14 lg:flex-row lg:items-center lg:px-10">
+        <div className="mx-auto flex max-w-[1440px] flex-col items-start justify-between gap-6 px-4 py-10 sm:px-6 sm:py-14 lg:flex-row lg:items-center lg:px-10">
           <div>
-            <h2 className="font-display text-[28px] font-bold tracking-tight text-ink-900 dark:text-white ">One profile. Every service.</h2>
+            <h2 className="font-display text-[24px] sm:text-[28px] font-bold tracking-tight text-ink-900 dark:text-white ">One profile. Every service.</h2>
             <p className="mt-2 max-w-xl text-[14px] text-ink-500 dark:text-ink-400 ">
               Verify once with your Aadhaar and apply to any central scheme without re-filling a single form.
             </p>
           </div>
-          <div className="flex gap-3">
-            <Link to="/dashboard"><Btn className="!px-6 !py-3" iconRight="arrow">Go to Dashboard</Btn></Link>
-            <Link to="/data-transfer"><Btn variant="outline" className="!px-6 !py-3">Try Data Transfer</Btn></Link>
+          <div className="flex flex-wrap gap-3">
+            <Link to="/dashboard"><Btn className="!px-5 !py-3 sm:!px-6" iconRight="arrow">Go to Dashboard</Btn></Link>
+            <Link to="/data-transfer"><Btn variant="outline" className="!px-5 !py-3 sm:!px-6">Try Data Transfer</Btn></Link>
           </div>
         </div>
 

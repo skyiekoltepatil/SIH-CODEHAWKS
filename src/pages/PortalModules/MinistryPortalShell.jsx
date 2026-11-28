@@ -172,7 +172,7 @@ function NavbarSlideSearch({ items = [], placeholder = 'Search modules, applicat
       <div
         className={`flex h-9 items-center overflow-hidden rounded-xl border transition-all duration-300 ease-out ${
           open
-            ? 'w-[210px] border-blue-400 bg-white pr-1 shadow-xs ring-2 ring-blue-500/15 dark:border-blue-500/50 dark:bg-[#0f172a] sm:w-[270px] md:w-[310px]'
+            ? 'w-[min(210px,46vw)] border-blue-400 bg-white pr-1 shadow-xs ring-2 ring-blue-500/15 dark:border-blue-500/50 dark:bg-[#0f172a] sm:w-[270px] md:w-[310px]'
             : 'w-9 border-slate-200 bg-slate-50 hover:bg-slate-100 dark:border-white/15 dark:bg-white/5 dark:hover:bg-white/10'
         }`}
       >
@@ -294,28 +294,28 @@ export default function MinistryPortalShell({
 
       {/* Row 2: Crisp White PRAAMAN Navbar */}
       <header className="sticky top-0 z-40 border-b border-slate-200/90 bg-white dark:border-white/10 dark:bg-[#0b101d]">
-        <div className="flex h-16 w-full items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-3">
+        <div className="flex h-16 w-full items-center justify-between gap-2 sm:gap-4 px-3 sm:px-6 lg:px-8">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileNavOpen(true)}
               aria-label="Open navigation menu"
-              className="rounded-xl border border-slate-200 p-2 text-slate-700 hover:bg-slate-100 dark:border-white/15 dark:text-slate-200 dark:hover:bg-white/10 lg:hidden cursor-pointer"
+              className="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-100 dark:border-white/15 dark:text-slate-200 dark:hover:bg-white/10 lg:hidden cursor-pointer shrink-0"
             >
               <Menu className="h-5 w-5" />
             </button>
 
-            <Link to={homePath} className="flex items-center gap-2.5 shrink-0">
-              <img src={praamanIcon} alt="Praaman Portal" className="h-9 w-9 object-contain" />
-              <div className="flex items-center">
-                <img src={logoTextLight} alt="PRAAMAN PORTAL" className="h-[26px] w-auto object-contain dark:hidden" />
-                <img src={logoTextDark} alt="PRAAMAN PORTAL" className="hidden h-[26px] w-auto object-contain dark:block" />
+            <Link to={homePath} className="flex items-center gap-2 shrink-0">
+              <img src={praamanIcon} alt="Praaman Portal" className="h-8 w-8 sm:h-9 sm:w-9 object-contain" />
+              <div className="hidden min-[380px]:flex items-center">
+                <img src={logoTextLight} alt="PRAAMAN PORTAL" className="h-[20px] sm:h-[26px] w-auto object-contain dark:hidden" />
+                <img src={logoTextDark} alt="PRAAMAN PORTAL" className="hidden h-[20px] sm:h-[26px] w-auto object-contain dark:block" />
               </div>
             </Link>
           </div>
 
           {/* Right User Pill, Inline Slide Search, Bell & Sign Out */}
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
             <NavbarSlideSearch
               items={paletteItems}
               placeholder={`Search ${roleLabel} modules, records...`}
@@ -364,7 +364,7 @@ export default function MinistryPortalShell({
 
       {/* Full-Width Left Sidebar + Workspace Pane (Zero Side Empty Space) */}
       <div className="flex w-full">
-        <aside className="sticky top-[64px] hidden h-[calc(100vh-64px)] w-[248px] shrink-0 border-r border-slate-200/80 bg-white dark:border-white/10 dark:bg-[#0b101d] lg:block">
+        <aside className="sticky top-[64px] hidden h-[calc(100dvh-64px)] w-[248px] shrink-0 border-r border-slate-200/80 bg-white dark:border-white/10 dark:bg-[#0b101d] lg:block">
           <PortalSidebar navItems={navItems} bottomCard={bottomCard} onNav={() => {}} />
         </aside>
 
@@ -374,7 +374,7 @@ export default function MinistryPortalShell({
               className="absolute inset-0 bg-slate-950/50 backdrop-blur-xs"
               onClick={() => setMobileNavOpen(false)}
             />
-            <aside className="fixed inset-y-0 left-0 flex h-full w-[272px] flex-col bg-white shadow-2xl dark:bg-[#0b101d]">
+            <aside className="fixed inset-y-0 left-0 flex h-full w-[min(280px,82dvw)] overscroll-contain flex-col bg-white shadow-2xl dark:bg-[#0b101d]">
               <div className="flex items-center justify-between border-b border-slate-200/80 px-4 py-3 dark:border-white/10">
                 <span className="text-[13.5px] font-extrabold text-slate-900 dark:text-white">
                   {roleLabel.toUpperCase()} MENU
@@ -383,7 +383,7 @@ export default function MinistryPortalShell({
                   type="button"
                   onClick={() => setMobileNavOpen(false)}
                   aria-label="Close navigation"
-                  className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10"
+                  className="flex h-11 w-11 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
                 >
                   <X className="h-5 w-5" />
                 </button>
