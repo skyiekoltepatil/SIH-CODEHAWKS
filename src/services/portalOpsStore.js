@@ -848,13 +848,228 @@ const DEFAULT_STATE = {
       ],
     },
   ],
+  departments: [
+    {
+      id: 'DEPT-01',
+      name: 'UIDAI (Aadhaar)',
+      ministry: 'MeitY Identity Authority',
+      endpoint: 'https://api.praaman.gov.in/v2/bridge/uidai',
+      apiKey: 'prm_live_uidai_98af41d2e89c71b0',
+      mode: 'Production',
+      latencyMs: 28,
+      uptime: '99.99%',
+      dailyCalls: 641120,
+      status: 'Connected',
+    },
+    {
+      id: 'DEPT-02',
+      name: 'MoHFW (Health)',
+      ministry: 'Ministry of Health & Family Welfare',
+      endpoint: 'https://api.praaman.gov.in/v2/bridge/mohfw',
+      apiKey: 'prm_live_mohfw_73bc19a4f2108d42',
+      mode: 'Production',
+      latencyMs: 39,
+      uptime: '99.96%',
+      dailyCalls: 589210,
+      status: 'Connected',
+    },
+    {
+      id: 'DEPT-03',
+      name: 'MoSP (Welfare)',
+      ministry: 'Ministry of Social Justice & Empowerment',
+      endpoint: 'https://api.praaman.gov.in/v2/bridge/mosp',
+      apiKey: 'prm_live_mosp_24cd88b5a0913e77',
+      mode: 'Production',
+      latencyMs: 46,
+      uptime: '99.94%',
+      dailyCalls: 412890,
+      status: 'Connected',
+    },
+    {
+      id: 'DEPT-04',
+      name: 'State DB (MahaOnline)',
+      ministry: 'State e-Governance Hub',
+      endpoint: 'https://api.praaman.gov.in/v2/bridge/statedb',
+      apiKey: 'prm_live_state_51ee70c9b3842f19',
+      mode: 'Production',
+      latencyMs: 34,
+      uptime: '99.97%',
+      dailyCalls: 294500,
+      status: 'Connected',
+    },
+  ],
+  settings: {
+    portalName: 'PRAAMAN Portal',
+    defaultLanguage: 'English',
+    sessionTimeout: '30 minutes',
+    twoFactorAuth: true,
+    emailNotifications: true,
+    maintenanceMode: false,
+  },
+  policies: {
+    aes256Encryption: true,
+    dpdpMinimization: true,
+    hardwareMfaAdmins: true,
+    autoRevokeStaleConsents: true,
+    immutableAuditChain: true,
+    lockdownReadOnlyMode: false,
+  },
+  schemes: [
+    {
+      id: 'SCH-001',
+      name: 'Senior Citizen Pension',
+      description: 'Financial support for citizens above 60 years.',
+      department: 'Ministry of Social Justice',
+      category: 'Pension',
+      budgetCr: 60000,
+      beneficiaries: '8,420',
+      status: 'Active',
+      active: true,
+      dpdpTier: 'Tier-1 Strict',
+    },
+    {
+      id: 'SCH-002',
+      name: 'Health Coverage Scheme',
+      description: 'Medical and hospitalization benefits up to ₹5 Lakhs.',
+      department: 'Ministry of Health',
+      category: 'Health',
+      budgetCr: 12400,
+      beneficiaries: '5,230',
+      status: 'Active',
+      active: true,
+      dpdpTier: 'Tier-1 Strict',
+    },
+    {
+      id: 'SCH-003',
+      name: 'Digital Senior Card',
+      description: 'Unified ID & biometric life certificate for senior citizen services.',
+      department: 'Ministry of Electronics & IT',
+      category: 'Digital Identity',
+      budgetCr: 4200,
+      beneficiaries: '12,004',
+      status: 'Active',
+      active: true,
+      dpdpTier: 'Tier-2 Standard',
+    },
+    ...schemesData.slice(0, 5).map((s, idx) => ({
+      id: `SCH-00${idx + 4}`,
+      name: s.name,
+      description: s.description,
+      department: s.department,
+      category: s.category,
+      budgetCr: [8200, 54000, 4100, 18900, 3200][idx] || 2500,
+      beneficiaries: ['2,184', '6,340', '1,920', '3,810', '940'][idx] || '1,200',
+      status: 'Active',
+      active: true,
+      dpdpTier: idx % 2 === 0 ? 'Tier-1 Strict' : 'Tier-2 Standard',
+    })),
+    {
+      id: 'SCH-009',
+      name: 'Rashtriya Vayoshri Yojana',
+      description: 'Assisted-living physical aids & mobility devices for senior citizens.',
+      department: 'Ministry of Social Justice',
+      category: 'Healthcare',
+      budgetCr: 1850,
+      beneficiaries: '1,410',
+      status: 'Draft',
+      active: false,
+      dpdpTier: 'Tier-1 Strict',
+    },
+    {
+      id: 'SCH-010',
+      name: 'State Tele-Geriatric Consult',
+      description: 'Telemedicine specialist consultation voucher scheme for elders.',
+      department: 'Ministry of Health',
+      category: 'Health',
+      budgetCr: 920,
+      beneficiaries: '780',
+      status: 'Draft',
+      active: false,
+      dpdpTier: 'Tier-2 Standard',
+    },
+    {
+      id: 'SCH-011',
+      name: 'Legacy Paper Pension Passbook',
+      description: 'Superseded physical treasury passbook verification workflow.',
+      department: 'Department of Pension',
+      category: 'Pension',
+      budgetCr: 450,
+      beneficiaries: '3,120',
+      status: 'Archived',
+      active: false,
+      dpdpTier: 'Tier-1 Strict',
+    },
+    {
+      id: 'SCH-012',
+      name: 'Manual Camp Life Certification',
+      description: 'Pre-digital regional camp registration (replaced by Jeevan Pramaan).',
+      department: 'Ministry of Electronics & IT',
+      category: 'Digital Identity',
+      budgetCr: 300,
+      beneficiaries: '2,050',
+      status: 'Archived',
+      active: false,
+      dpdpTier: 'Tier-2 Standard',
+    },
+  ],
+  auditLogs: [
+    {
+      id: 'AUD-9001',
+      timestamp: '28 Nov 2026, 10:24 AM',
+      actor: 'Bhushan Kolte',
+      action: 'Approved Application APP-2026-11810',
+      target: 'Applications',
+      severity: 'Auth',
+      prevHash: '0000000000000000',
+      hash: 'e9f412bc8a703190fd24ab8c19e04111',
+    },
+    {
+      id: 'AUD-9002',
+      timestamp: '28 Nov 2026, 09:57 AM',
+      actor: 'Pooja Deshmukh',
+      action: 'Updated Scheme Senior Citizen Pension',
+      target: 'Schemes',
+      severity: 'Info',
+      prevHash: 'e9f412bc8a703190fd24ab8c19e04111',
+      hash: '7b29c4a10f583e21c08d924b6a130fe2',
+    },
+    {
+      id: 'AUD-9003',
+      timestamp: '27 Nov 2026, 09:12 AM',
+      actor: 'Kiran Patil',
+      action: 'Verified Aadhaar XXXX 4567',
+      target: 'Verification',
+      severity: 'Auth',
+      prevHash: '7b29c4a10f583e21c08d924b6a130fe2',
+      hash: '4d18e7c3029a5b64f1e80d3a9c2b7e88',
+    },
+    {
+      id: 'AUD-9004',
+      timestamp: '26 Nov 2026, 09:41 PM',
+      actor: 'System',
+      action: 'Data Sync Completed across 4 Departments',
+      target: 'Data Transfer',
+      severity: 'Consent',
+      prevHash: '4d18e7c3029a5b64f1e80d3a9c2b7e88',
+      hash: '9a05d2f18c7b3e6041a8d2c9f7b03e55',
+    },
+  ],
 };
 
 export function loadOpsState() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULT_STATE;
-    return { ...DEFAULT_STATE, ...JSON.parse(raw) };
+    const parsed = JSON.parse(raw);
+    return {
+      ...DEFAULT_STATE,
+      ...parsed,
+      policies: { ...DEFAULT_STATE.policies, ...(parsed.policies || {}) },
+      settings: { ...DEFAULT_STATE.settings, ...(parsed.settings || {}) },
+      roles: parsed.roles || DEFAULT_STATE.roles,
+      rolePermissions: parsed.rolePermissions || DEFAULT_STATE.rolePermissions,
+      officerVerifications: parsed.officerVerifications || DEFAULT_STATE.officerVerifications,
+    };
   } catch {
     return DEFAULT_STATE;
   }
@@ -864,4 +1079,28 @@ export function saveOpsState(state) {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   } catch {}
+}
+
+export function generateAuditHash(prevHash, payloadText) {
+  let h = 2166136261;
+  const input = `${prevHash}|${payloadText}|${Date.now()}`;
+  for (let i = 0; i < input.length; i++) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  const part1 = (h >>> 0).toString(16).padStart(8, '0');
+  const part2 = Math.imul(h ^ 0x9e3779b9, 2654435761) >>> 0;
+  return `${part1}${part2.toString(16).padStart(8, '0')}${part1.split('').reverse().join('')}a4c9e10f`;
+}
+
+export function downloadFile(filename, content, mimeType = 'text/plain;charset=utf-8') {
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
 }
