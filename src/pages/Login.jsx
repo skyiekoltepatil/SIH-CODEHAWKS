@@ -980,7 +980,7 @@ export default function Login({ initialMode = 'signin' }) {
             A unified platform to access schemes, track applications and share verified data — securely and with your consent.
           </p>
 
-          <div className="mt-8 grid max-w-[440px] grid-cols-4 gap-3">
+          <div className="mt-8 grid max-w-[440px] grid-cols-2 gap-3 xl:grid-cols-4">
             {TRUST_BADGES.map((badge) => {
               const BadgeIcon = badge.icon;
               return (
@@ -999,7 +999,7 @@ export default function Login({ initialMode = 'signin' }) {
       </div>
 
       {/* Right Sign In / Register Form Panel */}
-      <div className="relative flex flex-1 items-center justify-center overflow-hidden bg-[#f8fafc] px-5 py-8 dark:bg-[#090d16] sm:px-8">
+      <div className="relative flex flex-1 items-center justify-center overflow-hidden bg-[#f8fafc] px-4 py-6 dark:bg-[#090d16] sm:px-8 sm:py-8">
         {/* Subtle Tricolor Wave Lines (Top-Right) */}
         <svg
           aria-hidden="true"
@@ -1031,15 +1031,15 @@ export default function Login({ initialMode = 'signin' }) {
           <p className="text-[11.5px] font-semibold uppercase tracking-[0.2em] text-slate-500 dark:text-slate-400">
             {activeRoleCfg.eyebrow}
           </p>
-          <h2 className="mt-1 text-[32px] font-bold tracking-tight text-slate-900 dark:text-white">
+          <h2 className="mt-1 text-[24px] sm:text-[32px] font-bold tracking-tight text-slate-900 dark:text-white">
             {mode === 'signin' ? activeRoleCfg.portalTitle : activeRoleCfg.portalRegTitle}
           </h2>
-          <p className="mt-1 text-[14px] text-slate-500 dark:text-slate-400">
+          <p className="mt-1 text-[13.5px] sm:text-[14px] text-slate-500 dark:text-slate-400">
             {activeRoleCfg.portalSub}
           </p>
 
           {/* 3-Column Role Selector */}
-          <div className="mt-5 grid grid-cols-3 gap-2.5" role="radiogroup" aria-label="Select portal role">
+          <div className="mt-5 grid grid-cols-3 gap-1.5 sm:gap-2.5" role="radiogroup" aria-label="Select portal role">
             {ROLES.map((r) => {
               const RoleIcon = r.icon;
               const active = role === r.id;
@@ -1050,18 +1050,18 @@ export default function Login({ initialMode = 'signin' }) {
                   role="radio"
                   aria-checked={active}
                   onClick={() => handleRoleChange(r.id)}
-                  className={`flex flex-col items-center justify-center rounded-xl border px-2.5 py-3 text-center transition-all cursor-pointer ${
+                  className={`flex min-h-[44px] flex-col items-center justify-center rounded-xl border px-1.5 py-2.5 sm:px-2.5 sm:py-3 text-center transition-all cursor-pointer ${
                     active
                       ? 'border-[#0f2447] bg-[#eef3fb] text-[#0b1528] shadow-xs ring-1 ring-[#0f2447]/15 dark:border-blue-400 dark:bg-blue-950/40 dark:text-white'
                       : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50 dark:border-white/15 dark:bg-white/5 dark:text-slate-300 dark:hover:bg-white/10'
                   }`}
                 >
                   <RoleIcon
-                    className={`mb-1.5 h-5 w-5 ${active ? 'text-[#0f2447] dark:text-blue-300' : 'text-slate-500 dark:text-slate-400'}`}
+                    className={`mb-1 h-4.5 w-4.5 sm:mb-1.5 sm:h-5 sm:w-5 ${active ? 'text-[#0f2447] dark:text-blue-300' : 'text-slate-500 dark:text-slate-400'}`}
                     strokeWidth={1.75}
                   />
-                  <span className="text-[13px] font-bold leading-tight">{r.label}</span>
-                  <span className="mt-0.5 text-[10.5px] leading-tight text-slate-500 dark:text-slate-400">
+                  <span className="text-[12px] sm:text-[13px] font-bold leading-tight">{r.label}</span>
+                  <span className="mt-0.5 hidden min-[380px]:block text-[10px] sm:text-[10.5px] leading-tight text-slate-500 dark:text-slate-400">
                     {r.desc}
                   </span>
                 </button>
@@ -1244,7 +1244,7 @@ export default function Login({ initialMode = 'signin' }) {
                 </div>
 
                 {/* Role-Specific Federated Auth Buttons */}
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-3">
                   <button
                     type="button"
                     onClick={() => {

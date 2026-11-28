@@ -658,7 +658,7 @@ export default function SchemeDetails() {
                 <p>Keep the following documents ready before applying for Ayushman Bharat PM-JAY. Documents may vary based on your category and state guidelines.</p>
               </div>
 
-              <div className="docs-table-wrapper">
+              <div className="docs-table-wrapper" tabIndex={0} role="region" aria-label="Required documents">
                 <table className="docs-table">
                   <thead>
                     <tr>

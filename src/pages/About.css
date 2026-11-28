@@ -348,14 +348,28 @@
 }
 
 @media (max-width: 768px) {
+  .about-hero-banner {
+    min-height: 320px;
+  }
   .about-hero-banner .hero-title {
-    font-size: 3rem;
+    font-size: clamp(2rem, 8vw, 3rem);
   }
   .hero-banner-content {
-    padding: 2.5rem;
+    padding: 1.5rem;
+  }
+  .section-title-wrapper h2 {
+    font-size: 1.85rem;
+  }
+  .section-desc {
+    padding-top: 0;
+    font-size: 1rem;
+  }
+  .info-card {
+    gap: 1rem;
   }
   .grid-cards-4, .grid-cards-3 {
     grid-template-columns: 1fr;
+    gap: 1.5rem;
   }
 }
 
