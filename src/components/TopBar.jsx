@@ -1,18 +1,11 @@
-import React, { useEffect, useState, useContext } from 'react';
-import { AuthContext } from '../context/AuthContext';
-import { db, auth } from '../firebase';
-import { collection, getDocs } from 'firebase/firestore';
+import React, { useEffect, useState } from 'react';
 import './TopBar.css';
 import AccessibilityMenu from './AccessibilityMenu';
 import { AnimatedThemeToggler } from './AnimatedThemeToggler';
-import ChatBot from './ChatBot';
+
 export default function TopBar() {
   const [lang, setLang] = useState(() => localStorage.getItem('site_language') || 'en');
   const [isA11yOpen, setIsA11yOpen] = useState(false);
-  const [isChatOpen, setIsChatOpen] = useState(false);
-  const { user } = useContext(AuthContext);
-  const [userApplications, setUserApplications] = useState([]);
-  const [chatLoading, setChatLoading] = useState(true);
 
   useEffect(() => {
     const handleOpenA11y = () => setIsA11yOpen(true);
@@ -21,32 +14,6 @@ export default function TopBar() {
   }, []);
 
   useEffect(() => {
-    let alive = true;
-    const fetchUserApps = async () => {
-      if (!user?.uid || user?.isDemoSession || !auth.currentUser) {
-        setChatLoading(false);
-        return;
-      }
-      try {
-        const appsRef = collection(db, 'users', user.uid, 'applications');
-        const snapshot = await getDocs(appsRef);
-        const apps = [];
-        snapshot.forEach((d) => apps.push({ id: d.id, ...d.data() }));
-        if (alive) setUserApplications(apps);
-      } catch (err) {
-        console.error('Failed to load user applications for TopBar chatbot:', err);
-      } finally {
-        if (alive) setChatLoading(false);
-      }
-    };
-    fetchUserApps();
-    return () => {
-      alive = false;
-    };
-  }, [user?.uid, user?.isDemoSession]);
-
-  useEffect(() => {
-
     // Check if script is already added to prevent duplicates during HMR
     if (!document.getElementById('google-translate-script')) {
       const addScript = document.createElement('script');
@@ -60,7 +27,7 @@ export default function TopBar() {
           { pageLanguage: 'en', includedLanguages: 'en,hi,ta,te,pa,gu,mr', autoDisplay: false },
           'google_translate_element'
         );
-        
+
         // Restore language on reload after initialization by polling until the select element is ready
         let attempts = 0;
         const interval = setInterval(() => {
@@ -75,20 +42,12 @@ export default function TopBar() {
               select.dispatchEvent(new Event('change', { bubbles: true }));
             }
           }
-          if (attempts > 20) { // Stop trying after 10 seconds
+          if (attempts > 20) {
             clearInterval(interval);
           }
         }, 500);
       };
     }
-
-    // Listen for custom event to open chatbot
-    const handleOpenChatbot = () => setIsChatOpen(true);
-    window.addEventListener('openChatbot', handleOpenChatbot);
-
-    return () => {
-      window.removeEventListener('openChatbot', handleOpenChatbot);
-    };
   }, []);
 
   const handleLanguageChange = (e) => {
@@ -135,12 +94,6 @@ export default function TopBar() {
         <AnimatedThemeToggler className="topbar-icon-btn" title="Dark Mode" variant="circle">
           {(isDark) => <i className={isDark ? "fa-solid fa-sun" : "fa-solid fa-moon"}></i>}
         </AnimatedThemeToggler>
-        <button className="isl-chatbot-btn" onClick={() => setIsChatOpen(!isChatOpen)}>
-          <span className="isl-text">Chatbot</span>
-          <span className="isl-icon">
-            <i className="fa-solid fa-robot"></i>
-          </span>
-        </button>
         <div className="language-selector notranslate">
           <select value={lang} onChange={handleLanguageChange}>
             <option value="en">English</option>
@@ -168,38 +121,6 @@ export default function TopBar() {
       `}</style>
       
       <AccessibilityMenu isOpen={isA11yOpen} onClose={() => setIsA11yOpen(false)} />
-      
-      {isChatOpen && (
-        <div className="floating-chat-widget">
-          <div className="chat-header">
-            <h4>AI Assistant</h4>
-            <button onClick={() => setIsChatOpen(false)}>
-              <i className="fa-solid fa-xmark"></i>
-            </button>
-          </div>
-          {chatLoading ? (
-            <div className="chat-body">
-              <div
-                style={{
-                  padding: '20px',
-                  textAlign: 'center',
-                  color: 'var(--text-muted)',
-                }}
-              >
-                <i
-                  className="fa-solid fa-spinner fa-spin fa-2x"
-                  style={{ marginBottom: '12px', display: 'block' }}
-                />
-                <span>Loading assistant...</span>
-              </div>
-            </div>
-          ) : (
-            <ChatBot
-              context={{ user, applications: userApplications }}
-            />
-          )}
-        </div>
-      )}
     </div>
   );
 }
