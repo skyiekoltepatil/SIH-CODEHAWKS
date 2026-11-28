@@ -333,6 +333,363 @@ function TransferKpiCard({
   );
 }
 
+const VAULT_SOURCE_SHARDS = [
+  { id: 'shard-id', label: 'Identity Vault', sample: 'fullName · dob', y: 21, blocked: false, color: '#38bdf8' },
+  { id: 'shard-kyc', label: 'e-KYC Token', sample: 'aadhaarLast4', y: 63, blocked: false, color: '#60a5fa' },
+  { id: 'shard-fam', label: 'Family Graph', sample: 'familyTree · age', y: 107, blocked: false, color: '#2dd4bf' },
+  { id: 'shard-pii', label: 'Restricted PII', sample: 'bank · biometric', y: 150, blocked: true, color: '#fb7185' },
+];
+
+const MINISTRY_PAYLOAD_PREVIEWS = {
+  'DEPT-01': {
+    code: 'UIDAI',
+    scope: '{ "name": "R. Patil", "aadhaarLast4": "3921", "dob": "1958-04-12" }',
+    masked: 'bankAccount · biometric · irisScan',
+  },
+  'DEPT-02': {
+    code: 'MoHFW',
+    scope: '{ "name": "S. Deshmukh", "bplCategory": "AAY", "familyTree": 4 }',
+    masked: 'income · bankAccount · education',
+  },
+  'DEPT-03': {
+    code: 'MoSP',
+    scope: '{ "name": "V. Kulkarni", "ageProof": true, "ifscMasked": "SBIN••041" }',
+    masked: 'medicalHistory · casteCertificate',
+  },
+  'DEPT-04': {
+    code: 'MH-DB',
+    scope: '{ "name": "N. More", "district": "Pune", "rationTier": "PHH" }',
+    masked: 'bankAccount · biometric · aadhaarFull',
+  },
+};
+
+const TARGET_ENDPOINT_Y = [21, 63, 107, 150];
+
+function CrypMeshVisualizer({
+  departments,
+  selectedDeptId,
+  onSelectDept,
+  onOpenNewTransfer,
+  notify,
+}) {
+  const [attackPulse, setAttackPulse] = useState(false);
+  const [cipherTag, setCipherTag] = useState('0x9f4a·cbb1·c320');
+  const [blockedCount, setBlockedCount] = useState(32);
+
+  const activeDept = useMemo(
+    () => departments.find((d) => d.id === selectedDeptId) || departments[0],
+    [departments, selectedDeptId]
+  );
+
+  const triggerCipherScramble = (seedLabel = 'sig') => {
+    const alphabet = '0123456789abcdef';
+    let ticks = 0;
+    const timer = setInterval(() => {
+      ticks += 1;
+      const hex = () =>
+        Array.from({ length: 4 }, (_, k) => alphabet[(ticks * 7 + k * 3 + seedLabel.length) % 16]).join('');
+      setCipherTag(`0x${hex()}·${hex()}·${hex()}`);
+      if (ticks >= 7) {
+        clearInterval(timer);
+      }
+    }, 38);
+  };
+
+  const handleLeakDefenseTest = () => {
+    setAttackPulse(true);
+    setBlockedCount((c) => c + 1);
+    triggerCipherScramble('deflect');
+    notify('Zero-Leakage Firewall deflected unconsented bankAccount & biometric probe (0 bytes leaked)', 'emerald');
+    setTimeout(() => setAttackPulse(false), 1200);
+  };
+
+  const activePreview = MINISTRY_PAYLOAD_PREVIEWS[activeDept?.id] || MINISTRY_PAYLOAD_PREVIEWS['DEPT-01'];
+
+  return (
+    <section
+      className="relative flex min-h-[304px] flex-col justify-between overflow-hidden rounded-2xl border border-[#1a2b52] bg-[radial-gradient(ellipse_at_center,#102657_0%,#08142e_56%,#040917_100%)] p-5 text-white shadow-[0_20px_48px_-16px_rgba(6,16,42,0.55)] lg:col-span-7"
+    >
+      {/* Subtle Blueprint Grid + Ambient Aurora */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 opacity-[0.22]"
+        style={{
+          backgroundImage:
+            'linear-gradient(to right, rgba(56,189,248,0.16) 1px, transparent 1px), linear-gradient(to bottom, rgba(56,189,248,0.16) 1px, transparent 1px)',
+          backgroundSize: '28px 28px',
+        }}
+      />
+      <div
+        aria-hidden="true"
+        className={`pointer-events-none absolute top-1/2 left-1/2 h-52 w-52 -translate-x-1/2 -translate-y-1/2 rounded-full blur-3xl transition-colors duration-500 ${
+          attackPulse ? 'bg-rose-500/30' : 'bg-emerald-500/20'
+        }`}
+      />
+
+      {/* Top Tactical HUD Strip */}
+      <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-500/15 px-3 py-1 font-mono text-[10.5px] font-bold tracking-wider text-emerald-300 backdrop-blur-sm">
+            <span className="relative flex h-2 w-2">
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-85" />
+              <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-400" />
+            </span>
+            CRYP-MESH · ZERO-TRUST DPDP
+          </span>
+
+          <span className="hidden items-center gap-1 rounded-full border border-white/10 bg-white/5 px-2.5 py-1 font-mono text-[10.5px] text-sky-200/80 sm:inline-flex">
+            <Cpu className="h-3 w-3 text-sky-400" /> {blockedCount} Probes Neutralized
+          </span>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={handleLeakDefenseTest}
+            className="inline-flex items-center gap-1.5 rounded-full border border-rose-400/35 bg-rose-500/15 px-2.5 py-1 text-[11px] font-semibold text-rose-200 transition hover:border-rose-400/60 hover:bg-rose-500/25 cursor-pointer"
+          >
+            <ShieldAlert className="h-3 w-3 text-rose-400" />
+            Test Leak Block
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              triggerCipherScramble('tx');
+              onOpenNewTransfer();
+            }}
+            className="inline-flex items-center gap-1.5 rounded-full border border-sky-400/40 bg-sky-500/20 px-2.5 py-1 text-[11px] font-semibold text-sky-200 transition hover:bg-sky-500/30 cursor-pointer"
+          >
+            <Zap className="h-3 w-3 text-sky-300" />
+            Dispatch Scoped TX
+          </button>
+        </div>
+      </div>
+
+      {/* Interactive Orbital CrypMesh SVG + HTML Floating Nodes */}
+      <div className="relative z-10 my-2 flex items-center justify-between gap-2">
+        {/* Left Vault Shards Column */}
+        <div className="z-10 flex w-[136px] shrink-0 flex-col gap-1.5 sm:w-[152px]">
+          {VAULT_SOURCE_SHARDS.map((shard) => (
+            <div
+              key={shard.id}
+              className={`flex items-center justify-between gap-1.5 rounded-xl border px-2.5 py-1.5 backdrop-blur-md transition ${
+                shard.blocked
+                  ? attackPulse
+                    ? 'border-rose-400/80 bg-rose-950/60 shadow-[0_0_16px_rgba(244,63,94,0.45)]'
+                    : 'border-rose-500/30 bg-rose-950/35'
+                  : 'border-white/12 bg-white/[0.06] hover:border-sky-400/45'
+              }`}
+            >
+              <div className="min-w-0">
+                <p className="truncate text-[10.5px] font-bold text-white/95">{shard.label}</p>
+                <p className={`truncate font-mono text-[9.5px] ${shard.blocked ? 'text-rose-300 line-through' : 'text-sky-200/75'}`}>
+                  {shard.sample}
+                </p>
+              </div>
+              {shard.blocked ? (
+                <Ban className="h-3.5 w-3.5 shrink-0 text-rose-400" />
+              ) : (
+                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400 shadow-[0_0_6px_#34d399]" />
+              )}
+            </div>
+          ))}
+        </div>
+
+        {/* Center Multi-Path Curved Bezier Laser SVG + Rotating PRAAMAN Core */}
+        <div className="relative hidden flex-1 items-center justify-center sm:flex" style={{ height: '176px' }}>
+          <svg
+            viewBox="0 0 360 172"
+            preserveAspectRatio="none"
+            className="h-full w-full overflow-visible"
+            aria-hidden="true"
+          >
+            <defs>
+              <linearGradient id="cm-beam-in" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.25" />
+                <stop offset="55%" stopColor="#60a5fa" stopOpacity="0.7" />
+                <stop offset="100%" stopColor="#34d399" stopOpacity="0.95" />
+              </linearGradient>
+              <linearGradient id="cm-beam-out" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stopColor="#34d399" stopOpacity="0.95" />
+                <stop offset="100%" stopColor="#38bdf8" stopOpacity="0.7" />
+              </linearGradient>
+              <linearGradient id="cm-beam-block" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stopColor="#fb7185" stopOpacity="0.7" />
+                <stop offset="100%" stopColor="#f43f5e" stopOpacity="0.15" />
+              </linearGradient>
+            </defs>
+
+            {/* Left Fan-In Bezier Paths */}
+            {VAULT_SOURCE_SHARDS.map((shard, idx) => {
+              const pathId = `in-track-${idx}`;
+              const d = shard.blocked
+                ? `M 4 ${shard.y} C 68 ${shard.y}, 92 110, 128 96`
+                : `M 4 ${shard.y} C 75 ${shard.y}, 105 86, 166 86`;
+              return (
+                <g key={pathId}>
+                  <path
+                    id={pathId}
+                    d={d}
+                    fill="none"
+                    stroke={shard.blocked ? 'url(#cm-beam-block)' : 'url(#cm-beam-in)'}
+                    strokeWidth={shard.blocked ? 1.5 : 1.75}
+                    strokeDasharray={shard.blocked ? '4 4' : undefined}
+                  />
+                  {!shard.blocked && (
+                    <circle r="2.7" fill={shard.color} opacity="0.95">
+                      <animateMotion
+                        dur={`${1.9 + idx * 0.35}s`}
+                        repeatCount="indefinite"
+                        begin={`${idx * 0.4}s`}
+                      >
+                        <mpath href={`#${pathId}`} />
+                      </animateMotion>
+                    </circle>
+                  )}
+                  {shard.blocked && (
+                    <>
+                      <g transform="translate(128, 96)">
+                        <circle
+                          r={attackPulse ? 9 : 6.5}
+                          fill="#4c0519"
+                          stroke="#fb7185"
+                          strokeWidth="1.5"
+                          style={{ transition: 'all 0.2s ease' }}
+                        />
+                        <path d="M-2.5 -2.5 L2.5 2.5 M2.5 -2.5 L-2.5 2.5" stroke="#fda4af" strokeWidth="1.5" strokeLinecap="round" />
+                      </g>
+                      <circle r={attackPulse ? '3.4' : '2.2'} fill="#fb7185" opacity={attackPulse ? '1' : '0.65'}>
+                        <animateMotion dur={attackPulse ? '0.65s' : '2.6s'} repeatCount="indefinite">
+                          <mpath href={`#${pathId}`} />
+                        </animateMotion>
+                      </circle>
+                    </>
+                  )}
+                </g>
+              );
+            })}
+
+            {/* Right Fan-Out Bezier Laser Paths to 4 Ministries */}
+            {TARGET_ENDPOINT_Y.map((ty, idx) => {
+              const dept = departments[idx];
+              const isSelected = dept && activeDept?.id === dept.id;
+              const pathId = `out-track-${idx}`;
+              const d = `M 194 86 C 258 86, 285 ${ty}, 356 ${ty}`;
+              return (
+                <g key={pathId}>
+                  <path
+                    id={pathId}
+                    d={d}
+                    fill="none"
+                    stroke="url(#cm-beam-out)"
+                    strokeWidth={isSelected ? 2.6 : 1.3}
+                    strokeOpacity={isSelected ? 1 : 0.32}
+                    style={{ transition: 'all 0.25s ease' }}
+                  />
+                  <circle
+                    r={isSelected ? '3.2' : '2'}
+                    fill={isSelected ? '#34d399' : '#7dd3fc'}
+                    opacity={isSelected ? 1 : 0.45}
+                  >
+                    <animateMotion
+                      dur={isSelected ? '1.35s' : `${2.3 + idx * 0.25}s`}
+                      repeatCount="indefinite"
+                      begin={`${idx * 0.25}s`}
+                    >
+                      <mpath href={`#${pathId}`} />
+                    </animateMotion>
+                  </circle>
+                </g>
+              );
+            })}
+          </svg>
+
+          {/* Center Orbital PRAAMAN Cryptographic Shield Core */}
+          <div className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
+            <div className="relative flex h-24 w-24 items-center justify-center">
+              {attackPulse && (
+                <span className="dt-shockwave absolute inset-0 rounded-full border-2 border-rose-400/90 shadow-[0_0_24px_rgba(244,63,94,0.65)]" />
+              )}
+              <span className="dt-spin-slow absolute inset-0 rounded-full border border-dashed border-sky-400/45" />
+              <span className="dt-spin-reverse absolute inset-2.5 rounded-full border border-dotted border-emerald-400/60" />
+
+              <div
+                className={`relative flex h-13 w-13 flex-col items-center justify-center rounded-2xl border shadow-xl transition-transform duration-300 ${
+                  attackPulse
+                    ? 'scale-110 border-rose-400 bg-rose-950/90 shadow-rose-500/40'
+                    : 'border-emerald-400/50 bg-[#0b1f3b] shadow-emerald-500/25'
+                }`}
+              >
+                <img src={praamanIcon} alt="PRAAMAN Core" className="h-7 w-7 object-contain" />
+                <span className="mt-0.5 font-mono text-[7px] font-extrabold tracking-widest text-emerald-300">
+                  AES-256
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Right Column: Interactive 4 Ministry Endpoints */}
+        <div className="z-10 flex w-[132px] shrink-0 flex-col gap-1.5 sm:w-[144px]">
+          {departments.map((d) => {
+            const isSelected = activeDept?.id === d.id;
+            return (
+              <button
+                key={d.id}
+                type="button"
+                onMouseEnter={() => {
+                  onSelectDept(d.id);
+                  triggerCipherScramble(d.id);
+                }}
+                onClick={() => {
+                  onSelectDept(d.id);
+                  triggerCipherScramble(d.id);
+                }}
+                className={`flex items-center justify-between gap-2 rounded-xl border px-2.5 py-1.5 text-left transition-all duration-150 cursor-pointer ${
+                  isSelected
+                    ? 'border-emerald-400/80 bg-emerald-500/18 shadow-[0_0_16px_rgba(16,185,129,0.28)]'
+                    : 'border-white/12 bg-white/[0.06] hover:border-sky-400/45 hover:bg-white/[0.1]'
+                }`}
+              >
+                <div className="flex min-w-0 items-center gap-2">
+                  <DepartmentLogo targetName={d.name} boxClassName="h-6 w-6 rounded-lg bg-white" iconScale="sm" />
+                  <div className="min-w-0">
+                    <p className="truncate text-[11px] font-bold text-white">{getDeptShortCode(d.name)}</p>
+                    <p className="font-mono text-[9.5px] text-emerald-300/90">{d.latencyMs} ms</p>
+                  </div>
+                </div>
+                <span
+                  className={`h-1.5 w-1.5 shrink-0 rounded-full transition ${
+                    isSelected ? 'bg-emerald-400 shadow-[0_0_8px_#34d399]' : 'bg-white/30'
+                  }`}
+                />
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Bottom Live Scoped JSON & Cryptographic Signature Console */}
+      <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/12 bg-black/40 px-3.5 py-2 backdrop-blur-md">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 font-mono text-[10.5px]">
+          <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 font-bold text-emerald-300">
+            TO {activePreview.code}
+          </span>
+          <span className="truncate text-sky-200/90">{activePreview.scope}</span>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-2 font-mono text-[10px]">
+          <span className="hidden rounded bg-rose-500/20 px-1.5 py-0.5 text-rose-300 md:inline">
+            MASKED: {activePreview.masked}
+          </span>
+          <span className="rounded bg-white/10 px-1.5 py-0.5 text-slate-300">{cipherTag}</span>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 
 export default function PortalDataTransferPage() {
   return <div className="p-6" />;
