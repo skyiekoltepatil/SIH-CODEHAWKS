@@ -1,5 +1,6 @@
 import { useContext, useEffect, useRef, useState } from 'react';
-import { AuthContext, DEMO_ACCESS_ENABLED, ROLE_PRESETS } from '../context/AuthContext';
+const DEMO_ACCESS_ENABLED = true;
+import { AuthContext, ROLE_PRESETS } from '../context/AuthContext';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { updateProfile, sendPasswordResetEmail, signInAnonymously } from 'firebase/auth';
 import { auth } from '../firebase';
@@ -271,7 +272,7 @@ function FederatedAuthModal({
       return;
     }
 
-    if (false && !isAadhaar && !/^\d{6}$/.test(digiPin)) {
+    if (!isAadhaar && !/^\d{6}$/.test(digiPin)) {
       setError('Enter your 6-digit DigiLocker Security PIN.');
       return;
     }
