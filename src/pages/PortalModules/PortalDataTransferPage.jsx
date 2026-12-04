@@ -691,99 +691,7 @@ function CrypMeshVisualizer({
   );
 }
 
-const SEEDED_EXTRA_TRANSFERS = [
-  {
-    id: 'TRF-2026-9924',
-    citizenName: 'Neha More',
-    sourcePortal: 'PRAAMAN Master Vault',
-    targetPortal: 'State DB (MahaOnline)',
-    consentToken: 'tok_mhdb_dpdp_9924n',
-    allowedFields: ['address', 'mobile', 'rationCardNo'],
-    blockedFields: ['rationCardNo', 'bankAccount'],
-    timestamp: '26 Nov 2026 · 04:28 PM',
-    signature: '9c4e18b2a7d103c4e5f6a7b8c9d0e1f2',
-    status: 'In Progress',
-    periodBucket: '7d',
-  },
-  {
-    id: 'TRF-2026-9925',
-    citizenName: 'Amol Kale',
-    sourcePortal: 'PRAAMAN Master Vault',
-    targetPortal: 'UIDAI (Aadhaar)',
-    consentToken: 'tok_uidai_dpdp_9925k',
-    allowedFields: ['fullName', 'aadhaarLast4', 'gender'],
-    blockedFields: ['biometric', 'photo'],
-    timestamp: '26 Nov 2026 · 03:11 PM',
-    signature: '5f1a82e0c4d97b63a2e1f0d9c8b7a654',
-    status: 'Failed',
-    periodBucket: '7d',
-  },
-  {
-    id: 'TRF-2026-9926',
-    citizenName: 'Madhavrao Shinde',
-    sourcePortal: 'PRAAMAN Master Vault',
-    targetPortal: 'MoHFW (Health)',
-    consentToken: 'tok_mohfw_dpdp_9926m',
-    allowedFields: ['fullName', 'ageProof', 'bplCategory'],
-    blockedFields: ['bankAccount', 'income'],
-    timestamp: '25 Nov 2026 · 02:18 PM',
-    signature: '3d8b41c7e9a20f14b6c8d0e2f4a6b8c0',
-    status: 'Completed',
-    periodBucket: '7d',
-  },
-  {
-    id: 'TRF-2026-9927',
-    citizenName: 'Kavita Deshpande',
-    sourcePortal: 'PRAAMAN Master Vault',
-    targetPortal: 'MoSP (Welfare)',
-    consentToken: 'tok_mosp_dpdp_9927v',
-    allowedFields: ['fullName', 'pensionId', 'dob'],
-    blockedFields: ['biometric', 'casteCertificate'],
-    timestamp: '24 Nov 2026 · 11:45 AM',
-    signature: 'a71e09c3b5d42f88c1e3a5b7d9f01234',
-    status: 'Completed',
-    periodBucket: '7d',
-  },
-  {
-    id: 'TRF-2026-9928',
-    citizenName: 'Prakash Jadhav',
-    sourcePortal: 'PRAAMAN Master Vault',
-    targetPortal: 'State DB (MahaOnline)',
-    consentToken: 'tok_mhdb_dpdp_9928p',
-    allowedFields: ['fullName', 'domicileCert', 'district'],
-    blockedFields: ['bankAccount', 'medicalHistory'],
-    timestamp: '19 Nov 2026 · 04:05 PM',
-    signature: '8e2d64b1f0c93a77d2e4f6a8b0c2d4e6',
-    status: 'Completed',
-    periodBucket: '30d',
-  },
-  {
-    id: 'TRF-2026-9929',
-    citizenName: 'Anjali Kulkarni',
-    sourcePortal: 'PRAAMAN Master Vault',
-    targetPortal: 'UIDAI (Aadhaar)',
-    consentToken: 'tok_uidai_dpdp_9929a',
-    allowedFields: ['fullName', 'aadhaarLast4', 'dob', 'gender'],
-    blockedFields: ['biometric', 'mobile'],
-    timestamp: '14 Nov 2026 · 01:30 PM',
-    signature: '6c9f23a8d1e45b09f3a5c7e9b1d3f5a7',
-    status: 'Completed',
-    periodBucket: '30d',
-  },
-  {
-    id: 'TRF-2026-9930',
-    citizenName: 'Dattatray Pawar',
-    sourcePortal: 'PRAAMAN Master Vault',
-    targetPortal: 'MoSP (Welfare)',
-    consentToken: 'tok_mosp_dpdp_9930d',
-    allowedFields: ['fullName', 'ifscMasked', 'ageProof'],
-    blockedFields: ['bankAccount', 'medicalHistory'],
-    timestamp: '29 Oct 2026 · 10:10 AM',
-    signature: '2b5c81f4a6d90e32c4b6a8f0e2d4c6b8',
-    status: 'Completed',
-    periodBucket: 'all',
-  },
-];
+const SEEDED_EXTRA_TRANSFERS = [];
 
 const PERMITTED_FIELD_OPTIONS = [
   'fullName',
@@ -844,7 +752,7 @@ export default function PortalDataTransferPage({ roleLabel = 'Admin' }) {
     scopes: ['basic', 'address', 'family'],
   });
   const [draftTransfer, setDraftTransfer] = useState({
-    citizenName: 'Sunita Jadhav',
+    citizenName: '',
     citizenUid: '',
     targetPortal: 'uidai',
     rawApiKey: '',
@@ -1319,8 +1227,9 @@ export default function PortalDataTransferPage({ roleLabel = 'Admin' }) {
                 </tr>
               ) : (
                 pagedTransfers.map((trf, rowIdx) => {
-                  const visibleAllowed = trf.allowedFields.slice(0, 3);
-                  const hiddenCount = Math.max(0, trf.allowedFields.length - 3);
+                  const allowedList = Array.isArray(trf.allowedFields) ? trf.allowedFields : [];
+                  const visibleAllowed = allowedList.slice(0, 3);
+                  const hiddenCount = Math.max(0, allowedList.length - 3);
                   const { datePart, timePart } = splitTimestamp(trf.timestamp);
                   const isRevokedOrFailed = trf.status === 'Revoked' || trf.status === 'Failed';
 
