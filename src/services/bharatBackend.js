@@ -37,17 +37,145 @@ import {
   appendAuditLogRecord,
 } from "./firestoreDatabase.js";
 import {
+  fetchMySqlUserProfile,
   upsertSqlUserProfile,
   syncSqlCitizenApplication,
+  fetchSqlUserDocuments,
   syncSqlUserDocument,
 } from "./cloudflareSqlApi.js";
 
-// Ensure citizen PII is never left in localStorage when Firebase cloud mode is active
-try {
-  if (import.meta.env?.VITE_FIREBASE_API_KEY && import.meta.env?.VITE_FIREBASE_PROJECT_ID) {
-    localStorage.removeItem("bc-db:db");
+const ALLOWED_USER_TOP_KEYS = new Set([
+  "name",
+  "displayName",
+  "email",
+  "photoURL",
+  "profile",
+  "profileSavedAt",
+  "authMethod",
+  "aadhaarMask",
+  "isProfileLocked",
+  "documents",
+]);
+
+function filterAllowedUserPatch(patch = {}) {
+  const out = {};
+  for (const [key, val] of Object.entries(patch || {})) {
+    if (ALLOWED_USER_TOP_KEYS.has(key) && val !== undefined) {
+      out[key] = val;
+    }
   }
-} catch {}
+  return out;
+}
+
+function normalizeLegacyUserDoc(d = {}) {
+  if (!d || typeof d !== "object") return null;
+  if (d.profile && typeof d.profile === "object") return d.profile;
+  const hasLegacy =
+    d.personalDetails ||
+    d.contactDetails ||
+    d.identityDetails ||
+    d.educationDetails ||
+    d.familyDetails ||
+    d.bankDetails;
+  if (!hasLegacy) return null;
+
+  const p = d.personalDetails || {};
+  const c = d.contactDetails || {};
+  const id = d.identityDetails || {};
+  const edu = d.educationDetails || {};
+  const fam = d.familyDetails || {};
+  const bank = d.bankDetails || {};
+  const fullName =
+    [p.firstName, p.lastName].filter(Boolean).join(" ").trim() || d.name || d.displayName || "";
+
+  return {
+    basic: {
+      fullName,
+      nameAsPerId: fullName,
+      dob: p.dob || "",
+      gender: p.gender || "",
+      mobile: c.phoneNumber || "",
+      email: p.officialEmail || d.email || "",
+      photoURL: d.photoURL || "",
+    },
+    identity: {
+      docType: "Aadhaar",
+      docNumber: id.aadhaarNumber || "",
+    },
+    address: {
+      line1: c.address || "",
+      village: c.village || "",
+      district: c.district || "",
+      state: c.state || "",
+      pincode: c.pincode || "",
+      current: {
+        line1: c.address || "",
+        village: c.village || "",
+        district: c.district || "",
+        state: c.state || "",
+        pincode: c.pincode || "",
+      },
+    },
+    education: {
+      level: edu.courseName || "",
+      institution: edu.collegeName || "",
+      passingYear: edu.currentYear || "",
+      enrollmentNumber: edu.enrollmentNumber || "",
+      prevMarks: edu.previousMarks || "",
+      entries: [
+        {
+          level: edu.courseName || "",
+          institution: edu.collegeName || "",
+          passingYear: edu.currentYear || "",
+          board: "",
+          course: edu.courseName || "",
+          rollNumber: edu.enrollmentNumber || "",
+        },
+      ],
+    },
+    family: {
+      fatherName: fam.fatherOccupation || "",
+      motherName: fam.motherOccupation || "",
+      annualIncome: fam.familyIncome || "",
+    },
+    bank: {
+      accountHolder: bank.accountHolderName || fullName,
+      bankName: bank.bankName || "",
+      accountNumber: bank.accountNumber || "",
+      ifsc: bank.ifscCode || "",
+    },
+    documents: d.documents || {},
+  };
+}
+
+const rescuedUids = new Set();
+
+function readAndClearLegacyLocalUserData(uid) {
+  if (ENGINE !== "firebase" || !uid || rescuedUids.has(uid)) return null;
+  rescuedUids.add(uid);
+  try {
+    const raw = localStorage.getItem("bc-db:db");
+    if (!raw) return null;
+    const store = JSON.parse(raw);
+    const userRecord = store[`users/${uid}`] || null;
+    const appsPrefix = `users/${uid}/applications/`;
+    const docsPrefix = `users/${uid}/documents/`;
+    const applications = Object.entries(store)
+      .filter(([k]) => k.startsWith(appsPrefix))
+      .map(([k, v]) => ({ id: k.slice(appsPrefix.length), ...v }));
+    const documents = Object.entries(store)
+      .filter(([k]) => k.startsWith(docsPrefix))
+      .map(([k, v]) => ({ id: k.slice(docsPrefix.length), ...v }));
+    localStorage.removeItem("bc-db:db");
+    if (!userRecord && !applications.length && !documents.length) return null;
+    return { userRecord, applications, documents };
+  } catch {
+    try {
+      localStorage.removeItem("bc-db:db");
+    } catch {}
+    return null;
+  }
+}
 
 /* ------------------------------------------------------------------ */
 /* Engine selection                                                    */
@@ -210,7 +338,8 @@ purgeLegacyDemoAccount();
 const hasLiveFirebaseUser = () => ENGINE === "firebase" && Boolean(getFbAuth()?.currentUser);
 
 async function getDocument(path) {
-  if (hasLiveFirebaseUser()) {
+  if (ENGINE === "firebase") {
+    if (!hasLiveFirebaseUser()) return null;
     const snap = await getDoc(doc(getDb(), path));
     return snap.exists() ? snap.data() : null;
   }
@@ -218,7 +347,10 @@ async function getDocument(path) {
 }
 
 async function setDocument(path, data) {
-  if (hasLiveFirebaseUser()) {
+  if (ENGINE === "firebase") {
+    if (!hasLiveFirebaseUser()) {
+      throw new Error("Please sign in again to save cloud data.");
+    }
     await setDoc(doc(getDb(), path), data, { merge: true });
     return;
   }
@@ -226,7 +358,10 @@ async function setDocument(path, data) {
 }
 
 async function deleteDocument(path) {
-  if (hasLiveFirebaseUser()) {
+  if (ENGINE === "firebase") {
+    if (!hasLiveFirebaseUser()) {
+      throw new Error("Please sign in again to update cloud data.");
+    }
     await deleteDoc(doc(getDb(), path));
     return;
   }
@@ -234,7 +369,10 @@ async function deleteDocument(path) {
 }
 
 async function addDocument(pathPrefix, data) {
-  if (hasLiveFirebaseUser()) {
+  if (ENGINE === "firebase") {
+    if (!hasLiveFirebaseUser()) {
+      throw new Error("Please sign in again to save cloud data.");
+    }
     const ref = await addDoc(collection(getDb(), pathPrefix), { ...data, createdAt: serverTimestamp() });
     return ref.id;
   }
@@ -242,7 +380,8 @@ async function addDocument(pathPrefix, data) {
 }
 
 async function listDocuments(pathPrefix) {
-  if (hasLiveFirebaseUser()) {
+  if (ENGINE === "firebase") {
+    if (!hasLiveFirebaseUser()) return [];
     const snap = await getDocs(collection(getDb(), pathPrefix));
     const out = [];
     snap.forEach((d) => out.push({ id: d.id, ...d.data() }));
@@ -252,7 +391,11 @@ async function listDocuments(pathPrefix) {
 }
 
 function subscribeCollection(pathPrefix, cb) {
-  if (hasLiveFirebaseUser()) {
+  if (ENGINE === "firebase") {
+    if (!hasLiveFirebaseUser()) {
+      cb([]);
+      return () => {};
+    }
     return onSnapshot(
       collection(getDb(), pathPrefix),
       (snap) => {
@@ -262,7 +405,7 @@ function subscribeCollection(pathPrefix, cb) {
       },
       (err) => {
         console.warn(`Firestore subscription notice for ${pathPrefix}:`, err);
-        cb(lsCollection(pathPrefix));
+        cb([]);
       }
     );
   }
@@ -442,46 +585,159 @@ export const backend = {
     await setDocument(`users/${uid}`, patch);
   },
 
-  /** Loads the citizen profile, decrypting sensitive fields. */
+  /** Loads the citizen profile, decrypting sensitive fields, with Cloudflare D1 + legacy fallbacks. */
   async loadProfile(uid) {
+    if (!uid) return null;
+    const rescued = ENGINE === "firebase" ? readAndClearLegacyLocalUserData(uid) : null;
     const d = await getDocument(`users/${uid}`);
-    if (!d?.citizenProfile) return null;
-    return decryptProfile(d.citizenProfile, uid);
+
+    if (d?.citizenProfile) {
+      return decryptProfile(d.citizenProfile, uid);
+    }
+
+    if (hasLiveFirebaseUser()) {
+      const sqlRes = await fetchMySqlUserProfile().catch(() => null);
+      const sqlProfileRaw = sqlRes?.profile?.encrypted_profile_json;
+      if (sqlProfileRaw) {
+        try {
+          const parsedSqlProfile =
+            typeof sqlProfileRaw === "string" ? JSON.parse(sqlProfileRaw) : sqlProfileRaw;
+          if (parsedSqlProfile && Object.keys(parsedSqlProfile).length > 0) {
+            const decryptedSql = await decryptProfile(parsedSqlProfile, uid);
+            if (!d?.citizenProfile && decryptedSql && Object.keys(decryptedSql).length > 0) {
+              backend.saveProfile(uid, decryptedSql).catch(() => {});
+            }
+            return decryptedSql;
+          }
+        } catch (err) {
+          console.warn("Cloudflare profile parse note:", err);
+        }
+      }
+    }
+
+    const legacy = normalizeLegacyUserDoc(d);
+    if (legacy) {
+      const decryptedLegacy = await decryptProfile(legacy, uid);
+      if (hasLiveFirebaseUser()) {
+        backend.saveProfile(uid, decryptedLegacy).catch(() => {});
+      }
+      return decryptedLegacy;
+    }
+
+    if (rescued?.userRecord?.citizenProfile) {
+      const restored = await decryptProfile(rescued.userRecord.citizenProfile, uid);
+      if (hasLiveFirebaseUser()) {
+        backend.saveProfile(uid, restored).catch(() => {});
+      }
+      return restored;
+    }
+
+    return null;
   },
 
-  /** Saves the citizen profile, encrypting sensitive fields (AES-256-GCM). */
+  /** Saves the citizen profile across Firestore + Cloudflare D1 (AES-256-GCM). */
   async saveProfile(uid, profile, extraPatch = {}) {
+    if (!uid) throw new Error("User UID is required to save profile.");
     const encrypted = await encryptProfile(profile, uid);
-    const payload = {
-      uid,
-      role: "citizen",
-      name: profile?.basic?.fullName || extraPatch.name || "",
-      email: profile?.basic?.email || extraPatch.email || "",
-      citizenProfile: { ...encrypted, savedAt: nowIso() },
-      updatedAt: nowIso(),
-      ...extraPatch,
+    const resolvedName = profile?.basic?.fullName || extraPatch.name || "";
+    const resolvedEmail = profile?.basic?.email || extraPatch.email || "";
+    const resolvedAadhaarMask = profile?.identity?.docNumber
+      ? maskAadhaar(profile.identity.docNumber)
+      : extraPatch.aadhaarMask || undefined;
+    const safeTopPatch = filterAllowedUserPatch(extraPatch);
+
+    const citizenProfilePayload = {
+      ...encrypted,
+      savedAt: nowIso(),
+      ...(extraPatch?.lastStep !== undefined ? { lastStep: extraPatch.lastStep } : {}),
     };
-    if (hasLiveFirebaseUser()) {
-      await setDoc(doc(getDb(), `users/${uid}`), payload, { merge: true });
-      upsertSqlUserProfile({
-        email: payload.email,
-        fullName: payload.name,
-        encryptedProfile: payload.citizenProfile,
-        aadhaarMask: profile?.identity?.docNumber ? maskAadhaar(profile.identity.docNumber) : null,
-        digilockerLinked: Boolean(extraPatch?.digilockerLinked),
-        eSignHash: extraPatch?.eSign?.signature || null,
-        isProfileLocked: Boolean(extraPatch?.isProfileLocked),
-      }).catch(() => {});
+
+    const payload = {
+      ...(resolvedName ? { name: resolvedName } : {}),
+      ...(resolvedEmail ? { email: resolvedEmail } : {}),
+      ...(resolvedAadhaarMask ? { aadhaarMask: resolvedAadhaarMask } : {}),
+      citizenProfile: citizenProfilePayload,
+      updatedAt: nowIso(),
+      ...safeTopPatch,
+    };
+
+    if (ENGINE === "firebase") {
+      if (!hasLiveFirebaseUser()) {
+        throw new Error("Firebase session is not active. Please sign in again.");
+      }
+      const userRef = doc(getDb(), `users/${uid}`);
+      let firestorePayload = payload;
+      try {
+        const existingSnap = await getDoc(userRef);
+        if (!existingSnap.exists()) {
+          firestorePayload = {
+            uid,
+            role: "citizen",
+            createdAt: nowIso(),
+            ...payload,
+          };
+        }
+      } catch {
+        // Proceed with immutable-safe update payload if pre-read fails
+      }
+
+      const [fsResult, sqlResult] = await Promise.allSettled([
+        setDoc(userRef, firestorePayload, { merge: true }),
+        upsertSqlUserProfile({
+          email: resolvedEmail,
+          fullName: resolvedName,
+          encryptedProfile: citizenProfilePayload,
+          aadhaarMask: resolvedAadhaarMask || null,
+          digilockerLinked: Boolean(extraPatch?.digilockerLinked),
+          eSignHash: extraPatch?.eSign?.signature || null,
+          isProfileLocked: Boolean(extraPatch?.isProfileLocked),
+        }),
+      ]);
+
+      if (sqlResult.status === "rejected") {
+        console.warn("Cloudflare D1 profile sync warning:", sqlResult.reason);
+      }
+      if (fsResult.status === "rejected" && sqlResult.status === "rejected") {
+        throw fsResult.reason;
+      }
+      if (fsResult.status === "rejected") {
+        console.warn("Firestore profile write warning (synced via Cloudflare D1):", fsResult.reason);
+      }
     } else {
-      lsSetDoc(`users/${uid}`, payload);
+      lsSetDoc(`users/${uid}`, { uid, role: "citizen", ...payload });
     }
   },
 
   /* ---------------- APPLICATIONS ---------------- */
 
   async listApplications(uid) {
-    const rows = await listDocuments(`users/${uid}/applications`);
-    return rows.sort((a, b) => tsToMs(b.timestamp) - tsToMs(a.timestamp));
+    if (!uid) return [];
+    const [fsRows, sqlRes] = await Promise.all([
+      listDocuments(`users/${uid}/applications`),
+      hasLiveFirebaseUser() ? fetchMySqlUserProfile().catch(() => null) : Promise.resolve(null),
+    ]);
+    const byAppKey = new Map();
+    for (const r of fsRows) {
+      byAppKey.set(r.appId || r.id, r);
+    }
+    const sqlApps = Array.isArray(sqlRes?.applications) ? sqlRes.applications : [];
+    for (const a of sqlApps) {
+      const key = a.app_id || a.id;
+      if (key && !byAppKey.has(key)) {
+        byAppKey.set(key, {
+          id: a.id || a.app_id,
+          appId: a.app_id,
+          schemeId: a.scheme_id,
+          schemeName: a.scheme_name,
+          department: a.department,
+          status: a.status || "Pending",
+          desc: a.remarks || "Application synced in Cloudflare D1 registry.",
+          timestamp: a.submitted_at || a.updated_at || nowIso(),
+          source: "cloudflare-d1",
+        });
+      }
+    }
+    return Array.from(byAppKey.values()).sort((a, b) => tsToMs(b.timestamp) - tsToMs(a.timestamp));
   },
 
   async createApplication(uid, { schemeId, schemeName, department }) {
@@ -609,14 +865,41 @@ export const backend = {
   /* ---------------- DOCUMENT VAULT (base64 in-DB — zero external keys) ---------------- */
 
   async listVaultDocuments(uid) {
-    return listDocuments(`users/${uid}/documents`);
+    if (!uid) return [];
+    const [fsDocs, sqlRes] = await Promise.all([
+      listDocuments(`users/${uid}/documents`),
+      hasLiveFirebaseUser() ? fetchSqlUserDocuments(uid).catch(() => null) : Promise.resolve(null),
+    ]);
+    const byKey = new Map();
+    for (const docItem of fsDocs) {
+      byKey.set(docItem.id || `${docItem.name}::${docItem.docType || ""}`, docItem);
+    }
+    const sqlDocs = Array.isArray(sqlRes?.documents) ? sqlRes.documents : [];
+    for (const sd of sqlDocs) {
+      const resolvedUrl = sd.file_data_url || sd.object_key_or_url || "";
+      const key = sd.id || `${sd.name}::${sd.doc_type || ""}`;
+      if (!byKey.has(key)) {
+        byKey.set(key, {
+          id: sd.id,
+          name: sd.name,
+          docType: sd.doc_type || "Identity",
+          url: resolvedUrl,
+          size: sd.size_bytes || null,
+          sha256: sd.sha256_checksum || null,
+          storage: sd.storage_provider || "cloudflare-d1",
+          verified: Boolean(sd.verified),
+          uploadedAt: sd.uploaded_at || nowIso(),
+        });
+      }
+    }
+    return Array.from(byKey.values());
   },
 
   async saveVaultDocument(uid, { name, url, size, docType = "Identity", sha256 = null }) {
-    const record = { name, url, size: size || null, storage: "cloudflare-d1", uploadedAt: nowIso() };
+    const record = { name, url, size: size || null, docType, storage: "cloudflare-d1", uploadedAt: nowIso() };
     const id = await addDocument(`users/${uid}/documents`, record);
     if (hasLiveFirebaseUser()) {
-      syncSqlUserDocument({
+      await syncSqlUserDocument({
         id,
         name,
         docType,
@@ -626,7 +909,7 @@ export const backend = {
         sha256,
         sizeBytes: size || null,
         verified: false,
-      }).catch(() => {});
+      }).catch((e) => console.warn("Cloudflare D1 document sync warning:", e));
     }
     await backend.logEvent(uid, {
       type: "document-uploaded",
@@ -971,7 +1254,9 @@ export const backend = {
       ...(remarks !== undefined ? { desc: remarks, remarks } : {}),
       updatedAt: nowIso(),
     };
-    lsSetDoc(`users/${uid}/applications/${docId}`, patch);
+    if (ENGINE !== "firebase") {
+      lsSetDoc(`users/${uid}/applications/${docId}`, patch);
+    }
     if (ENGINE === "firebase" && getFbAuth()?.currentUser) {
       try {
         await setDoc(doc(getDb(), `users/${uid}/applications/${docId}`), patch, { merge: true });

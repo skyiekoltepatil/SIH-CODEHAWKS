@@ -65,9 +65,9 @@ function NavItems({ onNavigate }) {
     <>
     <Icon name={item.icon} className={`h-[18px] w-[18px] shrink-0 ${iconColor}`} />
     <span className="truncate">{item.label}</span>
-    {item.badge && (
+    {item.badge && unread > 0 && (
      <span className="nums ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-[#10b981] px-1.5 text-[11px] font-bold text-white">
-      {unread || 2}
+      {unread}
      </span>
     )}
     </>

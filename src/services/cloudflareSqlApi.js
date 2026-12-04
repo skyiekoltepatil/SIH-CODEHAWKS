@@ -9,8 +9,11 @@
 
 import { auth } from '../firebase.js';
 
+const DEFAULT_SQL_API_URL = 'https://praaman-portal-gateway.dummygmail64.workers.dev';
+
 export function getSqlApiBaseUrl() {
-  return String(import.meta.env.VITE_SQL_API_URL || '').trim().replace(/\/+$/, '');
+  const configured = String(import.meta.env.VITE_SQL_API_URL || '').trim();
+  return (configured || DEFAULT_SQL_API_URL).replace(/\/+$/, '');
 }
 
 async function getBearerHeaders() {
