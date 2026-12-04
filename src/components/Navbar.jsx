@@ -57,7 +57,7 @@ export default function Navbar() {
   }, [isMobileMenuOpen]);
 
   useEffect(() => {
-    if (!user || user.isDemoSession || !auth.currentUser) {
+    if (!user || !auth.currentUser) {
       queueMicrotask(() => {
         setNotifications([]);
         setUnreadCount(0);
@@ -340,7 +340,7 @@ export default function Navbar() {
                   <img src={user?.photoURL || defaultUserAvatar} alt="Profile" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                 </div>
                 <span className="hidden sm:inline text-[14px] font-semibold text-[#1f3d73] dark:text-ink-200 pr-1 max-w-[140px] truncate">
-                  {(!user?.name || user?.name.includes('@')) ? 'Bhushan Kolte' : user.name}
+                  {(!user?.name || user?.name.includes('@')) ? (user?.email?.split('@')[0] || 'User') : user.name}
                 </span>
               </div>
 
