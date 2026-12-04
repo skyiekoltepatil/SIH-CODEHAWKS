@@ -1,10 +1,18 @@
 import { useContext, useEffect, useRef, useState } from 'react';
-import { AuthContext, DEMO_ACCESS_ENABLED, ROLE_PRESETS } from '../context/AuthContext';
-import { useNavigate, Link } from 'react-router-dom';
+import { AuthContext } from '../context/AuthContext';
+import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { updateProfile, sendPasswordResetEmail, signInAnonymously, createUserWithEmailAndPassword } from 'firebase/auth';
 import { auth } from '../firebase';
 import backend, { validateAadhaar, validateEmail, maskAadhaar, nowIso } from '../services/bharatBackend';
 import { generateEsignAttestation } from '../utils/secureVault';
+import RecaptchaWidget from '../components/RecaptchaWidget';
+import {
+  checkSubmissionBotSignals,
+  getAuthLockoutStatus,
+  recordFailedAuthAttempt,
+  clearFailedAuthAttempts,
+  verifyHumanChallengeToken,
+} from '../utils/botSecurity';
 import {
   Users,
   Briefcase,
@@ -17,8 +25,6 @@ import {
   Fingerprint,
   Layers,
   ShieldCheck,
-  KeyRound,
-  Sparkles,
   BadgeCheck,
   CheckCircle2,
   Clock,
@@ -58,14 +64,11 @@ const ROLES = [
     portalRegTitle: 'Officer Portal Onboarding',
     portalSub: 'Departmental verification, e-KYC review & DBT authorization',
     eyebrow: 'PRAAMAN OFFICER WORKBENCH',
-    identifierLabel: 'Officer ID / Official @gov.in Email',
-    identifierPlaceholder: 'e.g. r.kulkarni@meity.gov.in or OFF-MEITY-2048',
+    identifierLabel: 'Official @gov.in Email Address',
+    identifierPlaceholder: 'Enter your official @gov.in email',
     submitLabel: 'Sign In to Officer Desk',
     regSubmitLabel: 'Request Officer Credentials',
-    demoActionLabel: 'Instant Officer Workspace',
     targetRoute: '/officer',
-    ssoPrimary: 'NIC Parichay SSO',
-    ssoSecondary: 'DSC Hardware Token',
     heroBadge: 'Departmental Verification Command',
   },
   {
@@ -77,14 +80,11 @@ const ROLES = [
     portalRegTitle: 'Provision Root Custodian',
     portalSub: 'Infrastructure control plane, KMS Vault, RBAC & DPDP governance',
     eyebrow: 'PRAAMAN ADMIN CORE',
-    identifierLabel: 'Admin Root ID / Security Email',
-    identifierPlaceholder: 'e.g. root.security@praaman.gov.in or ADM-ROOT-0001',
+    identifierLabel: 'Custodian Email Address',
+    identifierPlaceholder: 'Enter your Root Custodian email',
     submitLabel: 'Sign In to Admin Console',
     regSubmitLabel: 'Register Admin Identity',
-    demoActionLabel: 'Instant Admin Control Plane',
     targetRoute: '/admin',
-    ssoPrimary: 'FIDO2 Passkey Auth',
-    ssoSecondary: 'HSM Vault Gateway',
     heroBadge: 'National Middleware Control Plane',
   },
 ];
@@ -845,13 +845,16 @@ function FederatedAuthModal({
 
 export default function Login({ initialMode = 'signin' }) {
   const {
+    isLoggedIn,
+    loading: authLoading,
+    role: activeAuthRole,
     login,
     register,
-    loginAsDemoRole,
     completeVerifiedCitizenLogin,
     setRole: setCtxRole,
   } = useContext(AuthContext);
   const navigate = useNavigate();
+  const location = useLocation();
 
   const [mode, setMode] = useState(initialMode);
   // Always begin login selection on Citizen rather than restoring a privileged tab
@@ -864,6 +867,27 @@ export default function Login({ initialMode = 'signin' }) {
   const [infoMessage, setInfoMessage] = useState('');
   const [federatedModal, setFederatedModal] = useState(null); // null | 'aadhaar' | 'digilocker'
   const [prefillAadhaar, setPrefillAadhaar] = useState('');
+  const [honeypot, setHoneypot] = useState('');
+  const [captchaToken, setCaptchaToken] = useState('');
+  const [captchaResetKey, setCaptchaResetKey] = useState(0);
+  const formMountedAtRef = useRef(0);
+
+  const routeForRole = (r) => (r === 'admin' ? '/admin' : r === 'officer' ? '/officer' : '/dashboard');
+
+  // Auto-redirect already authenticated users/officers/admins instead of asking them to login again
+  useEffect(() => {
+    if (!authLoading && isLoggedIn && !location.search.includes('switch=1')) {
+      const fromPath = location.state?.from?.pathname;
+      const target = fromPath && fromPath !== '/login' && fromPath !== '/register'
+        ? fromPath
+        : routeForRole(activeAuthRole);
+      navigate(target, { replace: true });
+    }
+  }, [authLoading, isLoggedIn, activeAuthRole, location, navigate]);
+
+  useEffect(() => {
+    formMountedAtRef.current = Date.now();
+  }, [mode, role]);
 
   const activeRoleCfg = ROLES.find((r) => r.id === role) || ROLES[0];
 
@@ -878,47 +902,40 @@ export default function Login({ initialMode = 'signin' }) {
     if (nextRole === 'admin') {
       setMode('signin');
     }
+    setBusy(false);
     setCtxRole?.(nextRole);
+    setCaptchaResetKey((k) => k + 1);
     setErr('');
     setInfoMessage('');
-  };
-
-  const routeForRole = (r) => (r === 'admin' ? '/admin' : r === 'officer' ? '/officer' : '/dashboard');
-
-  const launchDemoAccess = (targetRole, viaProvider = null) => {
-    if (!DEMO_ACCESS_ENABLED) {
-      setErr('Instant demo workspace access is disabled in production. Sign in with verified credentials.');
-      return;
-    }
-    const preset = ROLE_PRESETS[targetRole] || ROLE_PRESETS.citizen;
-    const customName = form.name.trim();
-    const customEmail = form.email.trim();
-    loginAsDemoRole(targetRole, {
-      ...(customName ? { name: customName } : {}),
-      ...(customEmail && customEmail.includes('@') ? { email: customEmail } : {}),
-      authMethod: viaProvider || `${preset.role.toUpperCase()} Portal Session`,
-    });
-    navigate(routeForRole(targetRole));
   };
 
   const submit = async (e) => {
     e.preventDefault();
+    if (busy) return;
     setErr('');
     setInfoMessage('');
+
+    const botCheck = checkSubmissionBotSignals({
+      honeypotValue: honeypot,
+      formMountedAt: formMountedAtRef.current,
+    });
+    if (botCheck.suspicious) {
+      setErr(botCheck.reason);
+      return;
+    }
 
     const identifier = form.email.trim();
     const lowerId = identifier.toLowerCase();
 
+    const lockout = getAuthLockoutStatus(lowerId || 'global');
+    if (lockout.locked) {
+      setErr(
+        `Too many failed attempts. Sign-in is paused for ${lockout.remainingSec}s to stop automated bots.`
+      );
+      return;
+    }
+
     if (!lowerId.includes('@')) {
-      const upper = identifier.toUpperCase();
-      if (DEMO_ACCESS_ENABLED && role === 'officer' && (upper.startsWith('OFF') || upper.length >= 5)) {
-        launchDemoAccess('officer', `Officer Badge (${upper})`);
-        return;
-      }
-      if (DEMO_ACCESS_ENABLED && role === 'admin' && (upper.startsWith('ADM') || upper.length >= 5)) {
-        launchDemoAccess('admin', `Root Token (${upper})`);
-        return;
-      }
       if (role === 'citizen') {
         const numericDigits = identifier.replace(/\s+/g, '');
         if (/^\d{12}$/.test(numericDigits)) {
@@ -934,15 +951,20 @@ export default function Login({ initialMode = 'signin' }) {
         return;
       }
       setErr(
-        DEMO_ACCESS_ENABLED
-          ? `Enter your official @gov.in email, ${role.toUpperCase()} Badge ID, or click Instant Workspace below.`
-          : 'Enter your official registered @gov.in email address and password to sign in.'
+        `Enter your official registered ${role === 'admin' ? 'Root Custodian' : '@gov.in Officer'} email and password.`
       );
       return;
     }
 
     setBusy(true);
     try {
+      const challengeCheck = await verifyHumanChallengeToken(captchaToken, mode);
+      if (!challengeCheck.ok) {
+        setErr(challengeCheck.error);
+        setBusy(false);
+        return;
+      }
+
       if (mode === 'signup') {
         if (role === 'admin') {
           setErr('Security Policy: Administrator accounts cannot be self-registered. Contact a Root Custodian.');
@@ -958,37 +980,50 @@ export default function Login({ initialMode = 'signin' }) {
             `Officer onboarding request submitted for ${regResult.email}. An Administrator must verify and approve your credentials before Officer Desk access is granted.`
           );
           setMode('signin');
+          setCaptchaResetKey((k) => k + 1);
           setBusy(false);
           return;
         }
-        if (auth.currentUser) {
+        if (auth.currentUser && form.name.trim()) {
           await updateProfile(auth.currentUser, {
-            displayName: form.name.trim() || ROLE_PRESETS[role]?.name,
+            displayName: form.name.trim(),
           });
           await auth.currentUser.reload();
         }
+        clearFailedAuthAttempts(lowerId);
         navigate(routeForRole(role));
       } else {
-        await login(lowerId, form.password, role);
+        await login(lowerId, form.password, role, { rememberMe });
+        clearFailedAuthAttempts(lowerId);
         navigate(routeForRole(role));
       }
     } catch (ex) {
-      if (
+      setCaptchaResetKey((k) => k + 1);
+      const lockState = recordFailedAuthAttempt(lowerId);
+      if (lockState.locked) {
+        setErr(
+          `Security Guard: Repeated failed attempts detected. Sign-in locked for ${lockState.remainingSec}s.`
+        );
+      } else if (
         ex.code === 'auth/invalid-credential' ||
         ex.code === 'auth/wrong-password' ||
         ex.code === 'auth/user-not-found'
       ) {
         setErr(
-          role === 'citizen'
-            ? 'Email or password is incorrect. Check your credentials, use Forgot password, or sign in with Aadhaar / DigiLocker below.'
-            : 'Invalid official credentials. Check your email and password or use Forgot password.'
+          `${
+            role === 'citizen'
+              ? 'Email or password is incorrect. Check your credentials, use Forgot password, or sign in with Aadhaar / DigiLocker below.'
+              : 'Invalid official credentials. Check your email and password or use Forgot password.'
+          } (${lockState.attemptsLeft} attempt${lockState.attemptsLeft === 1 ? '' : 's'} remaining)`
         );
       } else if (ex.code === 'auth/email-already-in-use') {
         setErr('An account with this email already exists. Please sign in instead.');
+      } else if (ex.code === 'auth/too-many-requests') {
+        setErr('Too many failed sign-in attempts from this device. Please wait a few minutes and try again.');
       } else if (ex.code === 'auth/firebase-app-check-token-is-invalid') {
         setErr('Firebase App Check verification failed. Refresh once or check your Firebase App Check setup.');
       } else {
-        setErr(ex.message.replace('Firebase: ', ''));
+        setErr(ex.message ? ex.message.replace('Firebase: ', '') : 'Authentication failed.');
       }
     } finally {
       setBusy(false);
@@ -1335,6 +1370,14 @@ export default function Login({ initialMode = 'signin' }) {
                 </p>
               )}
 
+              <RecaptchaWidget
+                action={mode}
+                honeypotValue={honeypot}
+                onHoneypotChange={setHoneypot}
+                onToken={setCaptchaToken}
+                resetKey={captchaResetKey}
+              />
+
               <button
                 type="submit"
                 disabled={busy}
@@ -1351,20 +1394,7 @@ export default function Login({ initialMode = 'signin' }) {
               </button>
             </form>
 
-            {/* Instant 1-Click Role Workspace Entry (Dev/Demo Mode Only for Officer & Admin) */}
-            {role !== 'citizen' && DEMO_ACCESS_ENABLED && (
-              <button
-                type="button"
-                onClick={() => launchDemoAccess(role, `Instant ${activeRoleCfg.label} Access`)}
-                className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-xl border border-[#0f2447]/15 bg-[#eef3fb]/80 px-4 py-2.5 text-[13px] font-semibold text-[#0f2447] transition-all hover:bg-[#e1eaf8] dark:border-blue-400/25 dark:bg-blue-950/40 dark:text-blue-200 dark:hover:bg-blue-900/50 cursor-pointer"
-              >
-                <Sparkles className="h-4 w-4 text-[#1e40af] dark:text-blue-300" />
-                <span>{activeRoleCfg.demoActionLabel}</span>
-                <ArrowRight className="h-3.5 w-3.5" />
-              </button>
-            )}
-
-            {(role === 'citizen' || DEMO_ACCESS_ENABLED) ? (
+            {role === 'citizen' ? (
               <>
                 {/* Divider */}
                 <div className="my-5 flex items-center gap-3">
@@ -1373,70 +1403,40 @@ export default function Login({ initialMode = 'signin' }) {
                   <span className="h-px flex-1 bg-slate-200 dark:bg-white/15" />
                 </div>
 
-                {/* Role-Specific Federated Auth Buttons */}
+                {/* Citizen Federated Auth Buttons */}
                 <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-3">
                   <button
                     type="button"
                     onClick={() => {
-                      if (role === 'citizen') {
-                        setPrefillAadhaar('');
-                        setFederatedModal('aadhaar');
-                      } else {
-                        launchDemoAccess(role, activeRoleCfg.ssoPrimary);
-                      }
+                      setPrefillAadhaar('');
+                      setFederatedModal('aadhaar');
                     }}
                     className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-[12.5px] font-semibold text-slate-800 shadow-2xs transition-colors hover:bg-slate-50 dark:border-white/15 dark:bg-white/5 dark:text-slate-100 dark:hover:bg-white/10 cursor-pointer"
                   >
-                    {role === 'citizen' ? (
-                      <svg viewBox="0 0 36 28" className="h-5 w-6 shrink-0" fill="none" aria-hidden="true">
-                        <path d="M6 16a12 12 0 0 1 24 0" stroke="#F59E0B" strokeWidth="2.2" strokeLinecap="round" />
-                        <path d="M9.5 16a8.5 8.5 0 0 1 17 0" stroke="#DC2626" strokeWidth="2" strokeLinecap="round" />
-                        <path d="M13 16a5 5 0 0 1 10 0" stroke="#DC2626" strokeWidth="1.8" strokeLinecap="round" />
-                        <circle cx="18" cy="15.5" r="2" fill="#F59E0B" />
-                        <text x="18" y="25" textAnchor="middle" fontSize="5.8" fontWeight="700" fill="#B91C1C" fontFamily="sans-serif">AADHAAR</text>
-                      </svg>
-                    ) : role === 'officer' ? (
-                      <BadgeCheck className="h-4.5 w-4.5 shrink-0 text-[#0f2447] dark:text-blue-400" />
-                    ) : (
-                      <KeyRound className="h-4.5 w-4.5 shrink-0 text-amber-600 dark:text-amber-400" />
-                    )}
+                    <svg viewBox="0 0 36 28" className="h-5 w-6 shrink-0" fill="none" aria-hidden="true">
+                      <path d="M6 16a12 12 0 0 1 24 0" stroke="#F59E0B" strokeWidth="2.2" strokeLinecap="round" />
+                      <path d="M9.5 16a8.5 8.5 0 0 1 17 0" stroke="#DC2626" strokeWidth="2" strokeLinecap="round" />
+                      <path d="M13 16a5 5 0 0 1 10 0" stroke="#DC2626" strokeWidth="1.8" strokeLinecap="round" />
+                      <circle cx="18" cy="15.5" r="2" fill="#F59E0B" />
+                      <text x="18" y="25" textAnchor="middle" fontSize="5.8" fontWeight="700" fill="#B91C1C" fontFamily="sans-serif">AADHAAR</text>
+                    </svg>
                     <span className="truncate">
-                      {role === 'citizen'
-                        ? mode === 'signup'
-                          ? 'Register with Aadhaar'
-                          : activeRoleCfg.ssoPrimary
-                        : activeRoleCfg.ssoPrimary}
+                      {mode === 'signup' ? 'Register with Aadhaar' : activeRoleCfg.ssoPrimary}
                     </span>
                   </button>
 
                   <button
                     type="button"
-                    onClick={() => {
-                      if (role === 'citizen') {
-                        setFederatedModal('digilocker');
-                      } else {
-                        launchDemoAccess(role, activeRoleCfg.ssoSecondary);
-                      }
-                    }}
+                    onClick={() => setFederatedModal('digilocker')}
                     className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-[12.5px] font-semibold text-slate-800 shadow-2xs transition-colors hover:bg-slate-50 dark:border-white/15 dark:bg-white/5 dark:text-slate-100 dark:hover:bg-white/10 cursor-pointer"
                   >
-                    {role === 'citizen' ? (
-                      <svg viewBox="0 0 28 24" className="h-5 w-5.5 shrink-0" fill="none" aria-hidden="true">
-                        <path d="M7.5 19.5h13a4.5 4.5 0 0 0 .8-8.93A6.5 6.5 0 0 0 8.8 8.3 5 5 0 0 0 7.5 19.5Z" fill="#4F46E5" />
-                        <path d="M10.5 11.5h7v5.5h-7z" rx="1" fill="#FFFFFF" />
-                        <circle cx="14" cy="14.2" r="1.2" fill="#4F46E5" />
-                      </svg>
-                    ) : role === 'officer' ? (
-                      <KeyRound className="h-4.5 w-4.5 shrink-0 text-[#4338ca] dark:text-indigo-400" />
-                    ) : (
-                      <ShieldCheck className="h-4.5 w-4.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                    )}
+                    <svg viewBox="0 0 28 24" className="h-5 w-5.5 shrink-0" fill="none" aria-hidden="true">
+                      <path d="M7.5 19.5h13a4.5 4.5 0 0 0 .8-8.93A6.5 6.5 0 0 0 8.8 8.3 5 5 0 0 0 7.5 19.5Z" fill="#4F46E5" />
+                      <path d="M10.5 11.5h7v5.5h-7z" rx="1" fill="#FFFFFF" />
+                      <circle cx="14" cy="14.2" r="1.2" fill="#4F46E5" />
+                    </svg>
                     <span className="truncate">
-                      {role === 'citizen'
-                        ? mode === 'signup'
-                          ? 'Register with DigiLocker'
-                          : activeRoleCfg.ssoSecondary
-                        : activeRoleCfg.ssoSecondary}
+                      {mode === 'signup' ? 'Register with DigiLocker' : activeRoleCfg.ssoSecondary}
                     </span>
                   </button>
                 </div>
