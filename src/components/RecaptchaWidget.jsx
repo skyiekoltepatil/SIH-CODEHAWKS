@@ -30,10 +30,15 @@ export default function RecaptchaWidget({
       if (!active || !window.grecaptcha?.render || !containerRef.current) return;
       if (widgetIdRef.current !== null) return;
       try {
+        containerRef.current.innerHTML = '';
+        setWidgetError(false);
         widgetIdRef.current = window.grecaptcha.render(containerRef.current, {
           sitekey: siteKey,
           theme: 'light',
-          callback: (token) => onToken?.(token),
+          callback: (token) => {
+            setWidgetError(false);
+            onToken?.(token);
+          },
           'expired-callback': () => onToken?.(''),
           'error-callback': () => {
             setWidgetError(true);
@@ -68,6 +73,9 @@ export default function RecaptchaWidget({
           window.grecaptcha.reset(widgetIdRef.current);
         } catch {}
         widgetIdRef.current = null;
+      }
+      if (containerRef.current) {
+        containerRef.current.innerHTML = '';
       }
     };
   }, [siteKey, onToken]);
