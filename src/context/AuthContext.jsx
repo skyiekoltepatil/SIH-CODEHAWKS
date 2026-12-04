@@ -5,6 +5,9 @@ import {
   createUserWithEmailAndPassword,
   signOut as firebaseSignOut,
   updateProfile,
+  setPersistence,
+  browserLocalPersistence,
+  browserSessionPersistence,
 } from 'firebase/auth';
 import { doc, getDoc, onSnapshot, setDoc } from 'firebase/firestore';
 import { auth, db } from '../firebase';
@@ -13,10 +16,10 @@ export const AuthContext = createContext();
 
 const ROLE_STORAGE_KEY = 'praaman_login_role';
 const ACTIVE_PORTAL_ROLE_KEY = 'praaman_active_portal_role_v1';
-const DEMO_SESSION_KEY = 'praaman_demo_session';
 const VERIFIED_SESSION_KEY = 'praaman_verified_session';
 const PRIV_MFA_KEY = 'praaman_privileged_mfa_v1';
 const LAST_ACTIVE_KEY = 'praaman_last_active_at';
+const REMEMBER_ME_KEY = 'praaman_remember_me';
 
 const ROLE_RANK = { citizen: 1, officer: 2, admin: 3 };
 
@@ -29,7 +32,7 @@ export function capSelectedRole(requested, authoritative) {
 const readActivePortalRole = (uid) => {
   if (!uid) return null;
   try {
-    const raw = sessionStorage.getItem(ACTIVE_PORTAL_ROLE_KEY);
+    const raw = localStorage.getItem(ACTIVE_PORTAL_ROLE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (
@@ -49,9 +52,9 @@ const readActivePortalRole = (uid) => {
 const writeActivePortalRole = (uid, portalRole) => {
   try {
     if (!uid || !portalRole) {
-      sessionStorage.removeItem(ACTIVE_PORTAL_ROLE_KEY);
+      localStorage.removeItem(ACTIVE_PORTAL_ROLE_KEY);
     } else {
-      sessionStorage.setItem(
+      localStorage.setItem(
         ACTIVE_PORTAL_ROLE_KEY,
         JSON.stringify({ uid, portalRole, updatedAt: Date.now() })
       );
@@ -59,29 +62,18 @@ const writeActivePortalRole = (uid, portalRole) => {
   } catch {}
 };
 
-// Strictly opt-in via env flag (never silently bypass auth in dev or prod)
-export const DEMO_ACCESS_ENABLED = import.meta.env.VITE_ENABLE_DEMO_ACCESS === 'true';
-
 // Verified root custodian allowlist matching firestore.rules
 const VERIFIED_ADMIN_EMAILS = new Set([
   'bhushankolte20@gmail.com',
   'thatskyie7@gmail.com',
 ]);
 
-const readDemoSession = () => {
-  if (!DEMO_ACCESS_ENABLED) {
-    try {
-      localStorage.removeItem(DEMO_SESSION_KEY);
-    } catch {}
-    return null;
-  }
-  try {
-    const raw = localStorage.getItem(DEMO_SESSION_KEY);
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
-};
+// Purge any legacy demo session artifacts unconditionally
+try {
+  localStorage.removeItem('praaman_demo_session');
+  sessionStorage.removeItem(ACTIVE_PORTAL_ROLE_KEY);
+  sessionStorage.removeItem(PRIV_MFA_KEY);
+} catch {}
 
 const readVerifiedSession = () => {
   try {
@@ -95,7 +87,7 @@ const readVerifiedSession = () => {
 const readPrivilegedMfa = (uid) => {
   if (!uid) return false;
   try {
-    const raw = sessionStorage.getItem(PRIV_MFA_KEY);
+    const raw = localStorage.getItem(PRIV_MFA_KEY);
     if (!raw) return false;
     const parsed = JSON.parse(raw);
     return parsed?.uid === uid && parsed?.verified === true;
@@ -104,39 +96,27 @@ const readPrivilegedMfa = (uid) => {
   }
 };
 
-export const ROLE_PRESETS = {
+const ROLE_META = {
   citizen: {
-    uid: 'citizen-demo-001',
-    name: 'Bhushan Dinesh Kolte',
-    email: 'bhushan.kolte@citizen.gov.in',
-    role: 'citizen',
     designation: 'Verified Resident · Aadhaar e-KYC',
     department: 'Citizen Identity Registry',
-    badgeId: 'PRM-CIT-8941',
+    badgeId: 'PRM-CIT',
   },
   officer: {
-    uid: 'officer-meity-104',
-    name: 'Shri Rajeshwar Kulkarni',
-    email: 'r.kulkarni@meity.gov.in',
-    role: 'officer',
-    designation: 'Senior Verification Officer',
-    department: 'Ministry of Electronics & IT · DBT Cell',
-    badgeId: 'OFF-MEITY-2048',
+    designation: 'Department Verifying Officer',
+    department: 'Ministry Verification Workbench',
+    badgeId: 'OFF-DEPT',
   },
   admin: {
-    uid: 'admin-root-001',
-    name: 'Ananya Deshmukh',
-    email: 'root.security@praaman.gov.in',
-    role: 'admin',
-    designation: 'Chief Systems Architect & KMS Custodian',
+    designation: 'Root Custodian · Control Plane',
     department: 'National Identity Middleware Control Plane',
-    badgeId: 'ADM-ROOT-0001',
+    badgeId: 'ADM-ROOT',
   },
 };
 
 /**
  * Authoritative server-backed role resolution.
- * Never trusts client-chosen tabs or sessionStorage overrides.
+ * Never trusts client-chosen tabs or unverified storage overrides.
  */
 async function resolveAuthoritativeRole(fbUser) {
   if (!fbUser || fbUser.isAnonymous) return 'citizen';
@@ -199,11 +179,9 @@ async function resolveAuthoritativeRole(fbUser) {
 }
 
 export function AuthProvider({ children }) {
-  // Always start unauthenticated state on citizen (never leak a prior Admin tab)
   const [role, setRoleState] = useState('citizen');
   const [firebaseUser, setFirebaseUser] = useState(null);
   const [verifiedRole, setVerifiedRole] = useState(null); // { uid, role, authoritativeRole }
-  const [demoSession, setDemoSession] = useState(readDemoSession);
   const [verifiedSession, setVerifiedSession] = useState(readVerifiedSession);
   const [mfaVerifiedForUid, setMfaVerifiedForUid] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -212,6 +190,14 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     let unsubscribeDoc = null;
     let active = true;
+
+    try {
+      const shouldRemember = localStorage.getItem(REMEMBER_ME_KEY) !== 'false';
+      setPersistence(
+        auth,
+        shouldRemember ? browserLocalPersistence : browserSessionPersistence
+      ).catch(() => {});
+    } catch {}
 
     const unsubscribeAuth = onAuthStateChanged(auth, async (currentUser) => {
       if (currentUser) {
@@ -230,6 +216,7 @@ export function AuthProvider({ children }) {
         if (active) {
           const chosen = pendingPortalRoleRef.current || readActivePortalRole(currentUser.uid);
           const effective = chosen ? capSelectedRole(chosen, resolved) : resolved;
+          writeActivePortalRole(currentUser.uid, effective);
           setVerifiedRole({ uid: currentUser.uid, role: effective, authoritativeRole: resolved });
           setRoleState(effective);
         }
@@ -294,12 +281,20 @@ export function AuthProvider({ children }) {
     [firebaseUser, verifiedSession]
   );
 
-  const login = async (email, password, requestedRole = 'citizen') => {
+  const login = async (email, password, requestedRole = 'citizen', options = {}) => {
     const targetRole =
       requestedRole === 'officer' || requestedRole === 'admin' ? requestedRole : 'citizen';
+    const remember = options.rememberMe !== false;
     pendingPortalRoleRef.current = targetRole;
     let cred;
     try {
+      try {
+        localStorage.setItem(REMEMBER_ME_KEY, remember ? 'true' : 'false');
+      } catch {}
+      await setPersistence(
+        auth,
+        remember ? browserLocalPersistence : browserSessionPersistence
+      ).catch(() => {});
       cred = await signInWithEmailAndPassword(auth, email, password);
     } catch (err) {
       pendingPortalRoleRef.current = null;
@@ -323,19 +318,16 @@ export function AuthProvider({ children }) {
       );
     }
 
-    // Honor the selected portal option (never force Citizen selection into Admin/Officer)
     const effective = capSelectedRole(targetRole, authoritativeRole);
-    pendingPortalRoleRef.current = null;
     writeActivePortalRole(cred.user.uid, effective);
+    pendingPortalRoleRef.current = null;
     setVerifiedRole({ uid: cred.user.uid, role: effective, authoritativeRole });
     setRoleState(effective);
     try {
       localStorage.setItem(ROLE_STORAGE_KEY, effective);
-      localStorage.removeItem(DEMO_SESSION_KEY);
       localStorage.removeItem(VERIFIED_SESSION_KEY);
       localStorage.setItem(LAST_ACTIVE_KEY, String(Date.now()));
     } catch {}
-    setDemoSession(null);
     setVerifiedSession(null);
     return cred;
   };
@@ -349,6 +341,11 @@ export function AuthProvider({ children }) {
         'Security Policy: Administrator accounts cannot be self-registered. Provisioning requires a Root Custodian.'
       );
     }
+
+    try {
+      localStorage.setItem(REMEMBER_ME_KEY, 'true');
+    } catch {}
+    await setPersistence(auth, browserLocalPersistence).catch(() => {});
 
     const cred = await createUserWithEmailAndPassword(auth, email, password);
     const displayName = (extra.name || email.split('@')[0] || 'User').trim();
@@ -401,14 +398,14 @@ export function AuthProvider({ children }) {
       return { pendingOfficerApproval: true, email: email.toLowerCase(), name: displayName };
     }
 
-    setVerifiedRole({ uid: cred.user.uid, role: 'citizen' });
+    setVerifiedRole({ uid: cred.user.uid, role: 'citizen', authoritativeRole: 'citizen' });
     setRoleState('citizen');
+    writeActivePortalRole(cred.user.uid, 'citizen');
     try {
       localStorage.setItem(ROLE_STORAGE_KEY, 'citizen');
-      localStorage.removeItem(DEMO_SESSION_KEY);
       localStorage.removeItem(VERIFIED_SESSION_KEY);
+      localStorage.setItem(LAST_ACTIVE_KEY, String(Date.now()));
     } catch {}
-    setDemoSession(null);
     setVerifiedSession(null);
     return cred;
   };
@@ -419,7 +416,7 @@ export function AuthProvider({ children }) {
     const sessionUser = {
       uid: overrides.uid || `cit-${fallbackSlug}`,
       name: overrides.name?.trim() || emailClean.split('@')[0] || 'Verified Citizen',
-      email: emailClean || ROLE_PRESETS.citizen.email,
+      email: emailClean || '',
       role: 'citizen',
       designation: overrides.designation || 'Verified Resident · Live e-KYC',
       department: 'Citizen Identity Registry',
@@ -427,7 +424,6 @@ export function AuthProvider({ children }) {
       authMethod: overrides.authMethod || 'Live e-KYC OTP',
       aadhaarMask: overrides.aadhaarMask || undefined,
       eSign: overrides.eSign || undefined,
-      isDemoSession: false,
       verifiedAuth: true,
       signedInAt: new Date().toISOString(),
     };
@@ -436,12 +432,12 @@ export function AuthProvider({ children }) {
       setVerifiedRole({ uid: overrides.uid, role: 'citizen', authoritativeRole: 'citizen' });
     }
     setRoleState('citizen');
-    setDemoSession(null);
     setVerifiedSession(sessionUser);
     try {
-      localStorage.removeItem(DEMO_SESSION_KEY);
+      localStorage.setItem(REMEMBER_ME_KEY, 'true');
       localStorage.setItem(ROLE_STORAGE_KEY, 'citizen');
       localStorage.setItem(VERIFIED_SESSION_KEY, JSON.stringify(sessionUser));
+      localStorage.setItem(LAST_ACTIVE_KEY, String(Date.now()));
     } catch {}
     return sessionUser;
   }, []);
@@ -450,7 +446,7 @@ export function AuthProvider({ children }) {
     if (!uid) return;
     setMfaVerifiedForUid(uid);
     try {
-      sessionStorage.setItem(PRIV_MFA_KEY, JSON.stringify({ uid, verified: true, at: Date.now() }));
+      localStorage.setItem(PRIV_MFA_KEY, JSON.stringify({ uid, verified: true, at: Date.now() }));
       localStorage.setItem(LAST_ACTIVE_KEY, String(Date.now()));
     } catch {}
   }, []);
@@ -458,44 +454,25 @@ export function AuthProvider({ children }) {
   const clearPrivilegedMfa = useCallback(() => {
     setMfaVerifiedForUid(null);
     try {
+      localStorage.removeItem(PRIV_MFA_KEY);
       sessionStorage.removeItem(PRIV_MFA_KEY);
     } catch {}
-  }, []);
-
-  const loginAsDemoRole = useCallback((targetRole = 'citizen', overrides = {}) => {
-    if (!DEMO_ACCESS_ENABLED) return null;
-    const valid = targetRole === 'officer' || targetRole === 'admin' ? targetRole : 'citizen';
-    const preset = ROLE_PRESETS[valid];
-    const sessionUser = {
-      ...preset,
-      ...overrides,
-      role: valid,
-      isDemoSession: true,
-      signedInAt: new Date().toISOString(),
-    };
-    setRoleState(valid);
-    setVerifiedSession(null);
-    setDemoSession(sessionUser);
-    try {
-      localStorage.removeItem(VERIFIED_SESSION_KEY);
-      localStorage.setItem(ROLE_STORAGE_KEY, valid);
-      localStorage.setItem(DEMO_SESSION_KEY, JSON.stringify(sessionUser));
-    } catch {}
-    return sessionUser;
   }, []);
 
   const logout = async () => {
     pendingPortalRoleRef.current = null;
     try {
       localStorage.removeItem(ROLE_STORAGE_KEY);
-      localStorage.removeItem(DEMO_SESSION_KEY);
+      localStorage.removeItem('praaman_demo_session');
       localStorage.removeItem(VERIFIED_SESSION_KEY);
       localStorage.removeItem(LAST_ACTIVE_KEY);
+      localStorage.removeItem(PRIV_MFA_KEY);
+      localStorage.removeItem(ACTIVE_PORTAL_ROLE_KEY);
+      localStorage.removeItem(REMEMBER_ME_KEY);
       sessionStorage.removeItem(PRIV_MFA_KEY);
       sessionStorage.removeItem(ACTIVE_PORTAL_ROLE_KEY);
     } catch {}
     setRoleState('citizen');
-    setDemoSession(null);
     setVerifiedSession(null);
     setVerifiedRole(null);
     setMfaVerifiedForUid(null);
@@ -514,7 +491,7 @@ export function AuthProvider({ children }) {
         email: firebaseUser.email || verifiedSession?.email || '',
         name: firebaseUser.name || verifiedSession?.name || 'User',
       }
-    : verifiedSession || (DEMO_ACCESS_ENABLED ? demoSession : null);
+    : verifiedSession || null;
 
   const effectiveRole = firebaseUser
     ? firebaseUser.isAnonymous
@@ -524,17 +501,15 @@ export function AuthProvider({ children }) {
         : 'citizen'
     : verifiedSession
       ? 'citizen'
-      : activeBaseUser
-        ? demoSession?.role || 'citizen'
-        : role;
+      : role;
 
   const user = activeBaseUser
     ? {
         ...activeBaseUser,
         role: effectiveRole,
-        designation: activeBaseUser.designation || ROLE_PRESETS[effectiveRole]?.designation,
-        department: activeBaseUser.department || ROLE_PRESETS[effectiveRole]?.department,
-        badgeId: activeBaseUser.badgeId || ROLE_PRESETS[effectiveRole]?.badgeId,
+        designation: activeBaseUser.designation || ROLE_META[effectiveRole]?.designation,
+        department: activeBaseUser.department || ROLE_META[effectiveRole]?.department,
+        badgeId: activeBaseUser.badgeId || ROLE_META[effectiveRole]?.badgeId,
       }
     : null;
   const isLoggedIn = Boolean(user);
@@ -553,8 +528,6 @@ export function AuthProvider({ children }) {
         markPrivilegedMfaVerified,
         clearPrivilegedMfa,
         isPrivilegedMfaVerified,
-        loginAsDemoRole,
-        demoAccessEnabled: DEMO_ACCESS_ENABLED,
         logout,
         loading,
       }}
