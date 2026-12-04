@@ -5,7 +5,7 @@ import Icon from './icons.jsx';
 import { Emblem, Avatar } from './Header.jsx';
 import { Btn } from './ui.jsx';
 import { useAuth } from '../context/BCAuthContext.jsx';
-import { handleUserMessage, handleQuickCommand } from '../services/chatbot.js';
+import { handleUserMessageAsync, handleQuickCommand } from '../services/chatbot.js';
 import { schemesData } from '../data.js';
 import { speakMultilingual, stopSpeech, LANGUAGE_LOCALES, getActiveSiteLanguage } from '../utils/tts.js';
 
@@ -62,6 +62,7 @@ export default function AIAssistantDrawer({ isOpen, onClose, initialQuery = '' }
 
   const chatContext = useMemo(() => {
     return {
+      sessionId: `drawer-${user?.uid || 'guest'}`,
       user: {
         ...user,
         name: citizenName,
@@ -179,11 +180,11 @@ export default function AIAssistantDrawer({ isOpen, onClose, initialQuery = '' }
       setMessages((prev) => [...prev, userMsg]);
       setIsTyping(true);
 
-      setTimeout(() => {
+      setTimeout(async () => {
         try {
           const reply =
             handleQuickCommand(text, chatContext) ||
-            handleUserMessage(text, chatContext);
+            (await handleUserMessageAsync(text, chatContext));
 
           const aiMsg = {
             id: `ai-${Date.now()}`,

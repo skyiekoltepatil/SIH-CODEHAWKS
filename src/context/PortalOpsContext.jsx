@@ -1,6 +1,26 @@
 import { createContext, useContext, useState, useCallback, useEffect } from 'react';
 import { AuthContext } from './AuthContext.jsx';
 import { loadOpsState, saveOpsState, generateAuditHash } from '../services/portalOpsStore.js';
+import backend from '../services/bharatBackend.js';
+import {
+  listApiKeys,
+  createDepartmentApiKey,
+  updateApiKeyStatus,
+  deleteApiKey,
+  listMiddlewareTransfers,
+  executeMiddlewareTransfer,
+} from '../services/middlewareApi.js';
+import {
+  appendAuditLogRecord,
+  getCollectionCountsSummary,
+  initializePraamanDatabase,
+  loadPraamanCollectionsFromFirestore,
+  upsertAdminRecord,
+  upsertDepartmentRecord,
+  upsertOfficerRecord,
+  upsertTopApplication,
+} from '../services/firestoreDatabase.js';
+import { auth as fbAuth } from '../firebase.js';
 
 const PortalOpsContext = createContext(null);
 
@@ -8,6 +28,132 @@ export function PortalOpsProvider({ children }) {
   const auth = useContext(AuthContext);
   const [ops, setOps] = useState(loadOpsState);
   const [toast, setToast] = useState(null);
+  const [liveCitizens, setLiveCitizens] = useState([]);
+  const [liveCitizensLoading, setLiveCitizensLoading] = useState(false);
+  const [apiKeys, setApiKeys] = useState([]);
+  const [middlewareTransfers, setMiddlewareTransfers] = useState([]);
+  const [databaseCounts, setDatabaseCounts] = useState(null);
+  const [databaseSyncing, setDatabaseSyncing] = useState(false);
+
+  const isPrivileged = auth?.role === 'admin' || auth?.role === 'officer';
+
+  const notify = useCallback((message, tone = 'emerald') => {
+    setToast({ message, tone, id: Date.now() });
+  }, []);
+
+  const refreshDatabaseCounts = useCallback(async () => {
+    if (!fbAuth?.currentUser?.uid) return null;
+    const counts = await getCollectionCountsSummary().catch(() => null);
+    if (counts) setDatabaseCounts(counts);
+    return counts;
+  }, []);
+
+  const refreshLiveCitizens = useCallback(async () => {
+    if (!isPrivileged) return;
+    setLiveCitizensLoading(true);
+    try {
+      const [citizensList, keysList, mwTransfers, fsCollections, fsCounts] = await Promise.all([
+        backend.listAllCitizensData(),
+        listApiKeys(),
+        listMiddlewareTransfers(),
+        loadPraamanCollectionsFromFirestore(isPrivileged).catch(() => null),
+        getCollectionCountsSummary().catch(() => null),
+      ]);
+      setLiveCitizens(citizensList || []);
+      setApiKeys(keysList || []);
+      setMiddlewareTransfers(mwTransfers || []);
+      if (fsCounts) setDatabaseCounts(fsCounts);
+
+      if (fsCollections) {
+        setOps((prev) => {
+          const next = { ...prev };
+          if (fsCollections.departments?.length) {
+            const byId = new Map(prev.departments.map((d) => [d.id, d]));
+            fsCollections.departments.forEach((d) => {
+              byId.set(d.id, { ...(byId.get(d.id) || {}), ...d });
+            });
+            next.departments = Array.from(byId.values());
+          }
+          if (fsCollections.applications?.length) {
+            const byId = new Map(prev.applications.map((a) => [a.id, a]));
+            fsCollections.applications.forEach((a) => {
+              const id = a.appId || a.id;
+              byId.set(id, { ...(byId.get(id) || {}), ...a, id });
+            });
+            next.applications = Array.from(byId.values());
+          }
+          if (fsCollections.auditLogs?.length) {
+            const existingIds = new Set(fsCollections.auditLogs.map((l) => l.id));
+            next.auditLogs = [
+              ...fsCollections.auditLogs,
+              ...(prev.auditLogs || []).filter((l) => !existingIds.has(l.id)),
+            ];
+          }
+          return next;
+        });
+      }
+    } catch (err) {
+      console.warn('Failed to aggregate citizen/middleware records:', err);
+    } finally {
+      setLiveCitizensLoading(false);
+    }
+  }, [isPrivileged]);
+
+  const initializeDatabaseAction = useCallback(
+    async (actorLabel) => {
+      if (auth?.role !== 'admin') {
+        notify('Restricted to Administrators: Only Admins can initialize Firestore collections.', 'amber');
+        return null;
+      }
+      setDatabaseSyncing(true);
+      try {
+        const res = await initializePraamanDatabase({
+          actor: actorLabel || auth?.user?.name || 'Admin',
+          actorUid: auth?.user?.uid,
+          opsState: ops,
+        });
+        if (res?.counts) setDatabaseCounts(res.counts);
+        await refreshLiveCitizens();
+        notify(
+          `Firestore synchronized (${res.writesSucceeded}/${res.writesAttempted} records verified)`,
+          'emerald'
+        );
+        return res;
+      } catch (err) {
+        notify(err?.message || 'Firestore sync failed', 'rose');
+        return null;
+      } finally {
+        setDatabaseSyncing(false);
+      }
+    },
+    [auth, notify, ops, refreshLiveCitizens]
+  );
+
+  useEffect(() => {
+    if (isPrivileged) {
+      refreshLiveCitizens();
+    }
+  }, [isPrivileged, refreshLiveCitizens, auth?.user?.uid]);
+
+  useEffect(() => {
+    const activeFbUid = auth?.user?.uid && !auth?.user?.isDemoSession ? auth.user.uid : null;
+    if (
+      auth?.role === 'admin' &&
+      activeFbUid &&
+      databaseCounts &&
+      databaseCounts.departments === 0
+    ) {
+      initializePraamanDatabase({
+        actor: auth?.user?.name || 'Root Custodian',
+        actorUid: activeFbUid,
+        opsState: ops,
+      })
+        .then((res) => {
+          if (res?.counts) setDatabaseCounts(res.counts);
+        })
+        .catch(() => {});
+    }
+  }, [auth?.role, auth?.user?.isDemoSession, auth?.user?.name, auth?.user?.uid, databaseCounts, ops]);
 
   useEffect(() => {
     saveOpsState(ops);
@@ -18,10 +164,6 @@ export function PortalOpsProvider({ children }) {
     const t = setTimeout(() => setToast(null), 3200);
     return () => clearTimeout(t);
   }, [toast]);
-
-  const notify = useCallback((message, tone = 'emerald') => {
-    setToast({ message, tone, id: Date.now() });
-  }, []);
 
   const requireAdmin = useCallback(
     (actionLabel) => {
@@ -45,11 +187,31 @@ export function PortalOpsProvider({ children }) {
       prevHash,
       hash: generateAuditHash(prevHash, `${actor}|${action}|${target}`),
     };
+    appendAuditLogRecord({
+      ...nextEntry,
+      actorUid: auth?.user?.uid || 'system',
+      actorRole: auth?.role || 'system',
+      whatChanged: action,
+    }).catch(() => {});
     return [nextEntry, ...(prevState.auditLogs || [])];
-  }, []);
+  }, [auth?.role, auth?.user?.uid]);
 
   const updateApplicationStatus = useCallback(
     (appId, status, remarks, actor = 'Officer Desk') => {
+      // Also update real citizen Firestore/local application if this appId belongs to a live citizen
+      const matchingCitizen = liveCitizens.find((c) =>
+        (c.applications || []).some((a) => a.id === appId || a.appId === appId)
+      );
+      if (matchingCitizen) {
+        const targetApp = matchingCitizen.applications.find((a) => a.id === appId || a.appId === appId);
+        if (targetApp?.id) {
+          backend
+            .updateCitizenApplicationStatus(matchingCitizen.uid, targetApp.id, status, remarks)
+            .then(() => refreshLiveCitizens())
+            .catch(() => {});
+        }
+      }
+
       setOps((prev) => {
         const nextApps = prev.applications.map((a) =>
           a.id === appId
@@ -68,6 +230,19 @@ export function PortalOpsProvider({ children }) {
             : a
         );
         const app = prev.applications.find((a) => a.id === appId);
+        upsertTopApplication(appId, {
+          appId,
+          citizenUid: matchingCitizen?.uid || app?.citizenUid || 'UID_001',
+          citizenName: matchingCitizen?.name || app?.citizenName || 'Citizen',
+          schemeId: app?.schemeId || 'SCH-001',
+          schemeName: app?.schemeName || 'Welfare Scheme',
+          department: app?.department || 'Government Department',
+          status,
+          remarks: remarks !== undefined ? remarks : app?.remarks,
+          reviewedBy: actor,
+          reviewedAt: new Date().toISOString(),
+          assignedOfficerUid: auth?.user?.uid || app?.assignedOfficerUid || 'OFFICER_UID_001',
+        }).catch(() => {});
         return {
           ...prev,
           applications: nextApps,
@@ -81,7 +256,7 @@ export function PortalOpsProvider({ children }) {
       });
       notify(`Application ${appId} updated to ${status}`, status === 'Rejected' ? 'rose' : 'emerald');
     },
-    [appendAudit, notify]
+    [appendAudit, auth?.user?.uid, notify, liveCitizens, refreshLiveCitizens]
   );
 
   const addCitizenRecord = useCallback(
@@ -246,6 +421,15 @@ export function PortalOpsProvider({ children }) {
           lastActive: 'Provisioned now',
           ...newUser,
         };
+        if (entry.role === 'Admin') {
+          upsertAdminRecord(entry.id, entry).catch(() => {});
+        } else {
+          upsertOfficerRecord(entry.officerId || entry.id, {
+            ...entry,
+            uid: entry.officerId || entry.id,
+            designation: entry.role,
+          }).catch(() => {});
+        }
         return {
           ...prev,
           users: [entry, ...prev.users],
@@ -381,6 +565,20 @@ export function PortalOpsProvider({ children }) {
         let nextUsers = prev.users;
         let nextRoles = prev.roles || [];
         if (decision === 'Approved' && targetReq) {
+          const newOfficerUid = targetReq.uid || targetReq.officerId || appId;
+          upsertOfficerRecord(newOfficerUid, {
+            uid: newOfficerUid,
+            officerId: targetReq.officerId || appId,
+            badgeId: targetReq.badgeId || targetReq.officerId || appId,
+            name: targetReq.name,
+            email: targetReq.email,
+            mobile: targetReq.mobile,
+            designation: grantedRole || targetReq.roleRequested,
+            department: targetReq.department,
+            jurisdiction: targetReq.jurisdiction,
+            accountStatus: 'Active',
+            status: 'Active',
+          }).catch(() => {});
           const exists = prev.users.some((u) => u.officerId === targetReq.officerId);
           if (!exists) {
             nextUsers = [
@@ -606,6 +804,13 @@ export function PortalOpsProvider({ children }) {
 
       setOps((prev) => {
         const dept = prev.departments.find((d) => d.id === deptId);
+        if (dept) {
+          upsertDepartmentRecord(deptId, {
+            ...dept,
+            apiKeyPrefix: newKey.slice(0, 18),
+            status: 'Connected',
+          }).catch(() => {});
+        }
         return {
           ...prev,
           departments: prev.departments.map((d) =>
@@ -677,6 +882,92 @@ export function PortalOpsProvider({ children }) {
     [appendAudit, notify, requireAdmin]
   );
 
+  const createApiKeyAction = useCallback(
+    async (config, actor = 'Admin') => {
+      if (!requireAdmin('create middleware API keys')) return null;
+      const result = await createDepartmentApiKey({ ...config, createdBy: actor });
+      const keys = await listApiKeys();
+      setApiKeys(keys);
+      setOps((prev) => ({
+        ...prev,
+        departments: prev.departments.map((d) =>
+          d.name.toLowerCase().includes(String(config.departmentId || '').toLowerCase()) ||
+          d.id === config.departmentId
+            ? { ...d, apiKey: result.keyRecord.keyPrefix, status: 'Connected' }
+            : d
+        ),
+        auditLogs: appendAudit(prev, {
+          actor,
+          action: `Created API Key "${result.keyRecord.name}" (${result.keyRecord.keyPrefix}) for ${result.keyRecord.departmentName}`,
+          target: 'API Middleware',
+          severity: 'Auth',
+        }),
+      }));
+      notify(`API Key "${result.keyRecord.name}" created securely`, 'emerald');
+      return result;
+    },
+    [appendAudit, notify, requireAdmin]
+  );
+
+  const toggleApiKeyStatusAction = useCallback(
+    async (keyId, nextStatus, actor = 'Admin') => {
+      if (!requireAdmin('revoke or activate API keys')) return null;
+      const target = await updateApiKeyStatus(keyId, nextStatus);
+      setApiKeys(await listApiKeys());
+      setOps((prev) => ({
+        ...prev,
+        auditLogs: appendAudit(prev, {
+          actor,
+          action: `Set API Key ${keyId} to ${nextStatus}`,
+          target: 'API Middleware',
+          severity: nextStatus === 'Revoked' ? 'Warning' : 'Auth',
+        }),
+      }));
+      notify(`API key ${keyId} is now ${nextStatus}`, nextStatus === 'Active' ? 'emerald' : 'amber');
+      return target;
+    },
+    [appendAudit, notify, requireAdmin]
+  );
+
+  const deleteApiKeyAction = useCallback(
+    async (keyId, actor = 'Admin') => {
+      if (!requireAdmin('delete API keys')) return;
+      await deleteApiKey(keyId);
+      setApiKeys(await listApiKeys());
+      setOps((prev) => ({
+        ...prev,
+        auditLogs: appendAudit(prev, {
+          actor,
+          action: `Deleted API Key ${keyId}`,
+          target: 'API Middleware',
+          severity: 'Warning',
+        }),
+      }));
+      notify(`API key ${keyId} removed`, 'rose');
+    },
+    [appendAudit, notify, requireAdmin]
+  );
+
+  const dispatchMiddlewareTransferAction = useCallback(
+    async (payload, actor = 'Admin') => {
+      const record = await executeMiddlewareTransfer(payload);
+      setMiddlewareTransfers(await listMiddlewareTransfers());
+      setApiKeys(await listApiKeys());
+      setOps((prev) => ({
+        ...prev,
+        auditLogs: appendAudit(prev, {
+          actor,
+          action: `Middleware transfer ${record.transferId} -> ${record.targetDepartmentName} via ${record.apiKeyPrefix}`,
+          target: 'Data Transfer',
+          severity: 'Consent',
+        }),
+      }));
+      notify(`Middleware transfer ${record.transferId} completed cleanly`, 'emerald');
+      return record;
+    },
+    [appendAudit, notify]
+  );
+
   const logCustomAudit = useCallback(
     (entry) => {
       setOps((prev) => ({
@@ -691,6 +982,19 @@ export function PortalOpsProvider({ children }) {
     <PortalOpsContext.Provider
       value={{
         ops,
+        liveCitizens,
+        liveCitizensLoading,
+        refreshLiveCitizens,
+        apiKeys,
+        middlewareTransfers,
+        createApiKeyAction,
+        toggleApiKeyStatusAction,
+        deleteApiKeyAction,
+        dispatchMiddlewareTransferAction,
+        databaseCounts,
+        databaseSyncing,
+        initializeDatabaseAction,
+        refreshDatabaseCounts,
         notify,
         updateApplicationStatus,
         addCitizenRecord,

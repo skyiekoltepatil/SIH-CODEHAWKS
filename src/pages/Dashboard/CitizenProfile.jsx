@@ -215,7 +215,14 @@ const validPIN = (v) => /^\d{6}$/.test(v);
 const validPhone = (v) => /^\d{10}$/.test(v);
 const validEmail = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
 
-const generateOtp = () => Math.floor(100000 + Math.random() * 900000).toString();
+const generateOtp = () => {
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+    const arr = new Uint32Array(1);
+    crypto.getRandomValues(arr);
+    return String(100000 + (arr[0] % 900000));
+  }
+  throw new Error('Secure WebCrypto CSPRNG unavailable for OTP generation');
+};
 
 const validateAadhaarVerhoeff = (aadhaar) => {
   if (!/^\d{12}$/.test(aadhaar)) return false;
@@ -382,12 +389,7 @@ export default function CitizenProfile({
   initialStep = 1,
 }) {
   const authCtx = useContext(AuthContext);
-  let bcAuth = null;
-  try {
-    bcAuth = useAuth();
-  } catch (e) {
-    // context not present in standalone test
-  }
+  const bcAuth = useAuth();
   const user = userOverride || authCtx?.user || bcAuth?.user;
   const backend = bcAuth?.backend;
   const navigate = useNavigate();

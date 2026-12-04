@@ -48,22 +48,49 @@ async function getUserKey(uid) {
 
 const looksEncrypted = (v) => typeof v === 'string' && v.startsWith('enc.v1:');
 
+export async function sha256Hex(input) {
+  const bytes = new TextEncoder().encode(String(input ?? ''));
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+export function timingSafeHexEqual(aHex, bHex) {
+  if (typeof aHex !== 'string' || typeof bHex !== 'string' || aHex.length !== bHex.length) {
+    return false;
+  }
+  let diff = 0;
+  for (let i = 0; i < aHex.length; i++) {
+    diff |= aHex.charCodeAt(i) ^ bHex.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+export async function generateEsignAttestation({ uid, provider, name, docMask }) {
+  const issuedAt = new Date().toISOString();
+  const nonceBytes = new Uint8Array(8);
+  crypto.getRandomValues(nonceBytes);
+  const nonce = Array.from(nonceBytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  const signature = await sha256Hex(`${uid}|${provider}|${name}|${docMask || ''}|${issuedAt}|${nonce}`);
+  return {
+    provider,
+    issuedAt,
+    nonce,
+    signature,
+    alg: 'SHA-256',
+  };
+}
+
 export async function encryptField(plain, uid) {
   if (plain == null || plain === '') return plain;
   if (looksEncrypted(String(plain))) return plain; // idempotent
-  try {
-    const key = await getUserKey(uid);
-    const iv = crypto.getRandomValues(new Uint8Array(12));
-    const cipher = await crypto.subtle.encrypt(
-      { name: 'AES-GCM', iv },
-      key,
-      new TextEncoder().encode(String(plain))
-    );
-    return `enc.v1:${b64.enc(iv)}:${b64.enc(cipher)}`;
-  } catch (err) {
-    console.error('encryptField failed:', err);
-    return plain; // fail open rather than corrupt data
-  }
+  const key = await getUserKey(uid);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const cipher = await crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv },
+    key,
+    new TextEncoder().encode(String(plain))
+  );
+  return `enc.v1:${b64.enc(iv)}:${b64.enc(cipher)}`;
 }
 
 export async function decryptField(value, uid) {

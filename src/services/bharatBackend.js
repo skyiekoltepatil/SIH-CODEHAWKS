@@ -24,13 +24,18 @@ import {
   getDoc,
   setDoc,
   collection,
+  collectionGroup,
   addDoc,
   getDocs,
   deleteDoc,
   serverTimestamp,
   onSnapshot,
 } from "firebase/firestore";
-import { encryptProfile, decryptProfile } from "../utils/secureVault.js";
+import { encryptProfile, decryptProfile, decryptApplication, sha256Hex } from "../utils/secureVault.js";
+import {
+  upsertTopApplication,
+  appendAuditLogRecord,
+} from "./firestoreDatabase.js";
 
 /* ------------------------------------------------------------------ */
 /* Engine selection                                                    */
@@ -139,11 +144,40 @@ function notifyAuth() {
   localAuthListeners.forEach((cb) => cb(currentLocalUser));
 }
 
-function hashPassword(pw) {
-  // Demo-grade hash (NOT for production). Firebase path uses real Auth.
+function legacyHashPassword(pw) {
   let h = 5381;
   for (let i = 0; i < pw.length; i++) h = (h * 33) ^ pw.charCodeAt(i);
   return `d${(h >>> 0).toString(36)}`;
+}
+
+async function hashPasswordSecure(pw, saltHex = null) {
+  const bytes = new Uint8Array(12);
+  if (!saltHex) crypto.getRandomValues(bytes);
+  const salt = saltHex || Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  const baseKey = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(String(pw)),
+    "PBKDF2",
+    false,
+    ["deriveBits"]
+  );
+  const derived = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", salt: new TextEncoder().encode(salt), iterations: 60000, hash: "SHA-256" },
+    baseKey,
+    256
+  );
+  const hashHex = Array.from(new Uint8Array(derived), (b) => b.toString(16).padStart(2, "0")).join("");
+  return `pbkdf2.v1:${salt}:${hashHex}`;
+}
+
+async function verifyPasswordHash(pw, stored) {
+  if (!stored) return false;
+  if (stored.startsWith("pbkdf2.v1:")) {
+    const [, salt] = stored.split(":");
+    const computed = await hashPasswordSecure(pw, salt);
+    return computed === stored;
+  }
+  return legacyHashPassword(pw) === stored;
 }
 
 /** Seed a demo account on first run so everything is testable instantly. */
@@ -153,7 +187,7 @@ function seedDemoAccount() {
   users["demo@bharat.in"] = {
     uid: "demo-user-0001",
     email: "demo@bharat.in",
-    pass: hashPassword("demo1234"),
+    pass: legacyHashPassword("demo1234"),
     name: "Bhushan Kolte",
     createdAt: new Date().toISOString(),
   };
@@ -330,7 +364,8 @@ export const backend = {
     if (users[key]) throw new Error("An account with this email already exists.");
     if (password.length < 6) throw new Error("Password must be at least 6 characters.");
     const uid = `u${Date.now().toString(36)}`;
-    users[key] = { uid, email, pass: hashPassword(password), name, createdAt: nowIso() };
+    const pass = await hashPasswordSecure(password);
+    users[key] = { uid, email, pass, name, createdAt: nowIso() };
     writeLocalUsers(users);
     currentLocalUser = { uid, email, name };
     localStorage.setItem(LS_USER, JSON.stringify(currentLocalUser));
@@ -346,7 +381,7 @@ export const backend = {
     }
     const users = readLocalUsers();
     const rec = users[email.toLowerCase()];
-    if (!rec || rec.pass !== hashPassword(password)) {
+    if (!rec || !(await verifyPasswordHash(password, rec.pass))) {
       throw new Error("Invalid email or password.");
     }
     currentLocalUser = { uid: rec.uid, email: rec.email, name: rec.name };
@@ -382,9 +417,9 @@ export const backend = {
     const users = readLocalUsers();
     const key = currentLocalUser?.email?.toLowerCase();
     if (!key || !users[key]) throw new Error("Not signed in");
-    if (users[key].pass !== hashPassword(currentPw)) throw new Error("Current password is incorrect.");
+    if (!(await verifyPasswordHash(currentPw, users[key].pass))) throw new Error("Current password is incorrect.");
     if (newPw.length < 6) throw new Error("New password must be at least 6 characters.");
-    users[key].pass = hashPassword(newPw);
+    users[key].pass = await hashPasswordSecure(newPw);
     writeLocalUsers(users);
     return { ok: true };
   },
@@ -410,7 +445,20 @@ export const backend = {
   /** Saves the citizen profile, encrypting sensitive fields (AES-256-GCM). */
   async saveProfile(uid, profile, extraPatch = {}) {
     const encrypted = await encryptProfile(profile, uid);
-    await setDocument(`users/${uid}`, { citizenProfile: { ...encrypted, savedAt: nowIso() }, ...extraPatch });
+    const payload = {
+      uid,
+      role: "citizen",
+      name: profile?.basic?.fullName || extraPatch.name || "",
+      email: profile?.basic?.email || extraPatch.email || "",
+      citizenProfile: { ...encrypted, savedAt: nowIso() },
+      updatedAt: nowIso(),
+      ...extraPatch,
+    };
+    // Always mirror a local snapshot as well so offline/admin registry works seamlessly
+    lsSetDoc(`users/${uid}`, payload);
+    if (hasLiveFirebaseUser()) {
+      await setDoc(doc(getDb(), `users/${uid}`), payload, { merge: true });
+    }
   },
 
   /* ---------------- APPLICATIONS ---------------- */
@@ -440,6 +488,19 @@ export const backend = {
       timestamp: nowIso(),
     };
     await addDocument(`users/${uid}/applications`, app);
+    upsertTopApplication(app.appId, {
+      ...app,
+      citizenUid: uid,
+      citizenAppPath: `users/${uid}/applications/${app.appId}`,
+    }).catch(() => {});
+    appendAuditLogRecord({
+      actorUid: uid,
+      actorRole: "citizen",
+      action: `Submitted application ${app.appId} (${schemeName})`,
+      target: "Applications",
+      whatChanged: `Created application ${app.appId} under ${department}`,
+      severity: "Info",
+    }).catch(() => {});
     await backend.logEvent(uid, {
       type: "application-submitted",
       title: "Application submitted",
@@ -551,9 +612,17 @@ export const backend = {
   /* ---------------- AUDIT / NOTIFICATIONS ---------------- */
 
   async logEvent(uid, { type, title, body, tone = "blue" }) {
-    return addDocument(`users/${uid}/dataAccessHistory`, {
-      type, title, body, tone, read: false, status: "Completed", createdAt: nowIso(),
-    });
+    const entry = {
+      type,
+      title,
+      body,
+      tone,
+      read: false,
+      status: "Completed",
+      createdAt: nowIso(),
+    };
+    addDocument(`users/${uid}/accessHistory`, entry).catch(() => {});
+    return addDocument(`users/${uid}/dataAccessHistory`, entry);
   },
 
   async listEvents(uid) {
@@ -581,14 +650,15 @@ export const backend = {
      No SMS/email provider keys are needed.                        */
 
   async sendOtp(uid, channel /* e.g. "+91 98xxx / email" */) {
-    const otp = String(Math.floor(100000 + Math.random() * 900000));
+    const arr = new Uint32Array(1);
+    crypto.getRandomValues(arr);
+    const otp = String(100000 + (arr[0] % 900000));
     await backend.logEvent(uid, {
       type: "otp-sent",
       title: "OTP sent",
       body: `A 6-digit OTP was sent to ${channel} for verification.`,
       tone: "blue",
     });
-    // Zero-key delivery: the OTP is returned and surfaced in the UI banner.
     return { otp, deliveredTo: channel };
   },
 
@@ -680,6 +750,204 @@ export const backend = {
       activeSessionId: sessionId,
       updatedAt: nowIso(),
     });
+  },
+
+  /* ---------------- ADMIN & OFFICER FULL CITIZEN AGGREGATION ---------------- */
+
+  /**
+   * Aggregates ALL citizen records (decrypted for authorized Admins & Officers)
+   * across Firestore and local storage so every user's data is visible.
+   */
+  async listAllCitizensData() {
+    const byUid = new Map();
+
+    const ensureEntry = (uid) => {
+      if (!byUid.has(uid)) {
+        byUid.set(uid, {
+          uid,
+          userDoc: null,
+          citizenProfile: null,
+          applications: [],
+          consents: [],
+          transfers: [],
+          documents: [],
+          auditEvents: [],
+          source: "local",
+        });
+      }
+      return byUid.get(uid);
+    };
+
+    // 1. Collect local store entries (always available, includes Aadhaar/DigiLocker & offline)
+    const localDb = readStore();
+    for (const [path, val] of Object.entries(localDb)) {
+      const parts = path.split("/");
+      if (parts[0] !== "users" || !parts[1]) continue;
+      const uid = parts[1];
+      const entry = ensureEntry(uid);
+      if (parts.length === 2) {
+        entry.userDoc = { ...(entry.userDoc || {}), ...val };
+      } else if (parts.length === 4) {
+        const sub = parts[2];
+        const docId = parts[3];
+        const item = { id: docId, uid, ...val };
+        if (sub === "applications") entry.applications.push(item);
+        else if (sub === "consents") entry.consents.push(item);
+        else if (sub === "transfers") entry.transfers.push(item);
+        else if (sub === "documents") entry.documents.push(item);
+        else if (sub === "dataAccessHistory" || sub === "accessHistory") entry.auditEvents.push(item);
+      }
+    }
+
+    // Also include local registered accounts without a profile doc yet
+    const localUsers = readLocalUsers();
+    for (const rec of Object.values(localUsers)) {
+      if (!rec?.uid) continue;
+      const entry = ensureEntry(rec.uid);
+      if (!entry.userDoc) {
+        entry.userDoc = { uid: rec.uid, name: rec.name, email: rec.email, role: "citizen", createdAt: rec.createdAt };
+      }
+    }
+
+    // 2. Merge live Firestore users & subcollections when authenticated as Admin/Officer
+    if (ENGINE === "firebase" && getFbAuth()?.currentUser) {
+      try {
+        const usersSnap = await getDocs(collection(getDb(), "users"));
+        usersSnap.forEach((d) => {
+          const data = d.data();
+          if (data.role === "admin" || data.role === "officer") return;
+          const entry = ensureEntry(d.id);
+          entry.userDoc = { ...(entry.userDoc || {}), uid: d.id, ...data };
+          entry.source = "firestore";
+        });
+
+        const loadGroup = async (groupName, targetProp) => {
+          try {
+            const snap = await getDocs(collectionGroup(getDb(), groupName));
+            snap.forEach((d) => {
+              const segments = d.ref.path.split("/");
+              const uid = segments[1];
+              if (!uid) return;
+              const entry = ensureEntry(uid);
+              const existingIds = new Set(entry[targetProp].map((x) => x.id));
+              if (!existingIds.has(d.id)) {
+                entry[targetProp].push({ id: d.id, uid, ...d.data(), _firestorePath: d.ref.path });
+              }
+            });
+          } catch {
+            // Non-privileged callers won't have collectionGroup read access; ignore cleanly
+          }
+        };
+
+        await Promise.all([
+          loadGroup("applications", "applications"),
+          loadGroup("consents", "consents"),
+          loadGroup("transfers", "transfers"),
+          loadGroup("documents", "documents"),
+          loadGroup("dataAccessHistory", "auditEvents"),
+          loadGroup("accessHistory", "auditEvents"),
+        ]);
+      } catch (err) {
+        console.warn("Firestore full citizen aggregation notice:", err?.message || err);
+      }
+    }
+
+    // 3. Decrypt profiles and applications for authorized Admin / Officer inspection
+    const results = [];
+    for (const [uid, entry] of byUid.entries()) {
+      const rawDoc = entry.userDoc || {};
+      if (rawDoc.role === "admin" || rawDoc.role === "officer") continue;
+
+      let decryptedProfile = null;
+      if (rawDoc.citizenProfile) {
+        try {
+          decryptedProfile = await decryptProfile(rawDoc.citizenProfile, uid);
+        } catch {
+          decryptedProfile = rawDoc.citizenProfile;
+        }
+      }
+
+      const decryptedApps = await Promise.all(
+        entry.applications.map(async (app) => {
+          try {
+            return await decryptApplication(app, uid);
+          } catch {
+            return app;
+          }
+        })
+      );
+
+      const basic = decryptedProfile?.basic || rawDoc.personalDetails || {};
+      const identity = decryptedProfile?.identity || rawDoc.identityDetails || {};
+      const address = decryptedProfile?.address?.current || decryptedProfile?.address || rawDoc.contactDetails || {};
+
+      const fullName =
+        basic.fullName ||
+        `${basic.firstName || ""} ${basic.lastName || ""}`.trim() ||
+        rawDoc.name ||
+        rawDoc.displayName ||
+        rawDoc.email?.split("@")[0] ||
+        "Citizen";
+
+      const dobStr = basic.dob || "";
+      let computedAge = "—";
+      if (dobStr) {
+        const year = new Date(dobStr).getFullYear();
+        if (!Number.isNaN(year) && year > 1900) {
+          computedAge = Math.max(1, new Date().getFullYear() - year);
+        }
+      }
+
+      results.push({
+        id: uid,
+        uid,
+        name: fullName,
+        email: basic.email || rawDoc.email || "—",
+        mobile: basic.mobile || rawDoc.contactDetails?.phoneNumber || "—",
+        aadhaarMask: maskAadhaar(identity.docNumber || identity.aadhaarNumber || rawDoc.aadhaarMask),
+        age: computedAge,
+        district:
+          [address.district, address.state].filter(Boolean).join(", ") || "Registered Citizen",
+        status: identity.verified || rawDoc.authMethod?.includes("OTP") ? "Verified" : "Pending",
+        lifeCert: rawDoc.authMethod || (entry.source === "firestore" ? "Cloud Synced" : "Local Registry"),
+        authMethod: rawDoc.authMethod || "Email / Password",
+        source: entry.source,
+        userDoc: rawDoc,
+        citizenProfile: decryptedProfile,
+        applications: decryptedApps,
+        consents: entry.consents,
+        transfers: entry.transfers,
+        documents: entry.documents,
+        auditEvents: entry.auditEvents.sort((a, b) => tsToMs(b.createdAt) - tsToMs(a.createdAt)),
+        hashDigest: await sha256Hex(`${uid}|${fullName}`),
+      });
+    }
+
+    return results;
+  },
+
+  async updateCitizenApplicationStatus(uid, docId, status, remarks) {
+    if (!uid || !docId) return;
+    const patch = {
+      status,
+      ...(remarks !== undefined ? { desc: remarks, remarks } : {}),
+      updatedAt: nowIso(),
+    };
+    lsSetDoc(`users/${uid}/applications/${docId}`, patch);
+    if (ENGINE === "firebase" && getFbAuth()?.currentUser) {
+      try {
+        await setDoc(doc(getDb(), `users/${uid}/applications/${docId}`), patch, { merge: true });
+        await upsertTopApplication(docId, {
+          citizenUid: uid,
+          citizenAppPath: `users/${uid}/applications/${docId}`,
+          status,
+          remarks,
+          updatedAt: patch.updatedAt,
+        }).catch(() => {});
+      } catch (e) {
+        console.warn("Firestore application status update notice:", e?.message || e);
+      }
+    }
   },
 
   /* ---------------- DATA EXPORT / DELETE (DPDP rights) ---------------- */

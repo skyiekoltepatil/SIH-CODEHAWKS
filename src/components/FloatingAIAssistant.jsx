@@ -4,7 +4,7 @@ import { ArrowUp, ChevronDown, ChevronRight, Maximize2, Mic, RotateCcw, Sparkles
 import { AuthContext } from '../context/AuthContext';
 import { db, auth } from '../firebase';
 import { collection, getDocs } from 'firebase/firestore';
-import { handleQuickCommand, handleUserMessage } from '../services/chatbot';
+import { handleQuickCommand, handleUserMessageAsync } from '../services/chatbot';
 import backend from '../services/bharatBackend.js';
 import { Mascot } from 'page-mascot';
 import assistantMascot from '../assets/praaman-assistant.png';
@@ -93,7 +93,7 @@ export default function FloatingAIAssistant() {
   }, [user?.uid, user?.isDemoSession]);
 
   const chatContext = useMemo(
-    () => ({ user, applications: userApplications }),
+    () => ({ sessionId: `floating-${user?.uid || 'guest'}`, user, applications: userApplications }),
     [user, userApplications]
   );
 
@@ -167,11 +167,11 @@ export default function FloatingAIAssistant() {
       setMessages((prev) => [...prev, userMsg]);
       setLoading(true);
 
-      setTimeout(() => {
+      setTimeout(async () => {
         try {
           const reply =
             handleQuickCommand(text, chatContext) ||
-            handleUserMessage(text, chatContext);
+            (await handleUserMessageAsync(text, chatContext));
 
           const aiMsg = {
             id: `a-${Date.now()}`,

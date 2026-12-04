@@ -2,7 +2,7 @@ import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import Icon from '../../components/icons.jsx';
 import { useAuth } from '../../context/BCAuthContext.jsx';
-import { handleUserMessage, handleQuickCommand } from '../../services/chatbot.js';
+import { handleUserMessageAsync, handleQuickCommand } from '../../services/chatbot.js';
 import { maskAadhaar, maskAccount } from '../../services/bharatBackend.js';
 import { db } from '../../firebase.js';
 import { doc, setDoc } from 'firebase/firestore';
@@ -488,6 +488,7 @@ export default function AIAssistant() {
 
   const chatContext = useMemo(() => {
     return {
+      sessionId: activeSessionId,
       user: {
         ...user,
         name: cp?.basic?.fullName || user?.name || 'Citizen',
@@ -495,7 +496,7 @@ export default function AIAssistant() {
       },
       applications: apps,
     };
-  }, [user, cp, apps]);
+  }, [activeSessionId, user, cp, apps]);
 
   // Real-time synchronization of chat history with registered user account in Firestore
   useEffect(() => {
@@ -1179,11 +1180,11 @@ Here is a summary of your updated personal records:
       updateSessionMessages(targetSessionId, (prev) => [...prev, userMsg]);
       setIsTyping(true);
 
-      setTimeout(() => {
+      setTimeout(async () => {
         try {
           let reply =
             handleQuickCommand(text, chatContext) ||
-            handleUserMessage(text, chatContext);
+            (await handleUserMessageAsync(text, chatContext));
 
           let replyText = reply?.text || "I've received your inquiry.";
           const isManualFormRequest =
@@ -1221,6 +1222,7 @@ Here is a summary of your updated personal records:
           }
 
           const hasSchemeAction =
+            !reply?.actionBtn &&
             !isProfileGuide &&
             !isManualFormRequest &&
             (text.toLowerCase().includes('eligib') ||
@@ -1234,12 +1236,14 @@ Here is a summary of your updated personal records:
             text: replyText,
             isProfileGuide,
             showInlineForm: isManualFormRequest,
-            actionBtn: hasSchemeAction
-              ? {
-                  label: "View eligible schemes",
-                  to: "/schemes",
-                }
-              : undefined,
+            actionBtn:
+              reply?.actionBtn ||
+              (hasSchemeAction
+                ? {
+                    label: "View eligible schemes",
+                    to: "/schemes",
+                  }
+                : undefined),
             timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
           };
 

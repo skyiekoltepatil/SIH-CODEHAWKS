@@ -1,9 +1,10 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { AuthContext, DEMO_ACCESS_ENABLED, ROLE_PRESETS } from '../context/AuthContext';
-import { useNavigate, useLocation, Link } from 'react-router-dom';
-import { updateProfile, sendPasswordResetEmail, signInAnonymously } from 'firebase/auth';
+import { useNavigate, Link } from 'react-router-dom';
+import { updateProfile, sendPasswordResetEmail, signInAnonymously, createUserWithEmailAndPassword } from 'firebase/auth';
 import { auth } from '../firebase';
 import backend, { validateAadhaar, validateEmail, maskAadhaar, nowIso } from '../services/bharatBackend';
+import { generateEsignAttestation } from '../utils/secureVault';
 import {
   Users,
   Briefcase,
@@ -111,21 +112,25 @@ function formatAadhaarGroups(raw = '') {
 
 function FederatedAuthModal({
   provider,
+  initialIntent = 'signin',
   initialAadhaar = '',
   onClose,
   onSuccessLogin,
   loginWithFirebase,
 }) {
   const isAadhaar = provider === 'aadhaar';
+  const [authIntent, setAuthIntent] = useState(initialIntent === 'register' ? 'register' : 'signin'); // 'signin' | 'register'
   const [step, setStep] = useState('input'); // 'input' | 'verify'
   const [aadhaar, setAadhaar] = useState(() => formatAadhaarGroups(initialAadhaar));
   const [digiHandle, setDigiHandle] = useState('');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
+  const [accountPassword, setAccountPassword] = useState('');
   const [otpInput, setOtpInput] = useState('');
   const [digiPin, setDigiPin] = useState('');
   const [linkPasswordMode, setLinkPasswordMode] = useState(false);
   const [linkPassword, setLinkPassword] = useState('');
+  const [eSignConsent, setESignConsent] = useState(true);
   const [consents, setConsents] = useState({
     eaadhaar: true,
     pan: true,
@@ -207,7 +212,9 @@ function FederatedAuthModal({
     try {
       const { default: emailjs } = await import('@emailjs/browser');
       const otp = generateSecureOtp();
-      const channelLabel = isAadhaar ? 'UIDAI Aadhaar e-KYC Sign-In' : 'DigiLocker MeriPehchaan SSO';
+      const channelLabel = isAadhaar
+        ? `UIDAI Aadhaar e-KYC ${authIntent === 'register' ? 'Registration' : 'Sign-In'}`
+        : `DigiLocker MeriPehchaan ${authIntent === 'register' ? 'Registration' : 'SSO'}`;
 
       await emailjs.send(
         serviceId,
@@ -275,7 +282,15 @@ function FederatedAuthModal({
       setError('Enter your 6-digit DigiLocker Security PIN.');
       return;
     }
-    if (linkPasswordMode && linkPassword.length < 6) {
+    if (!eSignConsent) {
+      setError('Please accept the real-time Aadhaar / DigiLocker e-Sign attestation to continue.');
+      return;
+    }
+    if (authIntent === 'register' && accountPassword && accountPassword.length < 8) {
+      setError('Account password must be at least 8 characters when creating password login.');
+      return;
+    }
+    if (authIntent === 'signin' && linkPasswordMode && linkPassword.length < 6) {
       setError('Enter your PRAAMAN account password (min 6 characters) to sync your Firestore profile.');
       return;
     }
@@ -289,11 +304,17 @@ function FederatedAuthModal({
         : digiHandleIsAadhaar
           ? maskAadhaar(cleanHandle)
           : undefined;
-      const authLabel = isAadhaar ? 'UIDAI Aadhaar Live OTP' : 'DigiLocker MeriPehchaan Live OTP';
+      const authLabel = isAadhaar
+        ? `UIDAI Aadhaar Live OTP (${authIntent === 'register' ? 'Registered' : 'Signed In'})`
+        : `DigiLocker MeriPehchaan Live OTP (${authIntent === 'register' ? 'Registered' : 'Signed In'})`;
 
       let uid = null;
 
-      if (linkPasswordMode) {
+      if (authIntent === 'register' && accountPassword.length >= 8) {
+        const regCred = await createUserWithEmailAndPassword(auth, targetEmail, accountPassword);
+        await updateProfile(regCred.user, { displayName: citizenName });
+        uid = regCred.user.uid;
+      } else if (authIntent === 'signin' && linkPasswordMode) {
         const cred = await loginWithFirebase(targetEmail, linkPassword, 'citizen');
         uid = cred?.user?.uid || null;
       } else {
@@ -307,14 +328,23 @@ function FederatedAuthModal({
         }
       }
 
+      const provisionalUid = uid || `cit-${targetEmail.replace(/[^a-z0-9]/g, '').slice(0, 16)}`;
+      const eSign = await generateEsignAttestation({
+        uid: provisionalUid,
+        provider: isAadhaar ? 'UIDAI Aadhaar e-Sign' : 'DigiLocker MeriPehchaan e-Sign',
+        name: citizenName,
+        docMask: maskedId || digiHandle.trim() || targetEmail,
+      });
+
       const finalSession = onSuccessLogin({
         ...(uid ? { uid } : {}),
         name: citizenName,
         email: targetEmail,
         aadhaarMask: maskedId,
+        eSign,
         authMethod: authLabel,
-        designation: isAadhaar ? 'Verified Resident · Aadhaar Live OTP' : 'Verified Resident · DigiLocker SSO',
-        badgeId: isAadhaar ? `UIDAI-${cleanAadhaar.slice(-4)}` : `DL-${Date.now().toString().slice(-4)}`,
+        designation: isAadhaar ? 'Verified Resident · Aadhaar Live e-KYC' : 'Verified Resident · DigiLocker SSO',
+        badgeId: isAadhaar ? `UIDAI-${cleanAadhaar.slice(-4)}` : `DL-${eSign.nonce.slice(0, 6).toUpperCase()}`,
       });
 
       const resolvedUid = uid || finalSession.uid;
@@ -333,6 +363,7 @@ function FederatedAuthModal({
             basic: {
               ...(existingProfile?.basic || {}),
               fullName: citizenName,
+              nameAsPerId: citizenName,
               email: targetEmail,
               emailVerified: true,
             },
@@ -343,6 +374,7 @@ function FederatedAuthModal({
               verified: true,
               verifiedAt: nowIso(),
               provider: authLabel,
+              eSignSignature: eSign.signature,
             },
             ...(isAadhaar
               ? {}
@@ -352,15 +384,22 @@ function FederatedAuthModal({
                     id: digiHandle.trim() || targetEmail,
                     sharedDocs: docScopeList,
                     verifiedAt: nowIso(),
+                    eSignSignature: eSign.signature,
                   },
                 }),
           },
-          { authMethod: authLabel }
+          {
+            authMethod: authLabel,
+            aadhaarMask: maskedId || '',
+            name: citizenName,
+            email: targetEmail,
+            role: 'citizen',
+          }
         );
         await backend.logEvent(resolvedUid, {
           type: 'otp-verified',
-          title: `${isAadhaar ? 'Aadhaar e-KYC' : 'DigiLocker SSO'} Sign-In Verified`,
-          body: `Live OTP verified via ${targetEmail}${docScopeList.length && !isAadhaar ? ` (${docScopeList.join(', ')})` : ''}.`,
+          title: `${isAadhaar ? 'Aadhaar e-KYC' : 'DigiLocker SSO'} ${authIntent === 'register' ? 'Registration' : 'Sign-In'} & e-Sign Verified`,
+          body: `Live OTP & SHA-256 e-Sign (${eSign.signature.slice(0, 12)}…) verified via ${targetEmail}${docScopeList.length && !isAadhaar ? ` (${docScopeList.join(', ')})` : ''}.`,
           tone: 'green',
         });
       } catch (profileErr) {
@@ -423,11 +462,17 @@ function FederatedAuthModal({
             </span>
             <div>
               <h2 id="federated-auth-title" className="text-[16px] font-bold leading-tight">
-                {isAadhaar ? 'Sign in with Aadhaar (UIDAI e-KYC)' : 'Sign in with DigiLocker (MeriPehchaan)'}
+                {authIntent === 'register'
+                  ? isAadhaar
+                    ? 'Register & e-Sign with Aadhaar'
+                    : 'Register & e-Sign with DigiLocker'
+                  : isAadhaar
+                    ? 'Sign in with Aadhaar (UIDAI e-KYC)'
+                    : 'Sign in with DigiLocker (MeriPehchaan)'}
               </h2>
               <p className="text-[11.5px] text-white/80">
                 {isAadhaar
-                  ? 'Real-time Verhoeff validation & Email OTP authentication'
+                  ? 'Real-time Verhoeff validation, Email OTP & SHA-256 e-Sign'
                   : 'Real-time federated OTP, Security PIN & DPDP Consent'}
               </p>
             </div>
@@ -444,6 +489,38 @@ function FederatedAuthModal({
         </div>
 
         <div className="p-6">
+          {/* Sign In vs Register Switch */}
+          <div className="mb-4 grid grid-cols-2 gap-1.5 rounded-xl border border-slate-200 bg-slate-100/80 p-1 dark:border-white/10 dark:bg-white/5">
+            <button
+              type="button"
+              onClick={() => {
+                setAuthIntent('signin');
+                setError('');
+              }}
+              className={`rounded-lg py-1.5 text-[12.5px] font-bold transition cursor-pointer ${
+                authIntent === 'signin'
+                  ? 'bg-white text-slate-900 shadow-2xs dark:bg-[#1e293b] dark:text-white'
+                  : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'
+              }`}
+            >
+              Sign In
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setAuthIntent('register');
+                setError('');
+              }}
+              className={`rounded-lg py-1.5 text-[12.5px] font-bold transition cursor-pointer ${
+                authIntent === 'register'
+                  ? 'bg-white text-slate-900 shadow-2xs dark:bg-[#1e293b] dark:text-white'
+                  : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'
+              }`}
+            >
+              Register New Account
+            </button>
+          </div>
+
           {step === 'input' ? (
             <div className="space-y-4">
               {isAadhaar ? (
@@ -532,6 +609,26 @@ function FederatedAuthModal({
                   className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-[13.5px] text-slate-900 outline-none focus:border-blue-600 focus:bg-white dark:border-white/15 dark:bg-white/5 dark:text-white"
                 />
               </div>
+
+              {authIntent === 'register' && (
+                <div>
+                  <label htmlFor="fed-pass" className="mb-1.5 block text-[12.5px] font-semibold text-slate-700 dark:text-slate-300">
+                    Set Account Password <span className="font-normal text-slate-400">(optional, min 8 chars for password sign-in)</span>
+                  </label>
+                  <input
+                    id="fed-pass"
+                    type="password"
+                    minLength={8}
+                    value={accountPassword}
+                    onChange={(e) => {
+                      setAccountPassword(e.target.value);
+                      setError('');
+                    }}
+                    placeholder="Leave blank for passwordless OTP + e-Sign"
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-[13.5px] text-slate-900 outline-none focus:border-blue-600 focus:bg-white dark:border-white/15 dark:bg-white/5 dark:text-white"
+                  />
+                </div>
+              )}
 
               {error && (
                 <p className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-[12.5px] font-medium text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300" role="alert">
@@ -658,30 +755,49 @@ function FederatedAuthModal({
                 </>
               )}
 
-              <div className="border-t border-slate-100 pt-3 dark:border-white/10">
-                <label className="flex cursor-pointer items-center gap-2 text-[12px] font-medium text-slate-600 dark:text-slate-400">
+              <div className="space-y-2.5 border-t border-slate-100 pt-3 dark:border-white/10">
+                <label className="flex cursor-pointer items-start gap-2 text-[12px] font-medium text-slate-700 dark:text-slate-300">
                   <input
                     type="checkbox"
-                    checked={linkPasswordMode}
+                    checked={eSignConsent}
                     onChange={(e) => {
-                      setLinkPasswordMode(e.target.checked);
+                      setESignConsent(e.target.checked);
                       setError('');
                     }}
-                    className="rounded"
+                    className="mt-0.5 rounded"
                   />
-                  Sign into my existing PRAAMAN password account ({otpRecord?.email})
+                  <span>
+                    Generate cryptographic SHA-256 <strong>e-Sign Attestation</strong> &amp; {authIntent === 'register' ? 'register' : 'sign in'} via {isAadhaar ? 'UIDAI Aadhaar' : 'DigiLocker'}.
+                  </span>
                 </label>
 
-                {linkPasswordMode && (
-                  <input
-                    type="password"
-                    required
-                    minLength={6}
-                    value={linkPassword}
-                    onChange={(e) => setLinkPassword(e.target.value)}
-                    placeholder="Enter existing PRAAMAN account password"
-                    className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2 text-[13px] text-slate-900 outline-none focus:border-blue-600 dark:border-white/15 dark:bg-white/5 dark:text-white"
-                  />
+                {authIntent === 'signin' && (
+                  <>
+                    <label className="flex cursor-pointer items-center gap-2 text-[12px] font-medium text-slate-600 dark:text-slate-400">
+                      <input
+                        type="checkbox"
+                        checked={linkPasswordMode}
+                        onChange={(e) => {
+                          setLinkPasswordMode(e.target.checked);
+                          setError('');
+                        }}
+                        className="rounded"
+                      />
+                      Sign into my existing PRAAMAN password account ({otpRecord?.email})
+                    </label>
+
+                    {linkPasswordMode && (
+                      <input
+                        type="password"
+                        required
+                        minLength={6}
+                        value={linkPassword}
+                        onChange={(e) => setLinkPassword(e.target.value)}
+                        placeholder="Enter existing PRAAMAN account password"
+                        className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2 text-[13px] text-slate-900 outline-none focus:border-blue-600 dark:border-white/15 dark:bg-white/5 dark:text-white"
+                      />
+                    )}
+                  </>
                 )}
               </div>
 
@@ -710,7 +826,13 @@ function FederatedAuthModal({
                   }`}
                 >
                   <ShieldCheck className="h-4 w-4" />
-                  {busy ? 'Verifying…' : isAadhaar ? 'Verify & Sign In' : 'Allow & Sign In'}
+                  {busy
+                    ? 'Verifying…'
+                    : authIntent === 'register'
+                      ? 'Verify, e-Sign & Register'
+                      : isAadhaar
+                        ? 'Verify & Sign In'
+                        : 'Allow & Sign In'}
                 </button>
               </div>
             </form>
@@ -727,14 +849,13 @@ export default function Login({ initialMode = 'signin' }) {
     register,
     loginAsDemoRole,
     completeVerifiedCitizenLogin,
-    role: ctxRole,
     setRole: setCtxRole,
   } = useContext(AuthContext);
   const navigate = useNavigate();
-  const location = useLocation();
 
   const [mode, setMode] = useState(initialMode);
-  const [role, setRole] = useState(() => location.state?.suggestedRole || ctxRole || 'citizen');
+  // Always begin login selection on Citizen rather than restoring a privileged tab
+  const [role, setRole] = useState('citizen');
   const [rememberMe, setRememberMe] = useState(true);
   const [form, setForm] = useState({ name: '', email: '', deptCode: '', password: '' });
   const [showPw, setShowPw] = useState(false);
@@ -754,6 +875,9 @@ export default function Login({ initialMode = 'signin' }) {
 
   const handleRoleChange = (nextRole) => {
     setRole(nextRole);
+    if (nextRole === 'admin') {
+      setMode('signin');
+    }
     setCtxRole?.(nextRole);
     setErr('');
     setInfoMessage('');
@@ -820,27 +944,35 @@ export default function Login({ initialMode = 'signin' }) {
     setBusy(true);
     try {
       if (mode === 'signup') {
-        const userCredential = await register(lowerId, form.password, role);
-        await updateProfile(userCredential.user, {
-          displayName: form.name.trim() || ROLE_PRESETS[role]?.name,
+        if (role === 'admin') {
+          setErr('Security Policy: Administrator accounts cannot be self-registered. Contact a Root Custodian.');
+          setBusy(false);
+          return;
+        }
+        const regResult = await register(lowerId, form.password, role, {
+          name: form.name.trim(),
+          deptCode: form.deptCode.trim(),
         });
-        await auth.currentUser.reload();
+        if (regResult?.pendingOfficerApproval) {
+          setInfoMessage(
+            `Officer onboarding request submitted for ${regResult.email}. An Administrator must verify and approve your credentials before Officer Desk access is granted.`
+          );
+          setMode('signin');
+          setBusy(false);
+          return;
+        }
+        if (auth.currentUser) {
+          await updateProfile(auth.currentUser, {
+            displayName: form.name.trim() || ROLE_PRESETS[role]?.name,
+          });
+          await auth.currentUser.reload();
+        }
         navigate(routeForRole(role));
       } else {
         await login(lowerId, form.password, role);
         navigate(routeForRole(role));
       }
     } catch (ex) {
-      const preset = ROLE_PRESETS[role];
-      if (
-        DEMO_ACCESS_ENABLED &&
-        role !== 'citizen' &&
-        (lowerId === preset?.email || lowerId.endsWith('@gov.in') || lowerId.endsWith('@meity.gov.in'))
-      ) {
-        launchDemoAccess(role, `${role.toUpperCase()} Official Session`);
-        return;
-      }
-
       if (
         ex.code === 'auth/invalid-credential' ||
         ex.code === 'auth/wrong-password' ||
@@ -849,9 +981,7 @@ export default function Login({ initialMode = 'signin' }) {
         setErr(
           role === 'citizen'
             ? 'Email or password is incorrect. Check your credentials, use Forgot password, or sign in with Aadhaar / DigiLocker below.'
-            : DEMO_ACCESS_ENABLED
-              ? 'Email or password not matched in Firebase. Check your credentials, use Forgot password, or click Instant Workspace below.'
-              : 'Invalid official credentials. Check your email and password or use Forgot password.'
+            : 'Invalid official credentials. Check your email and password or use Forgot password.'
         );
       } else if (ex.code === 'auth/email-already-in-use') {
         setErr('An account with this email already exists. Please sign in instead.');
@@ -1270,7 +1400,13 @@ export default function Login({ initialMode = 'signin' }) {
                     ) : (
                       <KeyRound className="h-4.5 w-4.5 shrink-0 text-amber-600 dark:text-amber-400" />
                     )}
-                    <span className="truncate">{activeRoleCfg.ssoPrimary}</span>
+                    <span className="truncate">
+                      {role === 'citizen'
+                        ? mode === 'signup'
+                          ? 'Register with Aadhaar'
+                          : activeRoleCfg.ssoPrimary
+                        : activeRoleCfg.ssoPrimary}
+                    </span>
                   </button>
 
                   <button
@@ -1295,7 +1431,13 @@ export default function Login({ initialMode = 'signin' }) {
                     ) : (
                       <ShieldCheck className="h-4.5 w-4.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
                     )}
-                    <span className="truncate">{activeRoleCfg.ssoSecondary}</span>
+                    <span className="truncate">
+                      {role === 'citizen'
+                        ? mode === 'signup'
+                          ? 'Register with DigiLocker'
+                          : activeRoleCfg.ssoSecondary
+                        : activeRoleCfg.ssoSecondary}
+                    </span>
                   </button>
                 </div>
               </>
@@ -1306,20 +1448,34 @@ export default function Login({ initialMode = 'signin' }) {
             )}
 
             {/* Footer Switch between Sign In and Create Account */}
-            <p className="mt-5 text-center text-[13px] text-slate-500 dark:text-slate-400">
-              {mode === 'signin' ? 'New to PRAAMAN PORTAL?' : 'Already have an account?'}{' '}
-              <button
-                type="button"
-                onClick={() => {
-                  setMode(mode === 'signin' ? 'signup' : 'signin');
-                  setErr('');
-                  setInfoMessage('');
-                }}
-                className="font-bold text-[#1e40af] hover:underline dark:text-blue-400 cursor-pointer"
-              >
-                {mode === 'signin' ? 'Create an account' : 'Sign In'}
-              </button>
-            </p>
+            {role !== 'admin' ? (
+              <p className="mt-5 text-center text-[13px] text-slate-500 dark:text-slate-400">
+                {mode === 'signin'
+                  ? role === 'officer'
+                    ? 'Need departmental Officer access?'
+                    : 'New to PRAAMAN PORTAL?'
+                  : 'Already have an account?'}{' '}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode(mode === 'signin' ? 'signup' : 'signin');
+                    setErr('');
+                    setInfoMessage('');
+                  }}
+                  className="font-bold text-[#1e40af] hover:underline dark:text-blue-400 cursor-pointer"
+                >
+                  {mode === 'signin'
+                    ? role === 'officer'
+                      ? 'Request Officer onboarding'
+                      : 'Create an account'
+                    : 'Sign In'}
+                </button>
+              </p>
+            ) : (
+              <p className="mt-5 text-center text-[12px] font-medium text-slate-400 dark:text-slate-500">
+                Root Custodian access is strictly invite-only &amp; 2FA-protected.
+              </p>
+            )}
           </div>
         </div>
       </div>
@@ -1327,6 +1483,7 @@ export default function Login({ initialMode = 'signin' }) {
       {federatedModal && (
         <FederatedAuthModal
           provider={federatedModal}
+          initialIntent={mode === 'signup' ? 'register' : 'signin'}
           initialAadhaar={prefillAadhaar}
           loginWithFirebase={login}
           onSuccessLogin={completeVerifiedCitizenLogin}

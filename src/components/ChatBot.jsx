@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
-import { handleUserMessage, handleQuickCommand } from '../services/chatbot';
+import { handleUserMessage, handleUserMessageAsync, handleQuickCommand } from '../services/chatbot';
 import backend from '../services/bharatBackend.js';
 
 // ---------------------------------------------------------------------------
@@ -53,11 +53,11 @@ export default function ChatBot({ context }) {
     setLoading(true);
 
     // Give the UI a breath before the reply
-    setTimeout(() => {
+    setTimeout(async () => {
       try {
         const reply =
           handleQuickCommand(text, context) ||
-          handleUserMessage(text, context || { user: null, applications: [] });
+          (await handleUserMessageAsync(text, context || { user: null, applications: [] }));
 
         const aiMsg = {
           role: 'ai',

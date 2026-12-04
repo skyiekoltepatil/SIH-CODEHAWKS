@@ -68,20 +68,36 @@ export const fileToDataUrl = async (file) => {
   });
 };
 
+const SAFE_DATA_URL_PREFIXES = [
+  'data:image/png;',
+  'data:image/jpeg;',
+  'data:image/jpg;',
+  'data:image/webp;',
+  'data:application/pdf;',
+];
+
 /**
- * Converts a Base64 data URL to a Blob URL for safe opening in new browser tabs
+ * Converts a Base64 data URL to a Blob URL for safe opening in new browser tabs.
+ * Rejects unsafe schemes (http:, javascript:, data:text/html, data:image/svg+xml).
  */
 export const openDocumentUrl = (url, filename = 'document') => {
-  if (!url) return;
+  if (!url || typeof url !== 'string') return;
+  const trimmed = url.trim();
 
-  if (url.startsWith('http://') || url.startsWith('https://')) {
-    window.open(url, '_blank', 'noopener,noreferrer');
+  if (trimmed.startsWith('https://')) {
+    window.open(trimmed, '_blank', 'noopener,noreferrer');
     return;
   }
 
-  if (url.startsWith('data:')) {
+  const lower = trimmed.toLowerCase();
+  if (lower.startsWith('data:')) {
+    const isSafeMime = SAFE_DATA_URL_PREFIXES.some((prefix) => lower.startsWith(prefix));
+    if (!isSafeMime) {
+      console.warn('Blocked unsafe data URL MIME type');
+      return;
+    }
     try {
-      const parts = url.split(',');
+      const parts = trimmed.split(',');
       const mimeMatch = parts[0].match(/:(.*?);/);
       const mime = mimeMatch ? mimeMatch[1] : 'application/octet-stream';
       const bstr = atob(parts[1]);
@@ -97,7 +113,7 @@ export const openDocumentUrl = (url, filename = 'document') => {
     } catch (e) {
       console.error('Failed to open data URL as blob, downloading instead:', e);
       const a = document.createElement('a');
-      a.href = url;
+      a.href = trimmed;
       a.download = filename;
       document.body.appendChild(a);
       a.click();
