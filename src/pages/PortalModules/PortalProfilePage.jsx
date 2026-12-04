@@ -212,11 +212,11 @@ export default function PortalProfilePage({ roleLabel = 'Admin' }) {
   );
 
   const combinedLogs = useMemo(() => {
-    const liveLogs = ops.auditLogs.map((l, idx) => ({
+    const liveLogs = (ops.auditLogs || []).map((l, idx) => ({
       id: `LIVE-${l.id || idx}`,
-      time: l.timestamp || '27 Nov 2026, 10:30 AM',
-      action: l.action,
-      module: l.target || 'System',
+      time: l.timestamp || l.createdAt || '—',
+      action: l.action || l.whatChanged || 'Activity',
+      module: l.target || l.module || 'System',
       ref: l.id || '—',
       status: l.severity === 'Warning' ? 'Warning' : l.severity === 'Auth' ? 'Success' : 'Info',
     }));
@@ -229,9 +229,9 @@ export default function PortalProfilePage({ roleLabel = 'Admin' }) {
       if (actModule !== 'All Modules' && entry.module !== actModule) return false;
       if (!q) return true;
       return (
-        entry.action.toLowerCase().includes(q) ||
-        entry.module.toLowerCase().includes(q) ||
-        String(entry.ref).toLowerCase().includes(q)
+        String(entry.action || '').toLowerCase().includes(q) ||
+        String(entry.module || '').toLowerCase().includes(q) ||
+        String(entry.ref || '').toLowerCase().includes(q)
       );
     });
   }, [combinedLogs, actModule, actSearch]);
