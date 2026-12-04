@@ -272,29 +272,19 @@ const DEFAULT_STATE = {
   ],
 };
 
+// Operational admin/officer state is stored in Cloudflare D1 & Firestore,
+// never persisted to localStorage on local devices.
+try {
+  localStorage.removeItem('praaman_ops_workspace_v6');
+  localStorage.removeItem('praaman_ops_workspace_v7');
+} catch {}
+
 export function loadOpsState() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return DEFAULT_STATE;
-    const parsed = JSON.parse(raw);
-    return {
-      ...DEFAULT_STATE,
-      ...parsed,
-      policies: { ...DEFAULT_STATE.policies, ...(parsed.policies || {}) },
-      settings: { ...DEFAULT_STATE.settings, ...(parsed.settings || {}) },
-      roles: parsed.roles || DEFAULT_STATE.roles,
-      rolePermissions: parsed.rolePermissions || DEFAULT_STATE.rolePermissions,
-      officerVerifications: parsed.officerVerifications || DEFAULT_STATE.officerVerifications,
-    };
-  } catch {
-    return DEFAULT_STATE;
-  }
+  return DEFAULT_STATE;
 }
 
-export function saveOpsState(state) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-  } catch {}
+export function saveOpsState() {
+  // No-op: operational data is synced to Cloudflare D1 / Firestore instead of local device storage
 }
 
 export function generateAuditHash(prevHash, payloadText) {

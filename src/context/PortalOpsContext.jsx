@@ -1,7 +1,11 @@
-import { createContext, useContext, useState, useCallback, useEffect } from 'react';
+import { createContext, useContext, useState, useCallback, useEffect, useRef } from 'react';
 import { AuthContext } from './AuthContext.jsx';
-import { loadOpsState, saveOpsState, generateAuditHash } from '../services/portalOpsStore.js';
+import { loadOpsState, generateAuditHash } from '../services/portalOpsStore.js';
 import backend from '../services/bharatBackend.js';
+import {
+  fetchSqlWorkspaceState,
+  saveSqlWorkspaceState,
+} from '../services/cloudflareSqlApi.js';
 import {
   listApiKeys,
   createDepartmentApiKey,
@@ -34,6 +38,7 @@ export function PortalOpsProvider({ children }) {
   const [middlewareTransfers, setMiddlewareTransfers] = useState([]);
   const [databaseCounts, setDatabaseCounts] = useState(null);
   const [databaseSyncing, setDatabaseSyncing] = useState(false);
+  const workspaceHydratedRef = useRef(false);
 
   const isPrivileged = auth?.role === 'admin' || auth?.role === 'officer';
 
@@ -52,37 +57,49 @@ export function PortalOpsProvider({ children }) {
     if (!isPrivileged) return;
     setLiveCitizensLoading(true);
     try {
-      const [citizensList, keysList, mwTransfers, fsCollections, fsCounts] = await Promise.all([
+      const [citizensList, keysList, mwTransfers, fsCollections, fsCounts, sqlWorkspace] = await Promise.all([
         backend.listAllCitizensData(),
         listApiKeys(),
         listMiddlewareTransfers(),
         loadPraamanCollectionsFromFirestore(isPrivileged).catch(() => null),
         getCollectionCountsSummary().catch(() => null),
+        fetchSqlWorkspaceState().catch(() => null),
       ]);
       setLiveCitizens(citizensList || []);
       setApiKeys(keysList || []);
       setMiddlewareTransfers(mwTransfers || []);
       if (fsCounts) setDatabaseCounts(fsCounts);
 
-      if (fsCollections) {
+      if (fsCollections || sqlWorkspace?.state) {
         setOps((prev) => {
           const next = { ...prev };
-          if (fsCollections.departments?.length) {
-            const byId = new Map(prev.departments.map((d) => [d.id, d]));
+          const cloudWs = sqlWorkspace?.state;
+          if (cloudWs && typeof cloudWs === 'object') {
+            if (Array.isArray(cloudWs.schemes)) next.schemes = cloudWs.schemes;
+            if (cloudWs.settings) next.settings = { ...prev.settings, ...cloudWs.settings };
+            if (cloudWs.policies) next.policies = { ...prev.policies, ...cloudWs.policies };
+            if (Array.isArray(cloudWs.notifications)) next.notifications = cloudWs.notifications;
+            if (Array.isArray(cloudWs.grievances)) next.grievances = cloudWs.grievances;
+            if (Array.isArray(cloudWs.roles)) next.roles = cloudWs.roles;
+            if (cloudWs.rolePermissions) next.rolePermissions = cloudWs.rolePermissions;
+            if (Array.isArray(cloudWs.officerVerifications)) next.officerVerifications = cloudWs.officerVerifications;
+          }
+          if (fsCollections?.departments?.length) {
+            const byId = new Map(next.departments.map((d) => [d.id, d]));
             fsCollections.departments.forEach((d) => {
               byId.set(d.id, { ...(byId.get(d.id) || {}), ...d });
             });
             next.departments = Array.from(byId.values());
           }
-          if (fsCollections.applications?.length) {
-            const byId = new Map(prev.applications.map((a) => [a.id, a]));
+          if (fsCollections?.applications?.length) {
+            const byId = new Map(next.applications.map((a) => [a.id, a]));
             fsCollections.applications.forEach((a) => {
               const id = a.appId || a.id;
               byId.set(id, { ...(byId.get(id) || {}), ...a, id });
             });
             next.applications = Array.from(byId.values());
           }
-          if (fsCollections.auditLogs?.length) {
+          if (fsCollections?.auditLogs?.length) {
             const existingIds = new Set(fsCollections.auditLogs.map((l) => l.id));
             next.auditLogs = [
               ...fsCollections.auditLogs,
@@ -92,6 +109,7 @@ export function PortalOpsProvider({ children }) {
           return next;
         });
       }
+      workspaceHydratedRef.current = true;
     } catch (err) {
       console.warn('Failed to aggregate citizen/middleware records:', err);
     } finally {
@@ -156,8 +174,23 @@ export function PortalOpsProvider({ children }) {
   }, [auth?.role, auth?.user?.name, auth?.user?.uid, databaseCounts, ops]);
 
   useEffect(() => {
-    saveOpsState(ops);
-  }, [ops]);
+    if (auth?.role !== 'admin' || !workspaceHydratedRef.current || !fbAuth?.currentUser?.uid) {
+      return undefined;
+    }
+    const timer = setTimeout(() => {
+      saveSqlWorkspaceState({
+        schemes: ops.schemes,
+        settings: ops.settings,
+        policies: ops.policies,
+        notifications: ops.notifications,
+        grievances: ops.grievances,
+        roles: ops.roles,
+        rolePermissions: ops.rolePermissions,
+        officerVerifications: ops.officerVerifications,
+      }).catch(() => {});
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [auth?.role, ops.schemes, ops.settings, ops.policies, ops.notifications, ops.grievances, ops.roles, ops.rolePermissions, ops.officerVerifications]);
 
   useEffect(() => {
     if (!toast) return;
