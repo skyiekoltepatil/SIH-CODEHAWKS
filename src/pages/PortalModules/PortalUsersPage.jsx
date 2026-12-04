@@ -828,15 +828,16 @@ export default function PortalUsersPage({ roleLabel = 'Admin' }) {
 
   const filteredUsers = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return ops.users.filter((u) => {
+    return (ops.users || []).filter((u) => {
+      if (!u) return false;
       if (roleFilter !== 'All Roles' && u.role !== roleFilter) return false;
       if (statusFilter !== 'All Status' && u.status !== statusFilter) return false;
       if (!q) return true;
       return (
-        u.name.toLowerCase().includes(q) ||
-        u.email.toLowerCase().includes(q) ||
-        (u.officerId || '').toLowerCase().includes(q) ||
-        u.department.toLowerCase().includes(q)
+        String(u.name || '').toLowerCase().includes(q) ||
+        String(u.email || '').toLowerCase().includes(q) ||
+        String(u.officerId || '').toLowerCase().includes(q) ||
+        String(u.department || '').toLowerCase().includes(q)
       );
     });
   }, [ops.users, query, roleFilter, statusFilter]);
