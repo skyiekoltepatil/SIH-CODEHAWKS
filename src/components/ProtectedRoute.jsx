@@ -205,9 +205,15 @@ export default function ProtectedRoute({ children, allowedRoles = null, required
   const isPrivilegedRoute =
     location.pathname.startsWith('/admin') || location.pathname.startsWith('/officer');
 
-  // Enforce idle session timeout for Officer & Admin workspaces
+  // Enforce in-session idle timeout only when user did NOT choose Remember Me
   useEffect(() => {
     if (!isLoggedIn || !isPrivilegedRoute) return;
+    let shouldRemember = true;
+    try {
+      shouldRemember = localStorage.getItem('praaman_remember_me') !== 'false';
+    } catch {}
+    if (shouldRemember) return;
+
     const timeoutMs = parseTimeoutMs(ops?.settings?.sessionTimeout);
 
     const touch = () => {
@@ -270,7 +276,7 @@ export default function ProtectedRoute({ children, allowedRoles = null, required
   }
 
   // Enforce 2FA gate on Officer & Admin workspaces when enabled in security policies
-  const require2FA = Boolean(ops?.policies?.hardwareMfaAdmins) && !user?.isDemoSession;
+  const require2FA = Boolean(ops?.policies?.hardwareMfaAdmins);
   if (isPrivilegedRoute && require2FA && (!isPrivilegedMfaVerified || sessionExpired)) {
     return (
       <PrivilegedSecurityGate
