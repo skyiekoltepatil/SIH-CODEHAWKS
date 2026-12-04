@@ -60,7 +60,7 @@ export const INITIAL_ADMIN_RECORDS = [
   {
     id: 'ADMIN_UID_002',
     uid: 'ADMIN_UID_002',
-    name: 'Ananya Deshmukh',
+    name: 'Root Security Custodian',
     email: 'thatskyie7@gmail.com',
     badgeId: 'ADM-ROOT-0002',
     designation: 'Security Governance & KMS Custodian',
@@ -81,50 +81,7 @@ export const INITIAL_ADMIN_RECORDS = [
   },
 ];
 
-export const INITIAL_OFFICER_RECORDS = [
-  {
-    id: 'OFFICER_UID_001',
-    uid: 'OFFICER_UID_001',
-    officerId: 'OFF-MEITY-2048',
-    badgeId: 'OFF-MEITY-2048',
-    name: 'Shri Rajeshwar Kulkarni',
-    email: 'r.kulkarni@meity.gov.in',
-    mobile: '+91 98230 11223',
-    designation: 'Senior Verification Officer',
-    department: 'Ministry of Electronics & IT · DBT Cell',
-    jurisdiction: 'Maharashtra State · Pune & Mumbai',
-    assignments: ['APP-2026-11894', 'APP-2026-11855'],
-    permissions: {
-      applications: ['view', 'review', 'approve', 'reject'],
-      citizens: ['view', 'verify'],
-      verification: ['view', 'verify'],
-      auditLogs: ['view'],
-    },
-    accountStatus: 'Active',
-    status: 'Active',
-  },
-  {
-    id: 'OFFICER_UID_002',
-    uid: 'OFFICER_UID_002',
-    officerId: 'OFF-NHA-3109',
-    badgeId: 'OFF-NHA-3109',
-    name: 'Dr. Kavita Deshpande',
-    email: 'k.deshpande@nha.gov.in',
-    mobile: '+91 98220 44556',
-    designation: 'Zonal Healthcare Verification Officer',
-    department: 'Ministry of Health & Family Welfare',
-    jurisdiction: 'Nagpur & Vidarbha Division',
-    assignments: ['APP-2026-11873', 'APP-2026-11792'],
-    permissions: {
-      applications: ['view', 'review', 'approve'],
-      citizens: ['view'],
-      verification: ['view', 'verify'],
-      auditLogs: ['view'],
-    },
-    accountStatus: 'Active',
-    status: 'Active',
-  },
-];
+export const INITIAL_OFFICER_RECORDS = [];
 
 export async function upsertAdminRecord(adminId, data) {
   if (!hasSignedInFirebaseUser() || !adminId) return false;
