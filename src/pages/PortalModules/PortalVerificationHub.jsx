@@ -593,7 +593,7 @@ export default function PortalVerificationHub({ roleLabel = 'Admin' }) {
         isContextDoc: true,
         displayId: meta.appId || d.id,
         typeLabel,
-        docRef: meta.docRef || `${d.issuer || 'Vault'} · ${d.id.slice(-4)}`,
+        docRef: meta.docRef || `${d.issuer || 'Vault'} · ${String(d.id || '0000').slice(-4)}`,
         submitted: meta.submitted || d.uploadedAt,
       };
     });
