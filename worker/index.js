@@ -16,7 +16,7 @@ const ROOT_ADMIN_EMAILS = new Set([
 
 const SECURITY_HEADERS = {
   'Content-Security-Policy':
-    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com; font-src 'self' https://fonts.gstatic.com https://cdnjs.cloudflare.com data:; img-src 'self' data: blob: https:; connect-src 'self' https://*.workers.dev https://*.googleapis.com https://*.firebaseio.com https://*.cloudfunctions.net https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://api.emailjs.com https://www.google.com wss://*.firebaseio.com; frame-src 'self' https://www.google.com https://*.firebaseapp.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests",
+    "default-src 'self'; script-src 'self' https://www.google.com https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com; font-src 'self' https://fonts.gstatic.com https://cdnjs.cloudflare.com data:; img-src 'self' data: blob: https:; connect-src 'self' https://*.workers.dev https://*.googleapis.com https://*.firebaseio.com https://*.cloudfunctions.net https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://api.emailjs.com https://www.google.com https://www.gstatic.com wss://*.firebaseio.com; frame-src 'self' https://www.google.com https://*.firebaseapp.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests",
   'Strict-Transport-Security': 'max-age=31536000; includeSubDomains; preload',
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'DENY',
@@ -24,6 +24,41 @@ const SECURITY_HEADERS = {
   'Permissions-Policy': 'camera=(), geolocation=(), payment=(), usb=(), microphone=(self)',
   'Cross-Origin-Opener-Policy': 'same-origin-allow-popups',
 };
+
+const SCANNER_UA_RE =
+  /(sqlmap|nikto|nuclei|nessus|masscan|acunetix|netsparker|dirbuster|gobuster|wfuzz|ffuf|zgrab|python-requests|go-http-client|curl\/\d|wget\/\d)/i;
+
+function isSuspiciousClient(request) {
+  const ua = request.headers.get('User-Agent') || '';
+  if (ua && SCANNER_UA_RE.test(ua)) {
+    return `Blocked scanner signature (${ua.slice(0, 60)})`;
+  }
+  return null;
+}
+
+async function checkEdgeRateLimit(request, bucketKey, maxRequests = 60, windowSec = 60) {
+  try {
+    const cache = caches?.default;
+    if (!cache) return { allowed: true };
+    const ip = request.headers.get('CF-Connecting-IP') || 'anon';
+    const slot = Math.floor(Date.now() / (windowSec * 1000));
+    const cacheUrl = new URL(`https://rate-limit.praaman.internal/${bucketKey}/${ip}/${slot}`);
+    const existing = await cache.match(cacheUrl);
+    const count = existing ? Number(await existing.text()) : 0;
+    if (count >= maxRequests) {
+      return { allowed: false, retryAfter: windowSec };
+    }
+    await cache.put(
+      cacheUrl,
+      new Response(String(count + 1), {
+        headers: { 'Cache-Control': `max-age=${windowSec + 5}` },
+      })
+    );
+    return { allowed: true, remaining: Math.max(0, maxRequests - count - 1) };
+  } catch {
+    return { allowed: true };
+  }
+}
 
 function resolveCorsHeaders(request, env) {
   const origin = request.headers.get('Origin') || '';
@@ -268,6 +303,30 @@ export default {
 
     try {
       const url = new URL(request.url);
+
+      // Edge anti-bot & scanner block
+      const botReason = isSuspiciousClient(request);
+      if (botReason) {
+        return respond({ error: 'Request blocked by PRAAMAN Anti-Bot Shield', reason: botReason }, 403);
+      }
+
+      // Sliding-window edge rate limiting on API endpoints
+      if (url.pathname.startsWith('/api/')) {
+        const isAuthOrWrite = request.method !== 'GET' || url.pathname.includes('verify-captcha');
+        const rl = await checkEdgeRateLimit(
+          request,
+          isAuthOrWrite ? 'write' : 'read',
+          isAuthOrWrite ? 40 : 120,
+          60
+        );
+        if (!rl.allowed) {
+          return respond(
+            { error: 'Rate limit exceeded. Slow down automated requests.', retryAfterSec: rl.retryAfter },
+            429,
+            { 'Retry-After': String(rl.retryAfter) }
+          );
+        }
+      }
 
       if (url.pathname === '/api/middleware/health' || url.pathname === '/api/sql/health') {
         const [usersCount, officersCount, adminsCount] = await Promise.all([
@@ -586,8 +645,63 @@ export default {
         });
       }
 
-      if (url.pathname === '/api/verify-captcha') {
-        return respond({ success: true, verifiedAt: new Date().toISOString() });
+      if (url.pathname === '/api/security/report' && request.method === 'POST') {
+        const parsed = await readBoundedJson(request);
+        if (parsed.error) return respond({ error: parsed.error }, parsed.status);
+        const b = parsed.data || {};
+        if (env?.ADMINS_DB) {
+          const id = `SEC-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
+          const hash = await sha256Hex(`${id}|${b.type || 'bot'}|${Date.now()}`);
+          await env.ADMINS_DB.prepare(
+            `INSERT INTO admin_audit_logs (log_id, actor_uid, actor_name, actor_role, action, target, what_changed, severity, prev_hash, entry_hash)
+             VALUES (?, ?, ?, 'system', ?, 'Security Guard', ?, 'Warning', '0000000000000000', ?)`
+          )
+            .bind(
+              id,
+              String(b.identifier || 'anonymous').slice(0, 64),
+              String(b.identifier || 'Edge Bot Guard').slice(0, 120),
+              `Blocked ${String(b.type || 'suspicious-activity').slice(0, 80)} on ${String(b.path || '/').slice(0, 80)}`,
+              String(b.detail || 'Security guard event').slice(0, 500),
+              hash
+            )
+            .run()
+            .catch(() => {});
+        }
+        return respond({ ok: true, recorded: true });
+      }
+
+      if (url.pathname === '/api/verify-captcha' && request.method === 'POST') {
+        const parsed = await readBoundedJson(request);
+        if (parsed.error) return respond({ error: parsed.error }, parsed.status);
+        const body = parsed.data || {};
+        const token = typeof body.token === 'string' ? body.token.trim() : '';
+        if (!token || token.length > 4096) {
+          return respond({ success: false, error: 'Missing or invalid human verification token' }, 400);
+        }
+
+        if (env?.RECAPTCHA_SECRET_KEY) {
+          const remoteIp = request.headers.get('CF-Connecting-IP') || '';
+          const formBody = new URLSearchParams({
+            secret: env.RECAPTCHA_SECRET_KEY,
+            response: token,
+            ...(remoteIp ? { remoteip: remoteIp } : {}),
+          });
+          const verifyRes = await fetch('https://www.google.com/recaptcha/api/siteverify', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: formBody,
+          });
+          if (!verifyRes.ok) {
+            return respond({ success: false, error: 'reCAPTCHA verification service unavailable' }, 403);
+          }
+          const result = await verifyRes.json();
+          if (!result.success) {
+            return respond({ success: false, error: 'reCAPTCHA verification failed' }, 403);
+          }
+          return respond({ success: true, verifiedAt: new Date().toISOString() });
+        }
+
+        return respond({ success: false, error: 'RECAPTCHA_SECRET_KEY is not configured on Worker' }, 503);
       }
 
       if (env?.ASSETS) {
