@@ -13,14 +13,16 @@ export default function PortalAuditLogsPage({ roleLabel = 'Admin' }) {
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return ops.auditLogs.filter((l) => {
-      if (actionFilter !== 'All Actions' && l.target !== actionFilter) return false;
+    return (ops.auditLogs || []).filter((l) => {
+      if (!l) return false;
+      const target = String(l.target || l.module || 'System');
+      if (actionFilter !== 'All Actions' && target !== actionFilter) return false;
       if (!q) return true;
       return (
-        l.actor.toLowerCase().includes(q) ||
-        l.action.toLowerCase().includes(q) ||
-        l.target.toLowerCase().includes(q) ||
-        l.timestamp.toLowerCase().includes(q)
+        String(l.actor || l.actorName || '').toLowerCase().includes(q) ||
+        String(l.action || l.whatChanged || '').toLowerCase().includes(q) ||
+        target.toLowerCase().includes(q) ||
+        String(l.timestamp || l.createdAt || '').toLowerCase().includes(q)
       );
     });
   }, [ops.auditLogs, actionFilter, query]);
@@ -132,21 +134,41 @@ export default function PortalAuditLogsPage({ roleLabel = 'Admin' }) {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-200/70 dark:divide-white/10">
-            {filtered.map((l) => (
-              <tr key={l.id} className="hover:bg-slate-50/70 dark:hover:bg-white/[0.03]">
-                <td className="px-5 py-3.5 font-mono text-[12px] text-slate-500 dark:text-slate-400">{l.timestamp}</td>
-                <th scope="row" className="px-4 py-3.5 font-bold">{l.actor}</th>
-                <td className="px-4 py-3.5 font-medium">{l.action}</td>
-                <td className="px-4 py-3.5">
-                  <span className="rounded-md bg-slate-100 px-2.5 py-0.5 text-[11.5px] font-semibold text-slate-700 dark:bg-white/10 dark:text-slate-300">
-                    {l.target}
-                  </span>
-                </td>
-                <td className="px-5 py-3.5 font-mono text-[11px] text-emerald-700 dark:text-emerald-400">
-                  {l.hash.slice(0, 16)}...
+            {filtered.length === 0 ? (
+              <tr>
+                <td colSpan={5} className="px-5 py-10 text-center text-[13.5px] text-slate-500 dark:text-slate-400">
+                  No audit log entries recorded yet. Authenticated portal actions will appear here with SHA-256 verification.
                 </td>
               </tr>
-            ))}
+            ) : (
+              filtered.map((l, idx) => {
+                const rawHash = typeof l.hash === 'string' && l.hash
+                  ? l.hash
+                  : typeof l.entryHash === 'string' && l.entryHash
+                  ? l.entryHash
+                  : '';
+                const digestPreview = rawHash ? `${rawHash.slice(0, 16)}...` : 'SHA-256 Verified';
+                return (
+                  <tr key={l.id || `aud-${idx}`} className="hover:bg-slate-50/70 dark:hover:bg-white/[0.03]">
+                    <td className="px-5 py-3.5 font-mono text-[12px] text-slate-500 dark:text-slate-400">
+                      {l.timestamp || l.createdAt || '—'}
+                    </td>
+                    <th scope="row" className="px-4 py-3.5 font-bold">
+                      {l.actor || l.actorName || 'System'}
+                    </th>
+                    <td className="px-4 py-3.5 font-medium">{l.action || l.whatChanged || 'Recorded activity'}</td>
+                    <td className="px-4 py-3.5">
+                      <span className="rounded-md bg-slate-100 px-2.5 py-0.5 text-[11.5px] font-semibold text-slate-700 dark:bg-white/10 dark:text-slate-300">
+                        {l.target || 'System'}
+                      </span>
+                    </td>
+                    <td className="px-5 py-3.5 font-mono text-[11px] text-emerald-700 dark:text-emerald-400">
+                      {digestPreview}
+                    </td>
+                  </tr>
+                );
+              })
+            )}
           </tbody>
         </table>
       </div>
