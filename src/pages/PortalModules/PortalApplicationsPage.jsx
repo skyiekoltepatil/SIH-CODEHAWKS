@@ -24,7 +24,7 @@ function normalizeStatusTab(status, isAdmin) {
 
 export default function PortalApplicationsPage({ roleLabel = 'Admin' }) {
   const { user } = useContext(AuthContext);
-  const { ops, updateApplicationStatus } = usePortalOps();
+  const { ops, liveCitizens, updateApplicationStatus } = usePortalOps();
 
   const isAdmin = roleLabel === 'Admin';
   const statusTabs = isAdmin ? ADMIN_TABS : OFFICER_TABS;
@@ -36,34 +36,70 @@ export default function PortalApplicationsPage({ roleLabel = 'Admin' }) {
   const [detailTab, setDetailTab] = useState('applicant'); // 'applicant' | 'documents' | 'verification' | 'history'
   const [remarks, setRemarks] = useState('');
 
+  const allApplications = useMemo(() => {
+    const liveApps = (liveCitizens || []).flatMap((c) =>
+      (c.applications || []).map((a) => ({
+        id: a.appId || a.id,
+        citizenUid: c.uid,
+        citizenName: a.applicantName || c.name || 'Registered Citizen',
+        age: c.age || '—',
+        aadhaarMask: c.aadhaarMask || 'XXXX XXXX',
+        mobile: c.mobile || a.applicantPhone || '—',
+        district: c.district || 'Registered Citizen',
+        schemeId: a.schemeId || 'SCH-LIVE',
+        schemeName: a.schemeName || 'Government Scheme',
+        department: a.department || 'PRAAMAN Portal',
+        submittedAt: a.dateApplied || (typeof a.timestamp === 'string' ? a.timestamp.slice(0, 10) : 'Live'),
+        priority: 'High SLA',
+        status: a.status || 'Pending',
+        remarks: a.remarks || a.desc || '',
+        docHash: c.hashDigest || 'sha256-live-citizen-app',
+        dpdpScope: ['personal', 'identity', 'address'],
+        excludedFields: ['biometricRaw'],
+        docs: (a.documents || []).map((d) => ({
+          name: d.name || d.docName || 'Uploaded Document',
+          issuer: 'Citizen Vault',
+          verified: true,
+        })),
+        history: (a.steps || []).map((s) => ({
+          at: s.at || a.dateApplied || 'Live',
+          event: `${s.label}${s.done ? ' (Done)' : ' (Pending)'}`,
+        })),
+        isLiveUserApp: true,
+      }))
+    );
+    const liveIds = new Set(liveApps.map((a) => a.id));
+    return [...liveApps, ...ops.applications.filter((a) => !liveIds.has(a.id))];
+  }, [liveCitizens, ops.applications]);
+
   const countsByStatus = useMemo(() => {
-    const map = { All: ops.applications.length, Pending: 0, 'In Review': 0, 'Under Review': 0, Approved: 0, Rejected: 0, Escalated: 0 };
-    ops.applications.forEach((a) => {
+    const map = { All: allApplications.length, Pending: 0, 'In Review': 0, 'Under Review': 0, Approved: 0, Rejected: 0, Escalated: 0 };
+    allApplications.forEach((a) => {
       const key = normalizeStatusTab(a.status, isAdmin);
       map[key] = (map[key] || 0) + 1;
     });
     return map;
-  }, [ops.applications, isAdmin]);
+  }, [allApplications, isAdmin]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return ops.applications.filter((a) => {
+    return allApplications.filter((a) => {
       const normalized = normalizeStatusTab(a.status, isAdmin);
       if (statusFilter !== 'All' && normalized !== statusFilter) return false;
       if (priorityFilter !== 'All' && a.priority !== priorityFilter) return false;
       if (!q) return true;
       return (
-        a.id.toLowerCase().includes(q) ||
-        a.citizenName.toLowerCase().includes(q) ||
-        a.schemeName.toLowerCase().includes(q) ||
-        a.aadhaarMask.toLowerCase().includes(q)
+        String(a.id || '').toLowerCase().includes(q) ||
+        String(a.citizenName || '').toLowerCase().includes(q) ||
+        String(a.schemeName || '').toLowerCase().includes(q) ||
+        String(a.aadhaarMask || '').toLowerCase().includes(q)
       );
     });
-  }, [ops.applications, statusFilter, priorityFilter, query, isAdmin]);
+  }, [allApplications, statusFilter, priorityFilter, query, isAdmin]);
 
   const selectedApp = useMemo(
-    () => (selectedAppId ? ops.applications.find((a) => a.id === selectedAppId) || null : null),
-    [ops.applications, selectedAppId]
+    () => (selectedAppId ? allApplications.find((a) => a.id === selectedAppId) || null : null),
+    [allApplications, selectedAppId]
   );
 
   if (selectedApp) {

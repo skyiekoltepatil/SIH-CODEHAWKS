@@ -117,7 +117,7 @@ export default function PortalSchemesPage({ roleLabel = 'Admin', canCreate = tru
             onClick={openCreateModal}
             className="inline-flex items-center gap-2 rounded-xl bg-[#0b2247] px-4 py-2.5 text-[13px] font-semibold text-white hover:bg-[#133266] dark:bg-blue-600 cursor-pointer"
           >
-            <Plus className="h-4 w-4" /> + Create Scheme
+            <Plus className="h-4 w-4" /> Create Scheme
           </button>
         )}
       </div>

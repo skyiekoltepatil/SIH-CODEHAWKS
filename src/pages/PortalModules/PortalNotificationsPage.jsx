@@ -84,7 +84,7 @@ export default function PortalNotificationsPage({ roleLabel = 'Admin', canCreate
               onClick={openModal}
               className="inline-flex items-center gap-2 rounded-xl bg-[#0b2247] px-4 py-2 text-[13px] font-semibold text-white hover:bg-[#133266] dark:bg-blue-600 cursor-pointer"
             >
-              <Plus className="h-4 w-4" /> + New Notification
+              <Plus className="h-4 w-4" /> New Notification
             </button>
           )}
         </div>

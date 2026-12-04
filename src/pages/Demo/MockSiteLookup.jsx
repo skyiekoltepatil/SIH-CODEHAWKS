@@ -1,20 +1,25 @@
 import React, { useState } from 'react';
-import { db } from '../../firebase';
-import { doc, getDoc, collection, getDocs } from 'firebase/firestore';
+import backend from '../../services/bharatBackend';
+import { verifyDepartmentApiKey, executeMiddlewareTransfer } from '../../services/middlewareApi';
 import '../Dashboard/Profile.css';
 
 const MockSiteLookup = ({ siteName }) => {
   const [data, setData] = useState(null);
   const [isSearching, setIsSearching] = useState(false);
   const [searchUid, setSearchUid] = useState('');
+  const [apiKeyInput, setApiKeyInput] = useState('');
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
 
   const handleLookup = async (e) => {
     e.preventDefault();
 
+    if (!apiKeyInput.trim()) {
+      setError('X-Praaman-Api-Key is required for linked department fetch.');
+      return;
+    }
     if (!searchUid.trim()) {
-      setError('Please enter a User ID');
+      setError('Please enter a Citizen Name, Email, or User ID');
       return;
     }
 
@@ -24,36 +29,62 @@ const MockSiteLookup = ({ siteName }) => {
     setData(null);
 
     try {
-      // Remove any trailing parentheses or special characters the user might have accidentally pasted
-      const trimmedUid = searchUid.trim().replace(/[^a-zA-Z0-9]/g, '');
-      let foundData = null;
-      let foundId = null;
-
-      if (trimmedUid.length < 20) {
-        // Fetch all users and find the one matching the short UID prefix
-        const usersSnap = await getDocs(collection(db, 'users'));
-        usersSnap.forEach((docSnapshot) => {
-          if (docSnapshot.id.toUpperCase().startsWith(trimmedUid.toUpperCase())) {
-            foundData = docSnapshot.data();
-            foundId = docSnapshot.id;
-          }
-        });
-      } else {
-        // Fetch data directly using the full UID
-        const docRef = doc(db, 'users', trimmedUid);
-        const docSnap = await getDoc(docRef);
-        if (docSnap.exists()) {
-          foundData = docSnap.data();
-          foundId = docSnap.id;
-        }
+      const check = await verifyDepartmentApiKey(apiKeyInput, { requiredDirection: 'pull' });
+      if (!check.valid) {
+        throw new Error(`403 Forbidden: ${check.reason}`);
       }
 
-      if (foundData) {
-        setData({ id: foundId, ...foundData });
-        setSuccessMsg('Profile successfully fetched from PRAAMAN-PORTAL API');
-      } else {
-        throw new Error('No student found with that ID.');
+      const qLower = searchUid.trim().toLowerCase();
+      const allCitizens = await backend.listAllCitizensData();
+      const match = allCitizens.find(
+        (c) =>
+          c.uid.toLowerCase().startsWith(qLower) ||
+          String(c.name || '').toLowerCase().includes(qLower) ||
+          String(c.email || '').toLowerCase() === qLower
+      );
+
+      if (!match) {
+        throw new Error('No citizen found matching that ID, email, or name.');
       }
+
+      const transfer = await executeMiddlewareTransfer({
+        citizenUid: match.uid,
+        citizenName: match.name,
+        citizenProfile: match.citizenProfile || match.userDoc,
+        departmentId: check.keyRecord.departmentId,
+        requestedScopes: check.keyRecord.scopes,
+        direction: 'pull',
+        rawApiKey: apiKeyInput.trim(),
+      });
+
+      setData({
+        id: match.uid,
+        personalDetails: {
+          firstName: match.name.split(' ')[0] || '',
+          lastName: match.name.split(' ').slice(1).join(' ') || '',
+          officialEmail: transfer.payloadPreview?.basic ? match.email : 'Redacted by scope',
+        },
+        contactDetails: {
+          phoneNumber: transfer.payloadPreview?.basic ? match.mobile : 'Redacted by scope',
+          phoneVerified: true,
+          address: transfer.payloadPreview?.address
+            ? [
+                transfer.payloadPreview.address.district,
+                transfer.payloadPreview.address.state,
+                transfer.payloadPreview.address.pincode,
+              ]
+                .filter(Boolean)
+                .join(', ')
+            : 'Redacted by scope',
+        },
+        identityDetails: {
+          aadhaarNumber: transfer.payloadPreview?.identity?.maskedId || 'Redacted by scope',
+          aadhaarVerified: Boolean(transfer.payloadPreview?.identity?.eKycVerified),
+        },
+      });
+      setSuccessMsg(
+        `Authenticated pull ${transfer.transferId} succeeded via ${check.keyRecord.name} (Scopes: ${transfer.allowedFields.join(', ')})`
+      );
     } catch (err) {
       console.error('Lookup Error:', err);
       setError(err.message);
@@ -96,16 +127,33 @@ const MockSiteLookup = ({ siteName }) => {
           }}
         >
           <h3 style={{ margin: '0 0 15px 0', color: '#1e293b' }}>
-            <i className="fa-solid fa-magnifying-glass"></i> Lookup Student Profile
+            <i className="fa-solid fa-magnifying-glass"></i> API-Key Authenticated Citizen Fetch
           </h3>
 
           <form onSubmit={handleLookup} style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
+            <div style={{ flex: '1 1 240px' }}>
+              <input
+                type="password"
+                value={apiKeyInput}
+                onChange={(e) => setApiKeyInput(e.target.value)}
+                placeholder="X-Praaman-Api-Key (prm_gw_...)"
+                style={{
+                  width: '100%',
+                  padding: '12px 15px',
+                  borderRadius: '8px',
+                  border: '1px solid #cbd5e1',
+                  fontSize: '0.95rem',
+                  fontFamily: 'monospace',
+                  boxSizing: 'border-box',
+                }}
+              />
+            </div>
             <div style={{ flex: '1 1 220px' }}>
               <input
                 type="text"
                 value={searchUid}
                 onChange={(e) => setSearchUid(e.target.value)}
-                placeholder="Enter SIH User ID (UID)..."
+                placeholder="Citizen UID, Email, or Name..."
                 style={{
                   width: '100%',
                   padding: '12px 15px',

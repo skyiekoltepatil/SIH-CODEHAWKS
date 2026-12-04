@@ -1,26 +1,172 @@
 import { schemesData, applicationsData } from '../data';
+import {
+  LINKED_DEPARTMENTS,
+  resolveDepartmentBridge,
+  executeMiddlewareTransfer,
+} from './middlewareApi';
+import backend from './bharatBackend';
 
 // ===========================================================================
-// 0. HELPERS
+// 0. HELPERS & ANTI-REPETITION APPROACH ENGINE
 // ===========================================================================
+
+const APPROACHES = ['checklist', 'conversational', 'quick_card', 'pro_tips'];
+const sessionStateMap = new Map(); // sessionKey -> { turnCount, lastIntent, intentApproachIdx: Map }
+
+function getSessionTracker(ctx = {}) {
+  const key = ctx.sessionId || ctx.user?.uid || 'default';
+  if (!sessionStateMap.has(key)) {
+    sessionStateMap.set(key, { turnCount: 0, lastIntent: null, intentApproachIdx: new Map() });
+  }
+  return sessionStateMap.get(key);
+}
+
+/**
+ * Selects a non-repeating approach for the given intent so repeated or related
+ * questions always arrive in a fresh style (never boring or identical).
+ */
+function pickApproach(intent, ctx = {}) {
+  const tracker = getSessionTracker(ctx);
+  tracker.turnCount += 1;
+
+  const prevIdx = tracker.intentApproachIdx.get(intent);
+  const nextIdx =
+    prevIdx === undefined ? (tracker.turnCount - 1) % APPROACHES.length : (prevIdx + 1) % APPROACHES.length;
+  tracker.intentApproachIdx.set(intent, nextIdx);
+  tracker.lastIntent = intent;
+
+  return {
+    approach: APPROACHES[nextIdx],
+    variantIndex: nextIdx,
+    turnCount: tracker.turnCount,
+  };
+}
 
 function trimLower(s) {
   return (s || '').trim().toLowerCase();
 }
 
-function hasAny(text, words) {
-  const lower = text.toLowerCase();
-  return words.some((w) => lower.includes(w.toLowerCase()));
-}
-
 const SCHEME_BY_ID = Object.fromEntries(schemesData.map((s) => [s.id, s]));
 
 // ===========================================================================
-// 1. LANGUAGE DETECTION
+// 1. WHOLE-APP KNOWLEDGE BASE (ALL CITIZEN ROUTES & CAPABILITIES)
+// ===========================================================================
+
+const APP_MODULES = [
+  {
+    id: 'overview',
+    keywords: ['dashboard', 'overview', 'home', 'summary', 'stats', 'metric', 'portal'],
+    title: 'Citizen Dashboard & Overview',
+    route: '/dashboard/overview',
+    summary: 'Your command center showing profile completion %, active applications, approved benefits, and quick shortcuts.',
+    steps: [
+      'Open **Dashboard Overview** (`/dashboard/overview`) from the left sidebar.',
+      'Check your **Profile Completion Meter** — click any incomplete tile to jump directly to that section.',
+      'Review recent notifications, e-KYC status, and active scheme cards.',
+    ],
+  },
+  {
+    id: 'citizen_profile',
+    keywords: ['citizen profile', '10-step', '10 step', 'aes', 'encryption', 'master profile', 'profile'],
+    title: '10-Step Citizen Master Profile (AES-256 Encrypted)',
+    route: '/dashboard/citizen-profile',
+    summary: 'Stores your Personal, Identity, Address, Family, Education, Employment, Bank, Documents, and Emergency info encrypted with AES-256-GCM.',
+    steps: [
+      'Open **Citizen Profile** (`/dashboard/citizen-profile`) or type **"open form"** here in chat.',
+      'Fill Personal & Identity (12-digit Aadhaar validated via UIDAI Verhoeff checksum) and verify via live Email OTP.',
+      'Add Address, Family, Education, Bank (IFSC format `SBIN0001234`), and Documents, then review & lock consent.',
+    ],
+  },
+  {
+    id: 'scheme_application',
+    keywords: ['apply', 'application form', 'fill form', 'form', 'scheme form', 'auto-fill', 'autofill', 'submit application'],
+    title: '6-Step Scheme Application & Auto-Fill',
+    route: '/dashboard/schemes',
+    summary: 'Apply for welfare schemes in 6 guided steps with one-click "Fetch Entire Form from Profile" auto-fill.',
+    steps: [
+      'Pick a scheme in **Schemes** (`/dashboard/schemes`) and click **Apply Now** (`/dashboard/apply/:schemeId`).',
+      'Click **"Fetch Entire Form from Profile"** at the top to auto-populate Personal, Academic, Family, Bank & Document fields.',
+      'Review missing fields, accept the DPDP declaration, and submit — your Application ID (`APP-2026-...`) appears instantly.',
+    ],
+  },
+  {
+    id: 'data_transfer',
+    keywords: ['data transfer', 'site a', 'site b', 'middleware', 'api key', 'linked department', 'bridge', 'consent', 'share data', 'fetch data'],
+    title: 'Site A -> Site B Middleware & Department Data Transfer',
+    route: '/dashboard/data-transfer',
+    summary: 'PRAAMAN acts as an API-key-authenticated DPDP middleware so linked departments only receive consented fields.',
+    steps: [
+      'Choose the verified data scopes you want to share (`basic`, `identity`, `address`, `education`, `bank`).',
+      'Select a linked department (Scholarship, Health/MoHFW, Education, Revenue, Utility, PM-KISAN, UIDAI, MahaOnline).',
+      'Or simply command me right here: **"Transfer my basic and education data to Scholarship Department"**!',
+    ],
+  },
+  {
+    id: 'id_card',
+    keywords: ['id card', 'virtual id', 'digital card', 'qr', 'praaman id', 'badge'],
+    title: 'Virtual Citizen ID Card',
+    route: '/dashboard/id-card',
+    summary: 'Tamper-evident digital PRAAMAN identity card with masked Aadhaar status and QR verification.',
+    steps: [
+      'Go to **Virtual ID Card** (`/dashboard/id-card`).',
+      'Verify your e-KYC and upload a profile photo to display your verified QR-backed digital card.',
+      'Download or present the card at service centers without exposing raw Aadhaar digits.',
+    ],
+  },
+  {
+    id: 'audit_logs',
+    keywords: ['audit', 'audit log', 'who accessed', 'history', 'access history', 'dpdp', 'privacy', 'revoke'],
+    title: 'DPDP Data Access & Audit Logs',
+    route: '/dashboard/audit-log',
+    summary: 'Every login, OTP verification, profile update, and department data fetch is cryptographically recorded here.',
+    steps: [
+      'Open **Audit Log** (`/dashboard/audit-log`) to see timestamped access events.',
+      'Open **Data Transfer > Active Consents** (`/dashboard/data-transfer`) to revoke any department’s access in one click.',
+    ],
+  },
+  {
+    id: 'benefits',
+    keywords: ['benefit', 'benefits', 'dbt', 'money', 'disbursement', 'pension amount', 'payout'],
+    title: 'Benefits & DBT Tracker',
+    route: '/dashboard/benefits',
+    summary: 'Shows active welfare benefits, Direct Benefit Transfer (DBT) seeding status, and estimated payouts.',
+    steps: [
+      'Visit **Benefits** (`/dashboard/benefits`) to view approved disbursements and linked bank status.',
+      'Ensure your Bank Account & IFSC are verified in your Profile so PFMS DBT transfers succeed.',
+    ],
+  },
+  {
+    id: 'aadhaar_digilocker',
+    keywords: ['aadhaar', 'adhar', 'digilocker', 'meripehchaan', 'esign', 'e-sign', 'register', 'signup', 'sign in'],
+    title: 'Real-Time Aadhaar & DigiLocker Sign-In / Registration',
+    route: '/login',
+    summary: 'Sign in OR register a new account in real time using Aadhaar Verhoeff + Email OTP or DigiLocker PIN + SHA-256 e-Sign.',
+    steps: [
+      'On `/login` or `/register`, click **Sign in / Register with Aadhaar** or **DigiLocker**.',
+      'Switch between **Sign In** and **Register New Account** right inside the modal.',
+      'Enter your 12-digit Aadhaar (or DigiLocker handle) + Email to receive a live 6-digit OTP and generate your e-Sign attestation.',
+    ],
+  },
+  {
+    id: 'accessibility',
+    keywords: ['language', 'hindi', 'marathi', 'tamil', 'telugu', 'punjabi', 'gujarati', 'voice', 'dark mode', 'theme', 'accessibility', 'font', 'speak'],
+    title: 'Multilingual Voice, Dark Mode & Accessibility',
+    route: '/dashboard/faqs',
+    summary: 'Supports 7 Indian languages (EN, HI, MR, TA, TE, PA, GU), voice dictation, text-to-speech, dark mode, and accessibility sizing.',
+    steps: [
+      'Use the **Microphone** button in chat to speak your question in your preferred language.',
+      'Click **Listen** on any AI reply to hear it read aloud.',
+      'Toggle **Dark Mode** or **Accessibility** controls in the top navigation bar.',
+    ],
+  },
+];
+
+// ===========================================================================
+// 2. LANGUAGE DETECTION
 // ===========================================================================
 
 const SCRIPT_MAP = {
-  hi: /[\u0900-\u097F]/, // Devanagari (Hindi & Marathi share this)
+  hi: /[\u0900-\u097F]/,
   mr: /[\u0900-\u097F]/,
   ta: /[\u0B80-\u0BFF]/,
   te: /[\u0C00-\u0C7F]/,
@@ -40,22 +186,20 @@ export function detectLanguage(msg) {
   const raw = (msg || '').trim();
   if (!raw) return 'en';
 
-  // explicit language name mentions
   if (/हिन्दी|hindi|हिंदी/i.test(raw)) return 'hi';
-  if (/मराठी|marathi|मराठी/i.test(raw)) return 'mr';
+  if (/मराठी|marathi/i.test(raw)) return 'mr';
   if (/தமிழ்|tamil/i.test(raw)) return 'ta';
   if (/తెలుగు|telugu/i.test(raw)) return 'te';
   if (/ਪੰਜਾਬੀ|punjabi/i.test(raw)) return 'pa';
   if (/ગુજરાતી|gujarati/i.test(raw)) return 'gu';
 
-  // script detection — Devanagari: guess Hindi unless Marathi markers
   const script = detectScript(raw);
   if (!script) return 'en';
   if (script === 'hi') {
-    const mrMarkers = ['हे', 'मदत', 'सकतो', 'तुमच्या', 'आहे', 'नको', 'कधी', 'कुठे', 'सकشی', 'जावयला'];
-    const hiMarkers = ['क्या', 'है', 'मैं', 'आप', 'मेरा', 'कहाँ', 'करना', 'करता', 'क्यों', 'क्योंकि'];
-    let mr = 0,
-      hi = 0;
+    const mrMarkers = ['हे', 'मदत', 'सकतो', 'तुमच्या', 'आहे', 'नको', 'कधी', 'कुठे'];
+    const hiMarkers = ['क्या', 'है', 'मैं', 'आप', 'मेरा', 'कहाँ', 'करना', 'करता', 'क्यों'];
+    let mr = 0;
+    let hi = 0;
     for (const w of mrMarkers) if (raw.includes(w)) mr += 2;
     for (const w of hiMarkers) if (raw.includes(w)) hi += 2;
     return mr > hi ? 'mr' : 'hi';
@@ -63,863 +207,783 @@ export function detectLanguage(msg) {
   return script;
 }
 
-// ===========================================================================
-// 2. TRANSLATION HELPERS
-// ===========================================================================
-
-const T = {
-  greet: {
-    en: "👋 Hello! I'm the PRAAMAN PORTAL AI Assistant — I can help with **any problem**.",
-    hi: 'नमस्ते! मैं PRAAMAN PORTAL AI सहायक हूं — मैं **किसी भी समस्या** में मदद कर सकता हूं।',
-    mr: 'नमस्कार! मी PRAAMAN PORTAL AI सहायक आहे — मी **कुठल्याही समस्येला** मदत करू शकतो.',
-    ta: 'வணக்கம்! நான் PRAAMAN PORTAL AI உதவியாளர் — நான் **எந்தவொரு பிரச்சனையிலும்** உதவ முடியும்.',
-    te: 'ప్రణామాలు! నేను PRAAMAN PORTAL AI సహాయకుడు — నేను **ఏదైనా ఏదైనా సమస్యలో** సహాయం చేయగలను.',
-    pa: 'ਸਤ ਸ੍ਰੀ ਅਕਾਲ! ਮੈਂ PRAAMAN PORTAL AI ਮਦਦਗਾਰ ਹਾਂ — ਮੈਂ **ਕਿਸੇ ਵੀ ਸਮੱਸਿਆ** ਵਿੱਚ ਮਦਦ ਕਰ ਸਕਦਾ ਹਾਂ.',
-    gu: 'નમસ્તે! હું PRAAMAN PORTAL AI સહાયક છું — હું **કોઈ પણ સમસ્યા**માં મદદ કરી શકું છું.',
-  },
-  thanks: {
-    en: "You're welcome! Let me know if you need anything else.",
-    hi: 'कोई बात नहीं! अगर और कुछ चाहिए तो बताएं।',
-    mr: 'कोणतीही बाब नाही! जर आणखी काहीतरी हवे असेल तर सांगा.',
-    ta: 'வாங்கள் வணக்கம்! மீண்டும் ஏதேனும் தேவைப்பட்டால் தெரிவிக்கவும்.',
-    te: 'మీకు స్వాగతం! మరిన్ని అవసరమైతే తెలియజేయండి.',
-    pa: 'ਤੁਹਾਡਾ ਸਵਾਗਤ ਹੈ! ਵਾਧੂ ਕਿਸੇ ਵੀ ਚੀਜ਼ ਦੀ ਲੋੜ ਹੋਵੇ ਤਾਂ ਦੱਸੋ.',
-    gu: 'તમારું સ્વાગત છે! જો વધુ કંઈ જોઈતું હોય તો જણાવો.',
-  },
-  fallback: {
-    en: "I didn't quite understand. Try asking me about: application status, schemes, documents, Aadhaar/PAN verification, login, password, or profile.",
-    hi: 'मैं वो नहीं समझ पाया। मुझसे पूछ सकते हैं: ऐप्लिकेशन स्टेटस, स्कीमें, डॉक्यूमेंट्स, आधार/PAN वेरीफिकेशन, लॉगिन, पासवर्ड, या प्रोफ़ाइल।',
-    mr: 'मी ते समजल नाही. विचारा: अर्ज स्थिती, योजना, कागदपत्रे, आधार/PAN सत्यापन, लॉगिन, पासवर्ड, किंवा प्रोफ़ाइल.',
-    ta: 'நான் புரிந்து கொள்ள முடியவில்லை. கேட்க: அப்ப்லிகேஷன் ஸ்ட்யாட்டஸ், ஸ்கீம்கள், டாக்யுமெண்ட்கள், ஆதார்/PAN வெரிஃபிகేశన், லாகின், கடவுச்சொல், அல்லது புரோபைல்.',
-    te: 'నేను అర్థం చేసుకోలేకపోయాను. అడగవచ్చు: అప్లికేషన్ స్థితి, స్కీమ్లు, డాక్యుమెంట్స్, ఆధార్/PAN ధృవీకరణ, లాగిన్, పాస్‌వర్డ్, లేదా ప్రొఫైల్.',
-    pa: 'ਮੈਂ ਨਹੀਂ ਸਮਝ ਪਿਆ। ਮੈਂ ਪੁੱਛ ਸਕਦਾ ਹਾਂ: ਐਪਲੀਕੇਸ਼ਨ ਸਥਿਤੀ, ਸਕੀਮਾਂ, ਦਸਤਾਵੇਜ਼, ਆਧਾਰ/PAN ਧ੍ਰੁਵੀਕਰਨ, ਲੌਗਇਨ, ਪਾਸਵਰਡ, ਜਾਂ ਪ੍ਰੋਫਾਈਲ।',
-    gu: 'હું સમજતો નથી. પૂછી શકો છો: એપ્લિકેશન સ્થિતિ, સ્કીમ્સ, દસ્તાવેજો, આધાર/PAN ધૃવીકરણ, લોગિન, પાસવર્ડ, કે પ્રોફાઇલ.',
-  },
-  helpIntro: {
-    en: 'Pick a topic below to get started, or just type your question in your own language.',
-    hi: 'शुरू करने के लिए नीचे विषय चुनें, या अपनी अपनी भाषा में सवाल लिखें।',
-    mr: 'सुरू करण्यासाठी खालील विषय निवडा, किंवा स्वतःच्या भाषेत प्रश्न लिहा.',
-    ta: 'தொடங்க கீழே உள்ள விஷயங்களில் இருந்து தேர்ந்தெடுக்கவும், அல்லது உங்கள் மொழியில் கேளுங்கள்.',
-    te: 'ప్రారంభించడానికి క్రింద ఉన్న అంశాల్లో ఎంచుకోండి, లేదా మీ భాషలో అడగండి.',
-    pa: 'ਸ਼ੁਰੂ ਕਰਨ ਲਈ ਹੇਠਾਂ ਦਿੱਤੇ ਵਿਸ਼ਿਆਂ ਵਿੱਚੋਂ ਚੁਣੋ, ਜਾਂ ਆਪਣੀ ਭਾਸ਼ਾ ਵਿੱਚ ਸਵਾਲ ਪੁੱਛੋ.',
-    gu: 'શરૂ કરવા માટે નીચેના વિષયોમાંથી પસંદ કરો, અથવા પોતાની ભાષામાં પ્રશ્ન પૂછો.',
-  },
+const GREETINGS_BY_APPROACH = {
+  en: [
+    (name) => `👋 Hello **${name}**! I'm **askPRAAMAN** — I know every module in the portal. Ask me to **guide a form**, **explain a scheme**, or **transfer data to a linked department**!`,
+    (name) => `✨ Welcome back, **${name}**! Want a quick checklist for your **Citizen Profile**, a check on your **applications**, or a live **Site A → Site B department data transfer**?`,
+    (name) => `🚀 Hi **${name}**! Here's what I can do right now:\n• **Form Guide**: Spot missing fields & auto-fill scheme applications\n• **Middleware Bridge**: Send consented data to Scholarship/Health/UIDAI via API key\n• **Tracking**: Check application status, benefits & Virtual ID Card`,
+    (name) => `💡 Namaste **${name}**! Tip: You can give me direct commands like *"Transfer my basic and education data to Scholarship Department"* or *"Help me fill PM-KISAN form"*. What shall we tackle first?`,
+  ],
+  hi: [
+    (name) => `👋 नमस्ते **${name}**! मैं PRAAMAN AI सहायक हूँ — फॉर्म भरने, योजनाओं की जानकारी और विभागों को डेटा ट्रांसफर में तुरंत मदद कर सकता हूँ।`,
+    (name) => `✨ स्वागत है **${name}**! आज हम क्या करें — प्रोफ़ाइल के अधूरे फ़ील्ड भरें, स्कीम आवेदन जांचें, या किसी विभाग को डेटा भेजें?`,
+  ],
+  mr: [
+    (name) => `👋 नमस्कार **${name}**! मी PRAAMAN AI सहायक आहे — फॉर्म भरणे, योजना तपासणे आणि विभागांना डेटा ट्रान्सफर करणे यासाठी मदत करू शकतो.`,
+    (name) => `✨ स्वागत आहे **${name}**! आज आपण प्रोफाइल पूर्ण करूया का, अर्जाची स्थिती पाहूया, की विभागाकडे डेटा पाठवूया?`,
+  ],
+  ta: [(name) => `👋 வணக்கம் **${name}**! நான் PRAAMAN AI உதவியாளர் — படிவங்கள் நிரப்ப, திட்டங்கள் அறிய மற்றும் தரவு பரிமாற்றத்திற்கு உதவுகிறேன்.`],
+  te: [(name) => `👋 నమస్తే **${name}**! నేను PRAAMAN AI సహాయకుడిని — ఫారమ్‌లు, పథకాలు మరియు డేటా బదిలీలో సహాయం చేస్తాను.`],
+  pa: [(name) => `👋 ਸਤ ਸ੍ਰੀ ਅਕਾਲ **${name}**! ਮੈਂ PRAAMAN AI ਮਦਦਗਾਰ ਹਾਂ — ਫਾਰਮ ਭਰਨ, ਸਕੀਮਾਂ ਅਤੇ ਡੇਟਾ ਟ੍ਰਾਂਸਫਰ ਵਿੱਚ ਮਦਦ ਕਰ ਸਕਦਾ ਹਾਂ।`],
+  gu: [(name) => `👋 નમસ્તે **${name}**! હું PRAAMAN AI સહાયક છું — ફોર્મ ભરવા, યોજનાઓ અને ડેટા ટ્રાન્સફરમાં મદદ કરી શકું છું.`],
 };
 
-function l10n(key, lang) {
-  return (T[key] && T[key][lang]) || T[key]?.en || key;
+// ===========================================================================
+// 3. PROFILE GAP INSPECTOR (LIVE FORM GUIDANCE)
+// ===========================================================================
+
+function analyzeCitizenProfileGaps(ctx = {}) {
+  const profile = ctx.user?.profile || ctx.profile || {};
+  const basic = profile.basic || {};
+  const identity = profile.identity || {};
+  const addr = profile.address?.current || profile.address || {};
+  const bank = profile.bank || {};
+  const edu = profile.education || {};
+
+  const checks = [
+    { label: 'Full Legal Name', ok: Boolean(basic.fullName?.trim()), step: 'Step 1 (Personal)' },
+    { label: 'Date of Birth', ok: Boolean(basic.dob), step: 'Step 1 (Personal)' },
+    { label: '10-Digit Mobile (OTP)', ok: Boolean(basic.mobile), step: 'Step 1 (Personal)' },
+    { label: 'Aadhaar / ID Number', ok: Boolean(identity.docNumber), step: 'Step 2 (Identity)' },
+    { label: 'Identity e-KYC Verification', ok: Boolean(identity.verified), step: 'Step 2 (Identity)' },
+    { label: 'Address & 6-Digit PIN', ok: Boolean(addr.district && addr.pincode), step: 'Step 3 (Address)' },
+    { label: 'Education Details', ok: Boolean(edu.level || edu.entries?.[0]?.level), step: 'Step 5 (Education)' },
+    { label: 'Bank Account & IFSC', ok: Boolean(bank.accountNumber && bank.ifsc), step: 'Step 7 (Bank)' },
+  ];
+
+  const completed = checks.filter((c) => c.ok);
+  const missing = checks.filter((c) => !c.ok);
+  const pct = Math.round((completed.length / checks.length) * 100);
+
+  return { pct, completed, missing, hasProfile: completed.length > 0 };
 }
 
-// Base suggestion chips (same across languages, translated label)
+// ===========================================================================
+// 4. SUGGESTION CHIPS
+// ===========================================================================
+
 const BASE_SUGGESTIONS = [
+  { label: '📝 Guide me to fill a form', intent: 'form_guidance' },
+  { label: '🔄 Transfer my data to Health Dept', intent: 'data_transfer_command' },
   { label: '🔍 Check my application status', intent: 'check_application_status' },
   { label: '📋 Show all schemes', intent: 'list_schemes' },
-  { label: '💰 Tell me about PM-KISAN', intent: 'explain_scheme', schemeId: 'SCH-001' },
-  { label: '🏥 Explain Ayushman Bharat', intent: 'explain_scheme', schemeId: 'SCH-002' },
-  { label: '🏠 Explain PMAY', intent: 'explain_scheme', schemeId: 'SCH-003' },
-  { label: '🆔 How to verify Aadhaar / PAN', intent: 'verify_identity' },
-  { label: '📄 Documents needed', intent: 'documents_required' },
-  { label: '🔑 Forgot my password', intent: 'password_help' },
-  { label: '👤 Complete my profile', intent: 'profile_help' },
-  { label: '🔐 Login / account issue', intent: 'login' },
-  { label: '💾 Data not saving', intent: 'data_save' },
-  { label: '⚠️ Something not working', intent: 'ui_broken' },
-  { label: '🌐 Website / internet problem', intent: 'network' },
-  { label: '🔢 OTP not receiving', intent: 'otp' },
-  { label: '🤔 Am I eligible?', intent: 'eligibility' },
-  { label: '💬 Talk to a person', intent: 'contact_person' },
-  { label: '❓ I have a different problem', intent: 'open_problem' },
+  { label: '🆔 Aadhaar / DigiLocker Guide', intent: 'verify_identity' },
+  { label: '🔑 How Middleware API Key works', intent: 'api_key_help' },
+  { label: '👤 Open 10-step profile form', intent: 'manual_profile_update' },
 ];
 
 function translateChip(label, lang) {
-  // simple translation map
   const map = {
-    en: label,
     hi: {
-      '🔍 Check my application status': '🔍 अपना ऐप्लिकेशन स्टेटस चेक करें',
-      '📋 Show all schemes': '📋 सभी स्कीम दिखाएं',
-      '💰 Tell me about PM-KISAN': '💰 PM-KISAN के बारे में बताएं',
-      '🏥 Explain Ayushman Bharat': '🏥 आयुष्मान भारत समझाएं',
-      '🏠 Explain PMAY': '🏠 पीएमआवास समझाएं',
-      '🆔 How to verify Aadhaar / PAN': '🆔 आधार / PAN कैसे वेरीफाई करें',
-      '📄 Documents needed': '📄 आवश्यक दस्तावेज़',
-      '🔑 Forgot my password': '🔑 पासवर्ड भूल गए',
-      '👤 Complete my profile': '👤 अपनी प्रोफ़ाइल पूरी करें',
-      '🔐 Login / account issue': '🔐 लॉगिन / अकाउंट समस्या',
-      '💾 Data not saving': '💾 डाटा सेव नहीं हो रहा',
-      '⚠️ Something not working': '⚠️ कुछ काम नहीं कर रहा',
-      '🌐 Website / internet problem': '🌐 वेबसाइट / इंटरनेट समस्या',
-      '🔢 OTP not receiving': '🔢 OTP नहीं मिल रहा',
-      '🤔 Am I eligible?': '🤔 क्या मैं योग्य हूँ?',
-      '💬 Talk to a person': '💬 इंसान से बात करें',
-      '❓ I have a different problem': '❓ कोई और समस्या',
+      '📝 Guide me to fill a form': '📝 फॉर्म भरने में मदद लें',
+      '🔄 Transfer my data to Health Dept': '🔄 स्वास्थ्य विभाग को डेटा भेजें',
+      '🔍 Check my application status': '🔍 अपना आवेदन स्टेटस देखें',
+      '📋 Show all schemes': '📋 सभी योजनाएं दिखाएं',
+      '🆔 Aadhaar / DigiLocker Guide': '🆔 आधार / डिजिलॉकर गाइड',
     },
     mr: {
-      '🔍 Check my application status': '🔍 तुमचा अर्ज स्थिती तपासा',
+      '📝 Guide me to fill a form': '📝 फॉर्म भरण्यासाठी मार्गदर्शन',
+      '🔄 Transfer my data to Health Dept': '🔄 आरोग्य विभागाला डेटा पाठवा',
+      '🔍 Check my application status': '🔍 अर्जाची स्थिती तपासा',
       '📋 Show all schemes': '📋 सर्व योजना दाखवा',
-      '💰 Tell me about PM-KISAN': '💰 PM-KISAN बद्दल सांगा',
-      '🏥 Explain Ayushman Bharat': '🏥 आयुष्मान भारत स्पष्ट करा',
-      '🏠 Explain PMAY': '🏠 पीएमआवास स्पष्ट करा',
-      '🆔 How to verify Aadhaar / PAN': '🆔 आधार / PAN कसे वेरीफाई करावे',
-      '📄 Documents needed': '📄 आवश्यक कागदपत्रे',
-      '🔑 Forgot my password': '🔑 पासवर्ड विसरलात',
-      '👤 Complete my profile': '👤 तुमची प्रोफ़ाइल पूर्ण करा',
-      '🔐 Login / account issue': '🔐 लॉगिन / खाते समस्या',
-      '💾 Data not saving': '💾 डेटा जतन होत नाही',
-      '⚠️ Something not working': '⚠️ काहीतरी काम करत नाही',
-      '🌐 Website / internet problem': '🌐 वेबसाइट / इंटरनेट समस्या',
-      '🔢 OTP not receiving': '🔢 OTP मिळत नाही',
-      '🤔 Am I eligible?': '🤔 मी योग्य आहे का?',
-      '💬 Talk to a person': '💬 व्यक्तीशी बोलूया',
-      '❓ I have a different problem': '❓ इतर समस्या',
-    },
-    ta: {
-      '🔍 Check my application status': '🔍 எனது அப்ப்லிகேஷன் ஸ்ட்யாட்டஸ் செக் செய்யவும்',
-      '📋 Show all schemes': '📋 அனைத்து ஸ்கீம்களையும் காண்க',
-      '💰 Tell me about PM-KISAN': '💰 PM-KISAN பற்றி சொல்லுங்கள்',
-      '🏥 Explain Ayushman Bharat': '🏥 ஆயுஷ்மான் பாரத் விளக்குங்கள்',
-      '🏠 Explain PMAY': '🏠 PMAY விளக்குங்கள்',
-      '🆔 How to verify Aadhaar / PAN': '🆔 ஆதார் / PAN எப்படி வெரிஃபை செய்வது',
-      '📄 Documents needed': '📄 தேவையான ஆவணங்கள்',
-      '🔑 Forgot my password': '🔑 கடவுச்சொல் மறந்துவிட்டீர்களா',
-      '👤 Complete my profile': '👤 என் புரோபைலை பூர்த்தி செய்யவும்',
-      '🔐 Login / account issue': '🔐 லாகின் / கணக்கு பிரச்சனை',
-      '💾 Data not saving': '💾 தரவு சேமிக்கப்படவில்லை',
-      '⚠️ Something not working': '⚠️ ஏதேனும் வேலை செய்யவில்லை',
-      '🌐 Website / internet problem': '🌐 வலையமைப்பு / இணைய பிரச்சனை',
-      '🔢 OTP not receiving': '🔢 OTP கிடைக்கவில்லை',
-      '🤔 Am I eligible?': '🤔 நான் ஏற்றவா?',
-      '💬 Talk to a person': '💬 ஒருவருடன் பேசுங்கள்',
-      '❓ I have a different problem': '❓ வேறு ஏதேனும் பிரச்சனை',
-    },
-    te: {
-      '🔍 Check my application status': '🔍 ఎన్నుట అప్లికేషన్ స్టాటస్ చెక్ చేయండి',
-      '📋 Show all schemes': '📋 అన్ని స్కీమ్లను చూడండి',
-      '💰 Tell me about PM-KISAN': '💰 PM-KISAN గురించి చెప్పండి',
-      '🏥 Explain Ayushman Bharat': '🏥 ఆయుష్మాన్ భారత్ వివరించండి',
-      '🏠 Explain PMAY': '🏠 PMAY వివరించండి',
-      '🆔 How to verify Aadhaar / PAN': '🆔 ఆధార్ / PAN ఎలా ధృవీకరించాలి',
-      '📄 Documents needed': '📄 అవసరమైన పత్రాలు',
-      '🔑 Forgot my password': '🔑 పాస్‌వర్డ్ మరచిపోయారా',
-      '👤 Complete my profile': '👤 మా ప్రొఫైల్ పూర్తి చేయండి',
-      '🔐 Login / account issue': '🔐 లాగిన్ / ఖాతా సమస్య',
-      '💾 Data not saving': '💾 డేటా సేవ్ అవ్వడం లేదు',
-      '⚠️ Something not working': '⚠️ ఏదో పని చేయడం లేదు',
-      '🌐 Website / internet problem': '🌐 వెబ్‌సైట్ / ఇంటర్నెట్ సమస్య',
-      '🔢 OTP not receiving': '🔢 OTP అందుకోలేకపోతున్నాను',
-      '🤔 Am I eligible?': '🤔 నేను అర్హుడా?',
-      '💬 Talk to a person': '💬 ఒక వ్యక్తితో మాట్లాడండి',
-      '❓ I have a different problem': '❓ మరో సమస్య',
-    },
-    pa: {
-      '🔍 Check my application status': '🔍 ਮੇਰੇ ਐਪਲੀਕੇਸ਼ਨ ਸਥਿਤੀ ਜਾਂਚੀਏ',
-      '📋 Show all schemes': '📋 ਸਾਰੀਆਂ ਸਕੀਮਾਂ ਦਿਖਾਓ',
-      '💰 Tell me about PM-KISAN': '💰 PM-KISAN ਬਾਰੇ ਦੱਸੋ',
-      '🏥 Explain Ayushman Bharat': '🏥 ਆਯੁਸ਼ਮਾਨ ਭਾਰਤ ਸਮਝਾਓ',
-      '🏠 Explain PMAY': '🏠 PMAY ਸਮਝਾਓ',
-      '🆔 How to verify Aadhaar / PAN': '🆔 ਆਧਾਰ / PAN ਕਿਵੇਂ ਵੈਰੀਫਾਈ ਕਰੀਏ',
-      '📄 Documents needed': '📄 ਲੋੜੀਏ ਦਸਤਾਵੇਜ਼',
-      '🔑 Forgot my password': '🔑 ਪਾਸਵਰਡ ਭੁੱਲ ਗਏ',
-      '👤 Complete my profile': '👤 ਆਪਣੀ ਪ੍ਰੋਫਾਈਲ ਪੂਰੀ ਕਰੋ',
-      '🔐 Login / account issue': '🔐 ਲੌਗਇਨ / ਐਕਾਉਂਟ ਸਮੱਸਿਆ',
-      '💾 Data not saving': '💾 ਡੇਟਾ ਸੇਵ ਨਹੀਂ ਹੋ ਰਿਹਾ',
-      '⚠️ Something not working': '⚠️ ਕੁਝ ਕੰਮ ਨਹੀਂ ਕਰ ਰਿਹਾ',
-      '🌐 Website / internet problem': '🌐 ਵੈਬਸਾਈਟ / ਇੰਟਰਨੈਟ ਸਮੱਸਿਆ',
-      '🔢 OTP not receiving': '🔢 OTP ਨਹੀਂ ਮਿਲ ਰਿਹਾ',
-      '🤔 Am I eligible?': '🤔 ਕਾਹਮ ਯੋਗ ਹਾਂ?',
-      '💬 Talk to a person': '💬 ਇੱਕ ਸ਼ਖ਼ਸ ਨਾਲ ਗੱਲ ਕਰੋ',
-      '❓ I have a different problem': '❓ ਕੋਈ ਹੋਰ ਸਮੱਸਿਆ',
-    },
-    gu: {
-      '🔍 Check my application status': '🔍 મારું એપ્લિકેશન સ્થિતિ તપાસો',
-      '📋 Show all schemes': '📋 બધી સ્કીમ દર્શાવો',
-      '💰 Tell me about PM-KISAN': '💰 PM-KISAN વિશે જણાવો',
-      '🏥 Explain Ayushman Bharat': '🏥 આયુષ્માન ભારત સમજાવો',
-      '🏠 Explain PMAY': '🏠 PMAY સમજાવો',
-      '🆔 How to verify Aadhaar / PAN': '🆔 આધાર / PAN કેવી રીતે વેરિફાઈ કરવું',
-      '📄 Documents needed': '📄 જરૂરી દસ્તાવેજો',
-      '🔑 Forgot my password': '🔑 પાસવર્ડ ભૂલી ગયા',
-      '👤 Complete my profile': '👤 પોતાની પ્રોફાઇલ પૂર્ણ કરો',
-      '🔐 Login / account issue': '🔐 લોગિન / એકાઉન્ટ સમસ્યા',
-      '💾 Data not saving': '💾 ડેટા સેવ થતો નથી',
-      '⚠️ Something not working': '⚠️ કંઈ કામ કરતું નથી',
-      '🌐 Website / internet problem': '🌐 વેબસાઇટ / ઇન્ટરનેટ સમસ્યા',
-      '🔢 OTP not receiving': '🔢 OTP મળતું નથી',
-      '🤔 Am I eligible?': '🤔 શું હું લાયક છું?',
-      '💬 Talk to a person': '💬 વ્યક્તિ સાથે વાત કરો',
-      '❓ I have a different problem': '❓ બીજી સમસ્યા',
+      '🆔 Aadhaar / DigiLocker Guide': '🆔 आधार / डिजिलॉकर माहिती',
     },
   };
   return (map[lang] && map[lang][label]) || label;
 }
 
-function chiplistForIntent(intent, lang) {
-  const n = BASE_SUGGESTIONS.length;
-  switch (intent) {
-    case 'greet':
-      return BASE_SUGGESTIONS.slice(0, 5).map((c) => ({ label: translateChip(c.label, lang), intent: c.intent, schemeId: c.schemeId }));
-    case 'open_problem':
-      // return a curated subset for "different problem"
-      return [
-        { label: translateChip('🔐 Login / account issue', lang), intent: 'login' },
-        { label: translateChip('💾 Data not saving', lang), intent: 'data_save' },
-        { label: translateChip('⚠️ Something not working', lang), intent: 'ui_broken' },
-        { label: translateChip('🌐 Website / internet problem', lang), intent: 'network' },
-        { label: translateChip('🔢 OTP not receiving', lang), intent: 'otp' },
-        { label: translateChip('🤔 Am I eligible?', lang), intent: 'eligibility' },
-        { label: translateChip('💬 Talk to a person', lang), intent: 'contact_person' },
-        { label: translateChip('📄 Can\'t upload documents', lang), intent: 'documents_required' },
-      ];
-    case 'contact_person':
-      return [
-        { label: translateChip('📞 Call me', lang), intent: 'contact_call' },
-        { label: translateChip('📧 Email me', lang), intent: 'contact_email' },
-        { label: translateChip('💬 Chat now', lang), intent: 'contact_chat' },
-        { label: translateChip('🔙 Back to AI', lang), intent: 'back_to_ai' },
-      ];
-    case 'contact_call':
-      return [
-        { label: translateChip('📞 Call me NOW', lang), intent: 'contact_call' },
-        { label: translateChip('📧 Email me', lang), intent: 'contact_email' },
-        { label: translateChip('💬 Chat now', lang), intent: 'contact_chat' },
-      ];
-    case 'contact_email':
-      return [
-        { label: translateChip('📧 Email me NOW', lang), intent: 'contact_email' },
-        { label: translateChip('📞 Call me', lang), intent: 'contact_call' },
-        { label: translateChip('💬 Chat now', lang), intent: 'contact_chat' },
-      ];
-    case 'contact_chat':
-      return [
-        { label: translateChip('💬 Chat now', lang), intent: 'contact_chat' },
-        { label: translateChip('📞 Call me', lang), intent: 'contact_call' },
-        { label: translateChip('📧 Email me', lang), intent: 'contact_email' },
-      ];
+function chipsFor(intent, lang) {
+  const rotateOffset = Math.floor(Date.now() / 1000) % BASE_SUGGESTIONS.length;
+  const rotated = [...BASE_SUGGESTIONS.slice(rotateOffset), ...BASE_SUGGESTIONS.slice(0, rotateOffset)];
+  if (intent === 'form_guidance') {
+    return [
+      { label: translateChip('👤 Open 10-step profile form', lang), intent: 'manual_profile_update' },
+      { label: translateChip('📋 Show all schemes', lang), intent: 'list_schemes' },
+      { label: translateChip('🔄 Transfer my data to Health Dept', lang), intent: 'data_transfer_command' },
+    ];
+  }
+  if (intent === 'data_transfer_command' || intent === 'api_key_help') {
+    return [
+      { label: '🎓 Fetch my data to Scholarship Dept', intent: 'data_transfer_command' },
+      { label: '🔑 How Middleware API Key works', intent: 'api_key_help' },
+      { label: '📝 Guide me to fill a form', intent: 'form_guidance' },
+    ];
+  }
+  return rotated.slice(0, 4).map((c) => ({ ...c, label: translateChip(c.label, lang) }));
+}
+
+// ===========================================================================
+// 5. MULTI-APPROACH FORMATTER
+// ===========================================================================
+
+function formatByApproach({ approach, title, checklist, conversational, quickCard, proTips }) {
+  switch (approach) {
+    case 'checklist':
+      return `📋 **${title} — Step-by-Step Checklist**\n\n${checklist.map((s, i) => `${i + 1}. ${s}`).join('\n')}`;
+    case 'conversational':
+      return `💬 **${title}**\n\n${conversational}`;
+    case 'quick_card':
+      return `⚡ **${title} (Quick Summary Card)**\n\n${quickCard.map(([k, v]) => `• **${k}:** ${v}`).join('\n')}`;
+    case 'pro_tips':
     default:
-      return BASE_SUGGESTIONS.slice(0, 4).map((c) => ({ label: translateChip(c.label, lang), intent: c.intent, schemeId: c.schemeId }));
+      return `💡 **${title} — Smart Tips & Shortcuts**\n\n${proTips.map((t) => `• ${t}`).join('\n')}`;
   }
 }
 
 // ===========================================================================
-// 3. HANDLERS — each returns { text, lang, suggestions }
-// ===========================================================================
-
-function respondGreet(lang) {
-  return {
-    text: l10n('greet', lang),
-    lang,
-    suggestions: chiplistForIntent('greet', lang),
-  };
-}
-
-function respondThanks(lang) {
-  return {
-    text: l10n('thanks', lang),
-    lang,
-    suggestions: chiplistForIntent('greet', lang),
-  };
-}
-
-function respondHelp(lang) {
-  const options = [
-    { label: translateChip('🔍 Check my application status', lang), intent: 'check_application_status' },
-    { label: translateChip('📋 Show all schemes', lang), intent: 'list_schemes' },
-    { label: translateChip('🆔 Aadhaar / PAN verification', lang), intent: 'verify_identity' },
-    { label: translateChip('📄 Documents needed', lang), intent: 'documents_required' },
-    { label: translateChip('🔑 Forgot my password', lang), intent: 'password_help' },
-    { label: translateChip('🔐 Login issue', lang), intent: 'login' },
-    { label: translateChip('💬 Talk to a person', lang), intent: 'contact_person' },
-  ];
-  return {
-    text: l10n('helpIntro', lang),
-    lang,
-    suggestions: options,
-  };
-}
-
-function respondOpenProblem(lang) {
-  return {
-    text: l10n('fallback', lang),
-    lang,
-    suggestions: chiplistForIntent('open_problem', lang),
-  };
-}
-
-function respondFallback(lang) {
-  return {
-    text: l10n('fallback', lang),
-    lang,
-    suggestions: chiplistForIntent('greet', lang),
-  };
-}
-
-function respondContactIntro(lang) {
-  return {
-    text: l10n('contactIntro', lang),
-    lang,
-    suggestions: chiplistForIntent('contact_person', lang),
-  };
-}
-
-function respondContactCall(lang) {
-  return {
-    text: l10n('contactCall', lang),
-    lang,
-    suggestions: chiplistForIntent('contact_call', lang),
-  };
-}
-
-function respondContactEmail(lang) {
-  return {
-    text: l10n('contactEmail', lang),
-    lang,
-    suggestions: chiplistForIntent('contact_email', lang),
-  };
-}
-
-function respondContactChat(lang) {
-  return {
-    text: l10n('contactChat', lang),
-    lang,
-    suggestions: chiplistForIntent('contact_chat', lang),
-  };
-}
-
-function respondBackToAI(lang) {
-  return respondGreet(lang);
-}
-
-// Scheme explanation
-function respondScheme(schemeId, lang) {
-  const s = SCHEME_BY_ID[schemeId];
-  if (!s) return respondFallback(lang);
-  return {
-    text: `📌 **${s.name}** — ${s.description}\n\n🏛️ ${s.department.name} | ${s.subcategory.name}\n📋 ${s.tags.join(', ')}\n\n👉 Apply from your dashboard or view details on /dashboard/apply/${schemeId}`,
-    lang,
-    suggestions: [
-      { label: translateChip('📋 Show all schemes', lang), intent: 'list_schemes' },
-      { label: translateChip('🔍 Check my application status', lang), intent: 'check_application_status' },
-      { label: translateChip('💬 Talk to a person', lang), intent: 'contact_person' },
-    ],
-  };
-}
-
-// Application status
-function respondStatus(applications, lang) {
-  if (!applications || applications.length === 0) {
-    const msg = {
-      en: "You don't have any applications yet. Visit Schemes to start applying!",
-      hi: 'अभी आपके पास कोई ऐप्लिकेशन नहीं है। Schemes पर जाकर लागू करें!',
-      mr: 'तुमच्याकडे अजून कोणताही अर्ज नाही. Schemes भेटून अर्ज करा.',
-      ta: 'உங்களிடம் இன்னும் எந்த அப்ப்லிகேஷனும் இல்லை. Schemes பக்கத்திற்குச் செல்ல விண்ணப்பிக்கவும்.',
-      te: 'మీ వద్ద ఇంకా ఏదేనంటే అప్లికేషన్లు లేవు. Schemes కు వెళ్లి అప్లై చేసుకోండి.',
-      pa: 'ਤੁਹਾਡੇ ਕੋਲ ਅਜ਼ੀ ਕੋਈ ਐਪਲੀਕੇਸ਼ਨ ਨਹੀਂ ਹੈ। Schemes ਤੇ ਜਾ ਕੇ ਲਾਗੂ ਕਰੋ!',
-      gu: 'તમારી પાસે હજુ સુધી કોઈ એપ્લિકેશન નથી. Schemes પર જઈને લાગુ કરો!',
-    };
-    return { text: msg[lang] || msg.en, lang, suggestions: chiplistForIntent('list_schemes', lang) };
-  }
-  const lines = applications.map((a) => {
-    const icon = a.status === 'Approved' ? '✅' : a.status === 'Pending' ? '⏳' : a.status === 'Rejected' ? '❌' : '📄';
-    return `${icon} **${a.schemeName || a.name}** — ${a.status}`;
-  });
-  return {
-    text: `📋 **Your Application Status**:\n\n${lines.join('\n')}`,
-    lang,
-    suggestions: [
-      { label: translateChip('📋 Show all schemes', lang), intent: 'list_schemes' },
-      { label: translateChip('💬 Talk to a person', lang), intent: 'contact_person' },
-    ],
-  };
-}
-
-// Identity verification (Aadhaar / PAN)
-function respondVerifyIdentity(lang) {
-  return {
-    text: {
-      en: `🆔 **Aadhaar / PAN Verification (e-KYC)**\n\n**Aadhaar Verification:**\n1. Go to your Profile page\n2. Under "Identity", enter your Aadhaar number\n3. Click "Verify via OTP"\n4. Enter the OTP sent to your registered mobile\n5. Once verified, your Aadhaar details auto-fill\n\n**PAN Verification:**\n1. Go to your Profile page\n2. Under "Identity", enter your PAN number\n3. Click "Verify"\n4. PAN details are fetched from NSDL/UTIITSL\n\n💡 If OTP is not received, check: mobile number on profile, network, and spam folder.`,
-      hi: `🆔 **आधार / PAN सत्यापन (ई-केओसी)**\n\n**आधार सत्यापन:**\n1. अपनी प्रोफ़ाइल पेज पर जाएं\n2. "पहचान" में अपना आधार नंबर डालें\n3. "ओटीटी से सत्यापित करें" दबाएं\n4. अपने रजिस्टर्ड मोबाइल पर आए ओटीटी डालें\n5. सत्यापित होने पर आधार विवरण अपने आप भर जाएगा\n\n**PAN सत्यापन:**\n1. अपनी प्रोफ़ाइल पेज पर जाएं\n2. "पहचान" में PAN नंबर डालें\n3. "सत्यापित करें" दबाएं\n4. PAN विवरण NSDL/UTIITSL से लाए जाते हैं\n\n💡 अगर ओटीटी नहीं आ रहा, तो जांचें: प्रोफ़ाइल पर मोबाइल नंबर, नेटवर्क, और स्पैम फ़ोल्डर।`,
-      mr: `🆔 **आधार / PAN सत्यापन (ई-केओसी)**\n\n**आधार सत्यापन:**\n1. तुमच्या प्रोफ़ाइल पृष्ठावर जा\n2. "पहचान" अंतर्गत आधार क्रमांखला टाका\n3. "OTP द्वारे सत्यापित करा" टिकला\n4. तुमच्या पंगत मोबाईलवर आलेला OTP टाका\n5. सत्यापित झाल्यावर आधार तपशील स्वतः भरत निघतील\n\n**PAN सत्यापन:**\n1. तुमच्या प्रोफ़ाइल पृष्ठावर जा\n2. "पहचान" अंतर्गत PAN क्रमांखला टाका\n3. "सत्यापित करा" टिकला\n4. PAN तपशील NSDL/UTIITSL कडून आणले जातात\n\n💡 जर OTP मिळत नाही, तर तपासा: प्रोफ़ाइलवरील मोबाईल क्रमांक, नेटवर्क, आणि स्पॅम फोल्डर।`,
-      ta: `🆔 **ஆதார் / PAN சரிபார்ப்பு (e-KYC)**\n\n**ஆதார் சரிபார்ப்பு:**\n1. உங்கள் புரோபைல் பக்கத்திற்குச் செல்லுங்கள்\n2. "அடையாளம்" என்பதில் உங்கள் ஆதார் எண்ணை உள்ளிடவும்\n3. "OTP மூலம் சரிபார்" என்பதை கிளிக் செய்யவும்\n4. உங்கள் பதிவு செய்யப்பட்ட மொபைலில் வரும் OTP உள்ளிடவும்\n5. சரிபார்ப்பு ஆகும்போது ஆதார் விவரங்கள் தானாகவே நிரப்பப்படும்\n\n**PAN சரிபார்ப்பு:**\n1. உங்கள் புரோபைல் பக்கத்திற்குச் செல்லுங்கள்\n2. "அடையாளம்" என்பதில் உங்கள் PAN எண்ணை உள்ளிடவும்\n3. "சரிபார்" என்பதை கிளிக் செய்யவும்\n4. PAN விவரங்கள் NSDL/UTIITSL இலிருந்து பெறப்படும்\n\n💡 OTP கிடைக்காவிட்டால் சோதிக்கவும்: புரோபைலில் மொபைல் எண், பிணையம், மற்றும் ஸ்பாம் கூட்டில்.`,
-      te: `🆔 **ఆధార్ / PAN ధృవీకరణ (e-KYC)**\n\n**ఆధార్ ధృవీకరణ:**\n1. మీ ప్రొఫైల్ పేజి కు వెళ్ళండి\n2. "గుర్తింపు" లో మీ ఆధార్ నంబర్ ను ప్రవేశపెట్టండి\n3. "OTP ద్వారా ధృవీకరించు" క్లిక్ చేయండి\n4. మీ రిజిస్టర్ చేసిన మొబైల్ కు వచ్చే OTP ను ప్రవేశపెట్టండి\n5. ధృవీకరించబడిన తర్వాత ఆధార్ వివరాలు స్వయంచాలకంగా పూరించబడతాయి\n\n**PAN ధృవీకరణ:**\n1. మీ ప్రొఫైల్ పేజి కు వెళ్ళండి\n2. "గుర్తింపు" లో మీ PAN నంబర్ ను ప్రవేశపెట్టండి\n3. "ధృవీకరించు" క్లిక్ చేయండి\n4. PAN వివరాలు NSDL/UTIITSL నుండి తీసుకోబడతాయి\n\n💡 OTP రాకపోతే తనిఖీ చేయండి: ప్రొఫైల్ లో మొబైల్ నంబర్, నెట్‌వర్క్, మరియు స్పామ్ ఫోల్డర్.`,
-      pa: `🆔 **ਆਧਾਰ / PAN ਧ੍ਰੁਵੀਕਰਨ (e-KYC)**\n\n**ਆਧਾਰ ਧ੍ਰੁਵੀਕਰਨ:**\n1. ਆਪਣੀ ਪ੍ਰੋਫਾਈਲ ਪੇਜ 'ਤੇ ਜਾਓ\n2. "ਪਛਾਣ" ਹੇਠ ਆਪਣੀ ਆਧਾਰ ਗਿਣਤੀ ਦਾਖਲ ਕਰੋ\n3. "OTP ਰਾਹੀਂ ਵੈਰੀਫਾਈ ਕਰੋ" 'ਤੇ ਕਲਿੱਕ ਕਰੋ\n4. ਆਪਣੇ ਰਜਿਸਟਰਡ ਮੋਬਾਈਲ 'ਤੇ ਆਏ OTP ਨੂੰ ਦਾਖਲ ਕਰੋ\n5. ਜਦੋਂ ਵੈਰੀਫਾਈ ਹੋ ਜਾਵੇ ਤਾਂ ਆਧਾਰ ਵਿਸਥਾਰ ਸਿਰਫ਼ ਭਰ ਦਿੱਤਾ ਜਾਵੇਗਾ\n\n**PAN ਧ੍ਰੁਵੀਕਰਨ:**\n1. ਆਪਣੀ ਪ੍ਰੋਫਾਈਲ ਪੇਜ 'ਤੇ ਜਾਓ\n2. "ਪਛਾਣ" ਹੇਠ ਆਪਣੀ PAN ਗਿਣਤੀ ਦਾਖਲ ਕਰੋ\n3. "ਵੈਰੀਫਾਈ ਕਰੋ" 'ਤੇ ਕਲਿੱਕ ਕਰੋ\n4. PAN ਵਿਸਥਾਰ NSDL/UTIITSL ਤੋਂ ਲਏ ਜਾਂਦੇ ਹਨ\n\n💡 ਜੇ OTP ਨਹੀਂ ਆਉਂਦਾ, ਤਾਂ ਜਾਂਚੋ: ਪ੍ਰੋਫਾਈਲ 'ਤੇ ਮੋਬਾਈਲ ਨੰਬਰ, ਨੈਟਵਰਕ, ਅਤੇ ਸਪੈਮ ਫੋਲਡਰ।`,
-      gu: `🆔 **આધાર / PAN ધૃવીકરણ (e-KYC)**\n\n**આધાર ધૃવીકરણ:**\n1. તમારી પ્રોફાઇલ પેજ પર જઈ જાઓ\n2. "ઓળખ" હેઠળ તમારી આધાર ક્રમાંક દાખલ કરો\n3. "OTP દ્વારા ધૃવીકરણ કરો" પર ક્લિક કરો\n4. તમારા રજિસ્ટર્ડ મોબાઈલ પર આવતો OTP દાખલ કરો\n5. ધૃવીકરણ થતાં આધાર વિગતો આપમેળે ભરાઈ જશે\n\n**PAN ધૃવીકરણ:**\n1. તમારી પ્રોફાઇલ પેજ પર જઈ જાઓ\n2. "ઓળખ" હેઠળ તમારી PAN ક્રમાંક દાખલ કરો\n3. "ધૃવીકરણ કરો" પર ક્લિક કરો\n4. PAN વિગતો NSDL/UTIITSL માંથી મેળવાય છે\n\n💡 OTP મળતો ન હોય તો તપાસો: પ્રોફાઇલ પર મોબાઈલ નંબર, નેટવર્ક, અને સ્પામ ફોલ્ડર.`,
-    }[lang] || {
-      en: `🆔 **Aadhaar / PAN Verification (e-KYC)**: Go to Profile > Identity, enter your Aadhaar/PAN number, click "Verify via OTP" or "Verify". OTP may not arrive if your mobile number is wrong or network is down.`,
-    },
-    lang,
-    suggestions: [
-      { label: translateChip('🔢 OTP not receiving', lang), intent: 'otp' },
-      { label: translateChip('👤 Complete my profile', lang), intent: 'profile_help' },
-      { label: translateChip('💬 Talk to a person', lang), intent: 'contact_person' },
-    ],
-  };
-}
-
-// Documents required
-function respondDocuments(schemeId, lang) {
-  if (schemeId) {
-    const s = SCHEME_BY_ID[schemeId];
-    if (!s) return respondFallback(lang);
-    return {
-      text: `📄 **Required Documents for ${s.name}**:\n\n${s.documents || '• Identity proof (Aadhaar / PAN)\n• Residence proof\n• Bank account details\n• Passport-size photo\n• Application form\n• Any additional documents as notified'}\n\nAll documents can be uploaded from your Profile > Documents section.`,
-      lang,
-      suggestions: [
-        { label: translateChip('🆔 Aadhaar / PAN verification', lang), intent: 'verify_identity' },
-        { label: translateChip('📝 Apply now', lang), intent: 'apply_scheme', schemeId },
-        { label: translateChip('💬 Talk to a person', lang), intent: 'contact_person' },
-      ],
-    };
-  }
-  return {
-    text: `📄 **Standard Documents Needed for Most Schemes**:\n\n• Aadhaar card (linked with mobile)\n• PAN card\n• Bank passbook / cancelled cheque (for DBT)\n• Passport-size photo\n• Residence proof (electricity bill / rent agreement / voter ID)\n• Income certificate (if required by scheme)\n• Caste certificate (if applicable)\n• Any scheme-specific documents\n\nUpload all documents from **Profile > Documents** section.`,
-    lang,
-    suggestions: [
-      { label: translateChip('🆔 Aadhaar / PAN verification', lang), intent: 'verify_identity' },
-      { label: translateChip('📋 Show all schemes', lang), intent: 'list_schemes' },
-      { label: translateChip('💬 Talk to a person', lang), intent: 'contact_person' },
-    ],
-  };
-}
-
-// Password / login
-function respondPassword(lang) {
-  return {
-    text: {
-      en: `🔑 **Forgot / Reset Password**\n\n1. Go to the Login page\n2. Click "Forgot Password"\n3. Enter your registered email or phone\n4. OTP / reset link will be sent\n5. Set a new password\n\n🔒 **To change password from Dashboard:**\nProfile > Account > Change Password\n\n⚠️ If you're locked out, contact support — we can help reset.`,
-      hi: `🔑 **पासवर्ड भूले / रीसेट करें**\n\n1. लॉगिन पेज पर जाएं\n2. "पासवर्ड भूल गए" पर क्लिक करें\n3. अपना रजिस्टर्ड ईमेल या फोन डालें\n4. OTP / रीसेट लिंक भेजा जाएगा\n5. नया पासवर्ड सेट करें\n\n🔒 **डैशबोर्ड से पासवर्ड बदलें:**\nप्रोफ़ाइल > अकाउंट > पासवर्ड बदलें\n\n⚠️ अगर लॉक हो गए हैं, तो सपोर्ट से संपर्क करें — हम रीसेट में मदद करेंगे।`,
-      mr: `🔑 **पासवर्ड विसरणे / रीसेट करा**\n\n1. लॉगिन पृष्ठावर जा\n2. "पासवर्ड विसरलात" क्लिक करा\n3. तुमचा रजिस्टर्ड ईमेल किंवा फोन टाका\n4. OTP / रीसेट लिंक पाठवला जाईल\n5. नवीन पासवर्ड सेट करा\n\n🔒 **डैशबोर्डवरून पासवर्ड बदला:**\nप्रोफ़ाइल > अकाउंट > पासवर्ड बदला\n\n⚠️ जर तुम्ही लॉक झालात, तर सपोर्टशी संपर्क साधा — आम्ही रीसेटमध्ये मदत करू शकतो.`,
-      ta: `🔑 **கடவுச்சொல் மறந்துவிட்டீர்களா / மீட்பு**\n\n1. லாகின் பக்கத்திற்குச் செல்லுங்கள்\n2. "கடவுச்சொல் மறந்துவிட்டீர்களா" என்பதைக் கிளிக் செய்யவும்\n3. உங்கள் பதிவு செய்யப்பட்ட மின்னஞ்சல் அல்லது தொலைபேசி எண்ணை உள்ளிடவும்\n4. OTP / மீட்பு இணைப்பு அனுப்பப்படும்\n5. புதிய கடவுச்சொல்லை அமைக்கவும்\n\n🔒 **டாஷ்போர்டில் கடவுச்சொல் மாற்ற:**\nபுரோபைல் > கணக்கு > கடவுச்சொல் மாற்றவும்\n\n⚠️ கணக்கு லாக్ ஆகிவிட்டால், ஆதரவு அமர்வருடன் தொடர்பு கொள்ளுங்கள் — நாங்கள் மீட்பில் உதவுவோம்.`,
-      te: `🔑 **పాస్‌వర్డ్ మరచిపోయాారా / రీసెట్**\n\n1. లాగిన్ పేజికి వెళ్ళండి\n2. "పాస్‌వర్డ్ మరచిపోయారా" క్లిక్ చేయండి\n3. మీ రిజిస్టర్ చేసిన ఇమెయిల్ లేదా ఫోన్ నంబర్ ను ప్రవేశపెట్టండి\n4. OTP / రీసెట్ లింక్ పంపబడుతుంది\n5. కొత్త పాస్‌వర్డ్ సెట్ చేయండి\n\n🔒 **డ్యాష్‌బోర్డ్ నుండి పాస్‌వర్డ్ మార్చు:**\nప్రొఫైల్ > ఖాతా > పాస్‌వర్డ్ మార్చు\n\n⚠️ లాక్ అయిపోయి ఉంటే, సపోర్ట్ కు సంప్రదించండి — మీము రీసెట్లో సహాయం చేయగలము.`,
-      pa: `🔑 **ਪਾਸਵਰਡ ਭੁੱਲ ਗਏ / ਰੀਸੈੱਟ ਕਰੋ**\n\n1. ਲੌਗਇਨ ਪੇਜ 'ਤੇ ਜਾਓ\n2. "ਪਾਸਵਰਡ ਭੁੱਲ ਗਏ" 'ਤੇ ਕਲਿੱਕ ਕਰੋ\n3. ਆਪਣਾ ਰਜਿਸਟਰਡ ਈਮੇਲ ਜਾਂ ਫੋਨ ਨੰਬਰ ਦਾਖਲ ਕਰੋ\n4. OTP / ਰੀਸੈੱਟ ਲਿੰਕ ਭੇਜਿਆ ਜਾਵੇਗਾ\n5. ਨਵਾਂ ਪਾਸਵਰਡ ਸੈੱਟ ਕਰੋ\n\n🔒 **ਡੈਸ਼ਬੋਰਡ 'ਤੋਂ ਪਾਸਵਰਡ ਬਦਲੋ:**\nਪ੍ਰੋਫਾਈਲ > ਐਕਾਉਂਟ > ਪਾਸਵਰਡ ਬਦਲੋ\n\n⚠️ ਜੇ ਤੁਸੀਂ ਲੌਕ ਹੋ ਗਏ ਹੋ, ਤਾਂ ਸਪੋਰਟ ਨਾਲ ਸੰਪਰਕ ਕਰੋ — ਅਸੀਂ ਰੀਸੈੱਟ ਵਿੱਚ ਮਦਦ ਕਰ ਸਕਦੇ ਹਾਂ।`,
-      gu: `🔑 **પાસવર્ડ ભૂલી ગયા / રીસેટ કરો**\n\n1. લોગિન પેજ પર જઓ\n2. "પાસવર્ડ ભૂલી ગયા" પર ક્લિક કરો\n3. તમારો રજિસ્ટર્ડ ઇમેલ અથવા ફોન નંબર દાખલ કરો\n4. OTP / રીસેટ લિંક મોકલવામાં આવશે\n5. નવો પાસવર્ડ સેટ કરો\n\n🔒 **ડેશબોર્ડમાંથી પાસવર્ડ બદલો:**\nપ્રોફાઇલ > એકાઉન્ટ > પાસવર્ડ બદલો\n\n⚠️ જો તમે લૉક થઈ ગયા છો, તો સપોર્ટ સાથે સંપર્ક કરો — અમે રીસેટમાં મદદ કરી શકીએ છીએ.`,
-    }[lang] || {
-      en: `🔑 **Password help**: Click "Forgot Password" on the login page, enter your registered email/phone, and follow the OTP/reset link. Or change password from Profile > Account > Change Password. If locked out, contact support.`,
-    },
-    lang,
-    suggestions: [
-      { label: translateChip('🔐 Login issue', lang), intent: 'login' },
-      { label: translateChip('💬 Talk to a person', lang), intent: 'contact_person' },
-    ],
-  };
-}
-
-function respondLogin(lang) {
-  return {
-    text: `🔐 **Login / Account Issue**\n\nHere's what you can try:\n1. Check you're entering the correct email or phone number\n2. Check your password (case-sensitive)\n3. If password is forgotten, use "Forgot Password" on login page\n4. Make sure your account is verified (email/phone OTP)\n5. Try logging out and logging back in\n6. Clear browser cache / refresh the page\n\nIf none of these work, tell me more details — or use "Talk to a person" below.`,
-    lang,
-    suggestions: [
-      { label: translateChip('🔑 Forgot my password', lang), intent: 'password_help' },
-      { label: translateChip('💬 Talk to a person', lang), intent: 'contact_person' },
-      { label: translateChip('❓ I have a different problem', lang), intent: 'open_problem' },
-    ],
-  };
-}
-
-function respondDataSave(lang) {
-  return {
-    text: `💾 **Data Not Saving**\n\nHere's what to check:\n1. Make sure you're logged in — some saves need authentication\n2. Check your internet connection — slow network can cause save failures\n3. Don't close the tab while saving — wait for the success message\n4. Try clicking "Save" again after a few seconds\n5. Check if you filled all required (*) fields\n\nIf still not saving, tell me what page/data you're trying to save — or use "Talk to a person".`,
-    lang,
-    suggestions: [
-      { label: translateChip('🌐 Website / internet problem', lang), intent: 'network' },
-      { label: translateChip('💬 Talk to a person', lang), intent: 'contact_person' },
-      { label: translateChip('❓ I have a different problem', lang), intent: 'open_problem' },
-    ],
-  };
-}
-
-function respondUIBroken(lang) {
-  return {
-    text: `⚠️ **Something Not Working / UI Broken**\n\nHere's what to try:\n1. Refresh the page (F5 or pull-to-refresh on mobile)\n2. Check if you're on the latest page version — log out and back in\n3. Try a different browser (Chrome, Firefox, Safari)\n4. Clear browser cache & cookies\n5. Check your internet connection\n6. Check if other pages work — if only one page is broken, it may be that page\n\nTell me which button/feature is not working, and I'll help more — or use "Talk to a person".`,
-    lang,
-    suggestions: [
-      { label: translateChip('🌐 Website / internet problem', lang), intent: 'network' },
-      { label: translateChip('💬 Talk to a person', lang), intent: 'contact_person' },
-      { label: translateChip('❓ I have a different problem', lang), intent: 'open_problem' },
-    ],
-  };
-}
-
-function respondNetwork(lang) {
-  return {
-    text: `🌐 **Website / Internet Problem**\n\nHere's what to try:\n1. Check your internet connection (try loading another website)\n2. Refresh the page\n3. Try again in a few seconds — the server may be busy\n4. Switch between Wi-Fi and mobile data\n5. If on mobile, try desktop mode or a different browser\n6. If all websites are down, the problem is your network/ISP\n\nIf the issue is only on our website, tell me what's happening — or use "Talk to a person".`,
-    lang,
-    suggestions: [
-      { label: translateChip('⚠️ Something not working', lang), intent: 'ui_broken' },
-      { label: translateChip('💬 Talk to a person', lang), intent: 'contact_person' },
-    ],
-  };
-}
-
-function respondOTP(lang) {
-  return {
-    text: `🔢 **OTP Not Receiving**\n\nHere's what to check:\n1. Make sure you entered the correct mobile number / email\n2. Check your network signal — OTP needs a live connection\n3. Wait up to 2 minutes — sometimes OTP is delayed\n4. Check your SMS spam folder (or email spam folder for email OTP)\n5. Don't request too many OTPs — it can trigger a cooldown\n6. Try a different mobile number if the registered one has changed\n\nIf still not receiving, use "Talk to a person" — support can help manually.`,
-    lang,
-    suggestions: [
-      { label: translateChip('🆔 Aadhaar / PAN verification', lang), intent: 'verify_identity' },
-      { label: translateChip('💬 Talk to a person', lang), intent: 'contact_person' },
-    ],
-  };
-}
-
-function respondEligibility(lang) {
-  return {
-    text: `🤔 **Am I Eligible for a Scheme?**\n\nEligibility depends on each scheme's rules. Here's how to check:\n\n1. Go to **Schemes** page — each scheme shows who's eligible\n2. Fill your **Profile** completely — eligibility depends on your info (income, caste, land, etc.)\n3. Click "Check Eligibility" on any scheme to see if you qualify\n\n💡 Common eligibility types:\n• **Income-based** (e.g., PM-KISAN, Pension)\n• **Caste/tribe-based** (SC/ST/OBC certificates)\n• **Land/property-based** (e.g., PMAY)\n• **Age/family-based** (e.g., Sukanya Samriddhi for girl children)\n\nIf you want, tell me which scheme you're interested in and I'll check the eligibility criteria for you.`,
-    lang,
-    suggestions: [
-      { label: translateChip('📋 Show all schemes', lang), intent: 'list_schemes' },
-      { label: translateChip('💬 Talk to a person', lang), intent: 'contact_person' },
-      { label: translateChip('❓ I have a different problem', lang), intent: 'open_problem' },
-    ],
-  };
-}
-
-// "Talk to a person" contact card
-function respondContactPerson(lang) {
-  const card = {
-    en: `😐 **Need to talk to a real person?**\n\nHere's how you can reach our support team:\n\n📞 **Phone:** [Support Phone Number — e.g. 1800-XXXX-XXXX]\n   • Available Mon–Sat, 10 AM – 6 PM IST\n   • Say "PRAAMAN PORTAL support" to the operator\n\n💬 **Live Chat:**\n   • You're already chatting — keep messaging here and a support agent will join\n   • Or go to Dashboard > Contact Support\n\n📧 **Email:** [support@praaman-portal.example]\n   • For non-urgent issues\n   • Response within 24 hours\n\n👉 *Just tell me what you need and I'll connect you.* You can keep using this chat in your own language — we understand Hindi, Marathi, Tamil, Telugu, Punjabi, and Gujarati.`,
-    hi: `😐 **किसी असली इंसान से बात करनी है?**\n\nहमारी सपोर्ट टीम से कैसे जुड़ें:\n\n📞 **फ़ोन:** [सपोर्ट फ़ोन नंबर — जैसे 1800-XXXX-XXXX]\n   • सोम-सशनि, सुबह 10 – शाम 6 बजे (IST)\n   • ऑपरेटर को "PRAAMAN PORTAL सपोर्ट" कहें\n\n💬 **लाइव चैट:**\n   • आप अभी चैट कर रहे हैं — यहाँ 계속할ો और एक सपोर्ट एजेंट जुड़ेगा\n   • या डैशबोर्ड > कॉन्टैक्ट सपोर्ट पर जाएं\n\n📧 **ईमेल:** [support@praaman-portal.example]\n   • त्वरित न होने वाली समस्याओं के लिए\n   • 24 घंटों के भीतर जवाब\n\n👉 *बस बताएं क्या चाहिए, मैं जोड़ दूंगा।* आप अपनी अपनी भाषा में यहाँ चैट करते रह सकते हैं — हम हिंदी, मराठी, तमिल, तेलुगु, पंजाबी, और गुजराती समझते हैं।`,
-    mr: `😐 **कोणत्या खर्या व्यक्तीने बोलूया?**\n\nआमच्या सपोर्ट संघाशी कसे जोडल 정밀하게:\n\n📞 **फोन:** [सपोर्ट क्रमांक — उदा. 1800-XXXX-XXXX]\n   • सोम-शनि, सकाळी 10 – सायंकाळी 6 वाजता (IST)\n   • ऑपरेटरला "PRAAMAN PORTAL सपोर्ट" सांगा\n\n💬 **लைव चат 벵калೆ ನುು\n   • तुम्ही आता चैट करत आहास — येथे संदेश सुरू ठेवा आणि एक सपोर्ट एजंट जोडल जाईल\n   • किंवा डैशबोर्ड > कॉन्टॅक्ट सपोर्ट भेटा\n\n📧 **ईमेल:** [support@praaman-portal.example]\n   • नव Bharat त्वरित समस्यांसाठी\n   • 24 तासांनीपर्यंत उत्तर\n\n👉 *फक्त सांगा काय हवें आहे, मी जोडून देईन.* तुम्ही तुमच्या स्वतःच्या भाषेत येथे चैट सुरू ठेवू शकता — आम्ही हिंदी, मराठी, तमில, తెలుगు, ਪੰਜਾਬੀ, आणि ગુજરાતી समजतो.`,
-    ta: `😐 **உண்மையான ஒருவருடன் பேச விரும்புகிறீர்களா?**\n\nஎங்கள் ஆதரவு குழுவினரை எப்படி இணையலாம்:\n\n📞 **போன்:** [ஆதரவு போன் எண் — எடுத்துக்காட்டாக 1800-XXXX-XXXX]\n   • திங்கள்–சனி, காலை 10 – மாலை 6 (IST)\n   • ஆபரேட்டருக்கு "PRAAMAN PORTAL ஆதரவு" என சொல்லுங்கள்\n\n💬 **லைவ் சேட்:**\n   • நீங்கள் ஏற்கனவே சேட் செய்து கொண்டிருக்கிறீர்கள் — இங்கே செய்தி தொடரவும், ஒரு ஆதரவு அமர்வர் இணையும்\n   • அல்லது டாஷ்போர்ட் > ஆதரவு தொடர்பில் செல்லுங்கள்\n\n📧 **மின்னஞ்சல்:** [support@praaman-portal.example]\n   • அவசரமில்லாத பிரச்சனைகளுக்கு\n   • 24 மணிநேரத்திற்குள் பதில்\n\n👉 *என்ன தேவை என்று சொல்லுங்கள், நான் இணைப்பேன்.* உங்கள் சொந்த மொழியில் இந்த சேட்டில் தொடர்ந்து பயன்படுத்தலாம் — நாங்கள் ஹிந்தி, மராத்தி, தமிழ், తెలుగు, பஞ்சாபி, மற்றும் குஜராதி புரிந்து கொள்வோம்.`,
-    te: `😐 **నిజమైన వ్యక్తితో మాట్లాడాలనుకుంటున్నారా?**\n\nమన సపోర్ట్ బృందానికి ఎలా చేరుకోవాలి:\n\n📞 **ఫోన్:** [సపోర్ట్ ఫోన్ నంబర్ — ఉదా 1800-XXXX-XXXX]\n   • సోమ-శని, ఉదయం 10 – సాయంత్రం 6 (IST)\n   • ఆపరేటర్ కు "PRAAMAN PORTAL సపోర్ట్" అని చెప్పండి\n\n💬 **లైవ్ చాట్:**\n   • మీరు ఇప్పటికే చాట్ చేస్తున్నారు — ఇక్కడ సందేశాలు కొనసాగించండి, ఒక సపోర్ట్ ఏజెంట్ చేరుకుంటారు\n   • లేదా డ్యాష్‌బోర్డ్ > కాన్టాక్ట్ సపోర్ట్ కు వెళ్ళండి\n\n📧 **ఇమెయిల్:** [support@praaman-portal.example]\n   • అలసి లేని సమస్యల కోసం\n   • 24 గంటల్లోపు సమాధానం\n\n👉 *కేవలం ఏమి కావాలో చెప్పండి, నేను కలిపేస్తాను.* మీ స్వంత భాషలో ఇక్కడ చాట్ కొనసాగించవచ్చు — మేము హిందీ, మరాఠి, తమిళం, తెలుగు, పంజాబీ, మరియు ગુજરાતી అర్థం చేసుకుంటాము.`,
-    pa: `😐 **ਕਿਸੇ ਅਸਲ ਵਿਅਕਤੀ ਨਾਲ ਗੱਲ ਕਰਨੀ ਹੈ?**\n\nਸਾਡੀ ਸਪੋਰਟ ਟੀਮ ਨਾਲ ਕਿਵੇਂ ਜੁੜੇ:\n\n📞 **ਫੋਨ:** [ਸਪੋਰਟ ਫੋਨ ਨੰਬਰ — ਉਦਾਹਰਣ 1800-XXXX-XXXX]\n   • ਸੋਮ-ਸ਼ਨਿਵਾਰ, ਸਵੇਰੇ 10 – ਸ਼ਾਮ 6 (IST)\n   • ਆਪਰੇਟਰ ਨੂੰ "PRAAMAN PORTAL ਸਪੋਰਟ" ਕਹੋ\n\n💬 **ਲਾਈਵ ਚੈੱਟ:**\n   • ਤੁਸੀਂ ਹੀ ਚੈੱਟ ਕਰ ਰਹੇ ਹੋ — ਇੱਥੇ ਸੁਨੇਹੇ ਜਾਰੀ ਰੱਖੋ ਅਤੇ ਇੱਕ ਸਪੋਰਟ ਐਜੰਟ ਜੁੜੇਗਾ\n   • ਜਾਂ ਡੈਸ਼ਬੋਰਡ > ਕੋਨਟੈਕਟ ਸਪੋਰਟ 'ਤੇ ਜਾਓ\n\n📧 **ਈਮੇਲ:** [support@praaman-portal.example]\n   • ਤੇਜ਼ ਨਾ ਹੋਣ ਵਾਲੀਆਂ ਸਮੱਸਿਆਵਾਂ ਲਈ\n   • 24 ਘੰਟਿਆਂ ਦੇ ਭੀਤਰ ਜਵਾਬ\n\n👉 *ਸਿਰਫ਼ ਦੱਸੋ ਕੀ ਚਾਹੀਦਾ ਹੈ, ਮੈਂ ਜੋੜ ਦੇਵਾਂਗਾ।* ਤੁਸੀਂ ਆਪਣੀ ਆਪਣੀ ਭਾਸ਼ਾ ਵਿੱਚ ਇੱਥੇ ਚੈੱਟ ਕਰਦੇ ਰਹਿ ਸਕਦੇ ਹੋ — ਅਸੀਂ ਹਿੰਦੀ, ਮਰਾਠੀ, ਤਾਮਿல, ਪੰਜਾਬੀ, ਅਤੇ ગુજરਾતી ਸਮਝਦੇ ਹਾਂ।`,
-    gu: `😐 **કોઈ વાસ્તવિક વ્યક્તિ સાથે વાત કરવી છે?**\n\nઅમારી સપોર્ટ ટીમ સાથે કેવી રીતે જોડાવશો:\n\n📞 **ફોન:** [સપોર્ટ ફોન નંબર — ઉદાહરણ 1800-XXXX-XXXX]\n   • સોમ-શનિવાર, સવારે 10 – સાંજે 6 (IST)\n   • ઓપરેટરને "PRAAMAN PORTAL સપોર્ટ" કહો\n\n💬 **લાઈવ ચેટ:**\n   • તમે પહેલેથી ચેટ કરી રહ્યા છો — અહીં સંદેશ જારી રાખો અને એક સપોર્ટ એજન્ટ જોડાશે\n   • અથવા ડેશબોર્ડ > કન્ટેક્ટ સપોર્ટ પર જાઓ\n\n📧 **ઇમેલ:** [support@praaman-portal.example]\n   • અતિવેગિત નથી તેવી સમસ્યાઓ માટે\n   • 24 કલાકની અંદર જવાબ\n\n👉 *ફક્ત કહો કે શું જોઈએ છે, હું જોડશું. તમે પોતાની પોતાની ભાષામાં અહીં ચેટ જારી રાખી શકો છો — અમે હિંદી, મરાઠી, તમિલ, ગુજરાતી સમજીએ છીએ.`,
-  };
-
-  return {
-    text: card[lang] || card.en,
-    lang,
-    suggestions: chiplistForIntent('contact_person', lang),
-  };
-}
-
-// Citizen Personal Profile Help (NOT schemes & services)
-function respondProfileHelp(lang, ctx) {
-  const userName = ctx?.user?.name || 'Citizen';
-  return {
-    text: `👤 **Your Personal Citizen Profile Guide**
-
-Your **Citizen Profile** represents your complete, verified personal identity across all integrated government departments. It contains everything about you — establishing who you are, your family background, residence, economic status, education, and banking records.
-
-📋 **What your personal profile contains (The 10 Sections):**
-1. **Basic Personal Information:** Your full legal name, name as per government ID, date of birth, gender, nationality, marital status, preferred language, profile photograph, and OTP-verified mobile number and email address.
-2. **Identity & Aadhaar:** Aadhaar number (masked), PAN or Government ID with checksum authentication for verified citizen status.
-3. **Address & Residence:** Your complete residential address (House/Flat, Street, Village/Town, District, State, and 6-digit PIN code) used for domicile eligibility.
-4. **Family Details:** Father's, Mother's, and Guardian's full names, locations, and occupations for household-level entitlement verification.
-5. **Education & Qualifications:** Highest education level, school/college/university, passing year, and roll number.
-6. **Employment & Livelihood:** Current employment status, organization, job role, or student enrollment details.
-7. **Bank Details:** Account holder name, Bank name, Account number, and IFSC code (essential for Direct Benefit Transfer DBT subsidies).
-8. **Document Vault:** Secure encrypted vault holding your identity proofs, caste/income certificates, and marksheets.
-9. **Emergency Contacts:** Primary emergency contact name, relationship, and contact number.
-10. **Data Privacy & Encryption (DPDP Act):** All sensitive fields are encrypted client-side using AES-256-GCM before saving to the database. You hold full consent control over which departments can access your profile.
-
----
-
-**Would you like me to update your profile?**
-Choose how you would like to proceed:
-• **Upload JSON:** Instantly upload your profile data in JSON format for automated validation and encryption.
-• **Update Manually:** Open the comprehensive 10-step Citizen Verification Form (Step 1 to 10) directly inside this chat.`,
-    isProfileGuide: true,
-    suggestions: [
-      { label: '📂 Upload JSON', intent: 'upload_profile_json' },
-      { label: '📝 Update Manually (10-Step Form)', intent: 'manual_profile_update' },
-      { label: '👤 View Current Profile', intent: 'view_profile' },
-    ],
-  };
-}
-
-function respondManualProfileForm(lang) {
-  return {
-    text: `Here is your official **10-Step Citizen Master Profile Form** fitted directly into Praaman AI.
-You can review, edit, and fill out each section step-by-step (Personal, Identity, Address, Family, Education, Employment, Bank, Documents, Emergency, and Consent). All information is encrypted with AES-256 and will synchronize with your official profile immediately.`,
-    isProfileFormMessage: true,
-    showInlineForm: true,
-    suggestions: [
-      { label: '📂 Upload JSON Instead', intent: 'upload_profile_json' },
-      { label: '👤 View Current Profile', intent: 'view_profile' },
-    ],
-  };
-}
-
-// ===========================================================================
-// 4. INTENT ROUTER
+// 6. INTENT MATCHING (WHOLE APP + FORMS + MIDDLEWARE COMMANDS)
 // ===========================================================================
 
 function matchIntent(msg) {
   const lower = trimLower(msg);
+  if (!lower) return 'greet';
 
-  if (lower === 'help' || lower.startsWith('help ') || lower === 'helpme' || lower === 'help me')
-    return 'help';
+  if (lower === 'help' || lower.startsWith('help ') || lower === 'help me') return 'help';
+  if (/^(hi|hello|hey|namaste|namaskar|vanakkam|sat sri akal)\b/i.test(lower)) return 'greet';
+  if (/\b(thanks|thank you|dhanyavad|nandri)\b/i.test(lower)) return 'thanks';
 
-  // greetings
-  if (/\b(hi|hello|hey|greetings|namaste|namaskar|vanakkam|sat sri akal|namaste|namasfte)\b/i.test(msg))
-    return 'greet';
-
-  // thanks
-  if (/\b(thanks|thank you|thank|dhanyavad|nandri|dhannvad|dhanyava|dhanyavad|sugnkar|dhanyed|dhanyavaad)\b/i.test(msg))
-    return 'thanks';
-
-  // contact person
-  if (/\b(contact me|talk to me|talk with me|talk to a person|get me a person|human|support person|contact support|speak to someone|talk to human|real person|agent|live agent|call me support|person help|human help|talk to agent|need a person)\b/i.test(msg))
-    return 'contact_person';
-
-  if (/\b(call me|phone me|ring me|call me back|i want a call|can you call me|phone support|call support)\b/i.test(msg))
-    return 'contact_call';
-
-  if (/\b(email me|mail me|email support|write to me|send email|email me please|email help)\b/i.test(msg))
-    return 'contact_email';
-
-  if (/\b(chat with me|chat now|live chat|continue chat|keep chatting|chat support)\b/i.test(msg))
-    return 'contact_chat';
-
-  if (/\b(back to talk|back to chat|back to ai|back to assistant|go back)\b/i.test(msg))
-    return 'back_to_ai';
-
-  // application status
-  if (/\b(application status|my application|status of my|apply status|track my|track application|application track|check status|application check|app status|my app status|current status|application current)\b/i.test(msg))
-    return 'check_application_status';
-
-  // schemes
-  if (/\b(scheme|schemes|all schemes|list schemes|show schemes|available schemes|scheme list|mudra|pension|sukanya|ayushman|pm kisan|pm-kisan|pmay|pmaay|p-may|prime minister|prime minister scheme|govt scheme|government scheme|central scheme|state scheme)\b/i.test(msg))
-    return 'list_schemes';
-
-  if (/\b(pm kisan|pm-kisan|prime minister kisan|samman nidhi|kisan|samman)\b/i.test(msg))
-    return 'explain_scheme';
-
-  if (/\b(ayushman|ayushman bharat|pm-jay|pm jay|jay scheme|health scheme|health cover|health insurance)\b/i.test(msg))
-    return 'explain_scheme';
-
-  if (/\b(pmay|p-may|prime minister avas|pm awas|affordable housing|housing scheme|home scheme|house scheme|pradhan mantri awas|pradhan mantri avas)\b/i.test(msg))
-    return 'explain_scheme';
-
-  if (/\b(mudra|standup india|standup|stand-up india|stand up india|startup india|startup|sidbi|mudra loan)\b/i.test(msg))
-    return 'explain_scheme';
-
-  if (/\b(pension|old age pension|widow pension|disability pension|pension scheme|senior citizen|senior citizen scheme)\b/i.test(msg))
-    return 'explain_scheme';
-
-  if (/\b(sukanya|sukanya samriddhi|girl child|girl child scheme|beti|dhan|beti bachao|beti padhao)\b/i.test(msg))
-    return 'explain_scheme';
-
-  // identity verification
-  if (/\b(aadhaar|adhar|aadhaar verify|adhar verify|pan verify|pan card|pan number|verify pan|pancard|pan verification|kyc|ekyc|e-kyc|know your customer|identity|verify identity|identity verification)\b/i.test(msg))
-    return 'verify_identity';
-
-  // documents
-  if (/\b(document|documents|required docs|doc requirement|docs needed|what documents|upload document|upload docs|document upload|attach document|document list|file upload|pdf|scan document|document missing|document not|upload failed|upload fail|document issue|missing document)\b/i.test(msg))
-    return 'documents_required';
-
-  // password
-  if (/\b(password|forgot password|reset password|change password|password forgot|password reset|password change|forgot my password|recover password|password recovery|new password|set password)\b/i.test(msg))
-    return 'password_help';
-
-  // login
-  if (/\b(login|log in|sign in|logging in|unable to login|cannot login|login issue|login problem|cannot log in|login not|login fail|login failed|login error|login page|login help|account locked|account lock|locked out|logged out|logout|sign in issue|signin|sign in problem)\b/i.test(msg))
-    return 'login';
-
-  // data save
-  if (/\b(data not saving|data not saved|save not working|save issue|save failed|save error|not saving|not saved|data doesn't save|data not saving|data save fail|data save issue|save not|save issue|save fail|save error|saving problem|saving error|data not save|data not be saved|error while saving|error in saving|problem in saving|while saving|saving issue)\b/i.test(msg))
-    return 'data_save';
-
-  // UI broken
-  if (/\b(something not working|something broken|not working|ui broken|broken ui|ui issue|user interface|interface issue|button not|button doesn't|button not responding|button not working|button issue|feature not working|feature broken|screen broken|page broken|display broken|show broken|not displaying|not showing|not visible|blank page|white screen|white blank|blank white|empty page|nothing showing|page empty|screen empty|app not working|app broken|crash|crashes|crash issue|crashing|freezing|frozen|freeze|hangs|hanging|unresponsive|not loading|load not|loading issue|loading problem|load fail|not load|load error|load slow|slow load|loading slow|page load|page not load|page loading|website not working|website broken|site issue|site problem|website issue|website problem|site down)\b/i.test(msg))
-    return 'ui_broken';
-
-  // network
-  if (/\b(offline|no internet|internet not|internet down|network|network issue|network problem|network error|wifi not|wifi down|wifi issue|data connection|connection issue|connection error|no connection|disconnected|connection slow|slow internet|slow network|connectivity|connectivity issue|connectivity problem|connection not|no signal|signal issue|signal problem|server error|server down|server issue|service down|unavailable|timeout|request timeout|fetch error|fetch failed|fetch issue|data fetch|fetch data|fetching|fetch not|not fetching|fetched|data loading|loading data|not loading|load not|not loaded|loaded|loading slow)\b/i.test(msg))
-    return 'network';
-
-  // OTP
-  if (/\b(otp|one time password|one-time password|otp not|otp not receive|otp not received|otp not getting|not getting otp|otp not come|otp not arrive|otp not sending|otp not send|otp not sent|otp not working|otp issue|otp problem|otp error|otp fail|otp failed|otp delivery|otp not deliver|otp not receiving|otp not%|not otp|without otp|no otp|missing otp|otp code|otp sms|otp message|otp mail|otp email)\b/i.test(msg))
-    return 'otp';
-
-  // eligibility
-  if (/\b(eligib|eligible|eligibity|eligibility|eligible for|eligibility criteria|criteria|who eligible|who is eligible|qualify|qualification|qualify for|am i eligible|eligible for scheme|which scheme i eligible|scheme eligible|scheme eligib|eligib for scheme|scheme i can apply|which scheme i|scheme for me|scheme for my|can i apply|can apply|can i get|can i receive|can i get scheme|can i get benefit|can i get money|can i get help|can i get support)\b/i.test(msg))
-    return 'eligibility';
-
-  // manual profile form intent (fit 10-step form directly in chat)
+  // Command-driven department data transfer (Site A -> Site B / Linked Department fetch)
   if (
-    /\b(manual|manually|10-step|10 step|open form|show form|profile form|fill form|update manually|edit manually|open profile form|start form)\b/i.test(msg)
+    /\b(transfer|send|share|bridge|push|pull|fetch|sync)\b.*\b(data|profile|details|info|record|document|aadhaar|education|bank)\b.*\b(to|with|for|from|department|dept|health|scholarship|education|revenue|utility|uidai|mahaonline|pm-?kisan|site b)\b/i.test(lower) ||
+    /\b(health|scholarship|education|revenue|utility|uidai|mahaonline|pm-?kisan)\b.*\b(fetch|pull|get|receive|transfer)\b/i.test(lower) ||
+    /\b(site a to site b|site a|site b|linked department)\b/i.test(lower)
+  ) {
+    return 'data_transfer_command';
+  }
+
+  if (/\b(api key|middleware|apikey|token|x-praaman-api-key|prm_gw)\b/i.test(lower)) {
+    return 'api_key_help';
+  }
+
+  // Form / Application filling guidance
+  if (
+    /\b(manual|10-step|10 step|open form|show form|open profile form)\b/i.test(lower)
   ) {
     return 'manual_profile_update';
   }
-
-  // personal profile (not schemes & services)
   if (
-    /\b(profile|my profile|update profile|update my profile|edit profile|change profile|profile update|profile details|personal profile|citizen profile|personal details|how do i update my profile|how do i update profile|update personal|edit personal|update my details|update personal details)\b/i.test(msg)
-  )
-    return 'profile_help';
+    /\b(guide|help|how to|fill|complete|missing|step|apply|application form|validate|ifsc|verhoeff|format)\b.*\b(form|application|profile|scheme|pm-?kisan|ayushman|pmay|pension|scholarship|step)\b/i.test(lower) ||
+    /\b(how do i apply|how to apply|fill my form|guide me)\b/i.test(lower)
+  ) {
+    return 'form_guidance';
+  }
 
-  // general problem router
-  if (/\b(problem|issue|help me|i have a problem|i have issue|trouble|not working|can't|cannot|not able|unable|issue with|problem with|difficulty|troubled|stuck|stuck on|error|exception|failed|failure|fault|defect|not right|not correct|not good|not proper|not working|not functioning|not operating|not responding|not opening|not opening|not opening up|not open|not open up|not open up|not open up|page not|page not load|page not open)\b/i.test(msg))
-    return 'open_problem';
+  // Application status tracking
+  if (/\b(application status|my application|track my|track application|check status|app status)\b/i.test(lower)) {
+    return 'check_application_status';
+  }
 
+  // Specific scheme explanation
+  for (const s of schemesData) {
+    const tokens = [s.id.toLowerCase(), s.name.toLowerCase(), ...s.tags.map((t) => t.toLowerCase())];
+    if (tokens.some((t) => t.length > 3 && lower.includes(t))) {
+      return 'explain_scheme';
+    }
+  }
+  if (/\b(pm kisan|pm-kisan|ayushman|pm-jay|pmay|awas|mudra|pension|sukanya)\b/i.test(lower)) {
+    return 'explain_scheme';
+  }
+  if (/\b(scheme|schemes|eligib|benefit|welfare)\b/i.test(lower)) {
+    return /\beligib/i.test(lower) ? 'eligibility' : 'list_schemes';
+  }
+
+  // Identity / Aadhaar / DigiLocker / OTP
+  if (/\b(aadhaar|adhar|digilocker|meripehchaan|pan|kyc|ekyc|e-kyc|e-sign|esign|register|signup)\b/i.test(lower)) {
+    return 'verify_identity';
+  }
+  if (/\b(otp|one time password)\b/i.test(lower)) return 'otp';
+  if (/\b(document|documents|vault|upload|pdf|certificate)\b/i.test(lower)) return 'documents_required';
+  if (/\b(password|reset password|forgot)\b/i.test(lower)) return 'password_help';
+  if (/\b(login|log in|sign in|account)\b/i.test(lower)) return 'login';
+  if (/\b(contact|human|support|officer|grievance|call me|email me)\b/i.test(lower)) return 'contact_person';
+
+  // Whole-app module matching
+  for (const mod of APP_MODULES) {
+    if (mod.keywords.some((kw) => lower.includes(kw))) {
+      return `module:${mod.id}`;
+    }
+  }
+
+  return 'whole_app_qa';
+}
+
+// ===========================================================================
+// 7. HANDLERS (ALL MULTI-APPROACH)
+// ===========================================================================
+
+function detectTargetDepartmentFromText(msg = '') {
+  const lower = trimLower(msg);
+  for (const dept of LINKED_DEPARTMENTS) {
+    if (
+      lower.includes(dept.id) ||
+      lower.includes(dept.name.toLowerCase()) ||
+      (dept.id === 'scholarship' && lower.includes('scholar')) ||
+      (dept.id === 'health' && (lower.includes('health') || lower.includes('mohfw') || lower.includes('ayushman'))) ||
+      (dept.id === 'education' && lower.includes('educat')) ||
+      (dept.id === 'revenue' && (lower.includes('revenu') || lower.includes('income'))) ||
+      (dept.id === 'utility' && (lower.includes('util') || lower.includes('subsid'))) ||
+      (dept.id === 'pmkisan' && (lower.includes('kisan') || lower.includes('agri'))) ||
+      (dept.id === 'uidai' && (lower.includes('uidai') || lower.includes('aadhaar'))) ||
+      (dept.id === 'statedb' && (lower.includes('state') || lower.includes('maha')))
+    ) {
+      return dept;
+    }
+  }
   return null;
 }
 
-function handleIntent(intent, msg, ctx) {
-  const lang = detectLanguage(msg);
-  switch (intent) {
-    case 'greet':
-      return respondGreet(lang);
-    case 'thanks':
-      return respondThanks(lang);
-    case 'help':
-      return respondHelp(lang);
-    case 'contact_person':
-      return respondContactPerson(lang);
-    case 'contact_call':
-      return respondContactCall(lang);
-    case 'contact_email':
-      return respondContactEmail(lang);
-    case 'contact_chat':
-      return respondContactChat(lang);
-    case 'back_to_ai':
-      return respondBackToAI(lang);
-    case 'check_application_status': {
-      const apps = ctx.applications || applicationsData;
-      return respondStatus(apps, lang);
-    }
-    case 'list_schemes': {
-      const ids = Object.keys(SCHEME_BY_ID);
-      return {
-        text: `📋 **Government Schemes Available**:\n\n${ids.map((id) => `• ${SCHEME_BY_ID[id].name} — ${SCHEME_BY_ID[id].description.substring(0, 80)}...`).join('\n')}\n\nAsk me "tell me about [scheme name]" for details, or "check my application status" to track.`,
-        lang,
-        suggestions: chiplistForIntent('list_schemes', lang),
-      };
-    }
-    case 'explain_scheme': {
-      // pick the best matching scheme
-      const lower = trimLower(msg);
-      for (const s of schemesData) {
-        const keywords = [...s.name.toLowerCase().split(' '), s.id.toLowerCase(), ...s.tags.map((t) => t.toLowerCase())];
-        if (keywords.some((k) => lower.includes(k))) {
-          return respondScheme(s.id, lang);
-        }
-      }
-      // fallback — list schemes
-      return {
-        text: `I found some schemes. Try asking about one by name — e.g., "tell me about PM-KISAN" or "explain Ayushman Bharat".`,
-        lang,
-        suggestions: chiplistForIntent('list_schemes', lang),
-      };
-    }
-    case 'verify_identity':
-      return respondVerifyIdentity(lang);
-    case 'documents_required': {
-      // if a scheme is mentioned, filter to that scheme
-      const lower = trimLower(msg);
-      for (const s of schemesData) {
-        if (lower.includes(s.id.toLowerCase()) || lower.includes(s.name.toLowerCase())) {
-          return respondDocuments(s.id, lang);
-        }
-      }
-      return respondDocuments(null, lang);
-    }
-    case 'password_help':
-      return respondPassword(lang);
-    case 'login':
-      return respondLogin(lang);
-    case 'data_save':
-      return respondDataSave(lang);
-    case 'ui_broken':
-      return respondUIBroken(lang);
-    case 'network':
-      return respondNetwork(lang);
-    case 'otp':
-      return respondOTP(lang);
-    case 'eligibility':
-      return respondEligibility(lang);
-    case 'profile_help':
-      return respondProfileHelp(lang, ctx);
-    case 'manual_profile_update':
-      return respondManualProfileForm(lang);
-    case 'open_problem':
-      return respondOpenProblem(lang);
-    default:
-      return respondFallback(lang);
+function detectRequestedScopesFromText(msg = '', defaultScopes = ['basic', 'identity']) {
+  const lower = trimLower(msg);
+  const found = [];
+  if (/\b(basic|name|dob|personal)\b/.test(lower)) found.push('basic');
+  if (/\b(identity|aadhaar|pan|kyc|ekyc)\b/.test(lower)) found.push('identity');
+  if (/\b(address|location|pin|district)\b/.test(lower)) found.push('address');
+  if (/\b(family|father|mother)\b/.test(lower)) found.push('family');
+  if (/\b(education|academic|college|marks|degree)\b/.test(lower)) found.push('education');
+  if (/\b(employment|job|work|occupation)\b/.test(lower)) found.push('employment');
+  if (/\b(bank|ifsc|account|dbt)\b/.test(lower)) found.push('bank');
+  if (/\b(document|documents|vault|certificate)\b/.test(lower)) found.push('documents');
+  return found.length > 0 ? found : defaultScopes;
+}
+
+function respondFormGuidance(msg, lang, ctx) {
+  const { approach } = pickApproach('form_guidance', ctx);
+  const gaps = analyzeCitizenProfileGaps(ctx);
+  const userName = ctx?.user?.name || 'Citizen';
+
+  const matchedScheme = schemesData.find((s) => trimLower(msg).includes(s.name.toLowerCase().split(' ')[0]));
+  const schemeLabel = matchedScheme ? matchedScheme.name : 'any Government Scheme';
+  const targetRoute = matchedScheme ? `/dashboard/apply/${matchedScheme.id}` : '/dashboard/citizen-profile';
+
+  const missingSummary =
+    gaps.missing.length > 0
+      ? gaps.missing.slice(0, 4).map((m) => `**${m.label}** (${m.step})`).join(', ')
+      : 'All core profile fields look filled!';
+
+  const text = formatByApproach({
+    approach,
+    title: `Form & Application Guide (${schemeLabel})`,
+    checklist: [
+      `Your profile is currently **${gaps.pct}% complete** (${gaps.missing.length > 0 ? `Next up: ${missingSummary}` : 'Ready for 1-click Auto-Fill!'}).`,
+      `Open ${matchedScheme ? `**${matchedScheme.name}** application` : '**Citizen Profile**'} at \`${targetRoute}\`.`,
+      'Enter valid formats: **12-digit Aadhaar** (Verhoeff verified), **IFSC** (`SBIN0001234`), and **6-digit PIN**.',
+      'On scheme applications, click **"Fetch Entire Form from Profile"** so PRAAMAN auto-fills Steps 1–5 safely.',
+      'Upload documents (<5 MB PDF/JPG/PNG), tick the DPDP declaration, and submit.',
+    ],
+    conversational: `Hi **${userName}**! Let's make filling **${schemeLabel}** effortless. Right now your master profile is **${gaps.pct}% complete**${gaps.missing.length > 0 ? ` — you still need ${missingSummary}` : ''}. Once those are saved in your AES-256 Citizen Profile, every scheme application on PRAAMAN can **auto-fill in one click** using the *"Fetch Entire Form from Profile"* button, leaving only scheme-specific review for you!`,
+    quickCard: [
+      ['Profile Readiness', `${gaps.pct}% complete (${gaps.completed.length}/8 core checks)`],
+      ['Remaining Gaps', gaps.missing.length > 0 ? missingSummary : 'None — ready to apply'],
+      ['Key Validations', 'Aadhaar (12 digits, Verhoeff) · PAN (ABCDE1234F) · IFSC (AAAA0XXXXXX)'],
+      ['Fastest Path', `Click "Fetch Entire Form from Profile" inside ${targetRoute}`],
+    ],
+    proTips: [
+      `**Profile Readiness (${gaps.pct}% complete):** ${gaps.missing.length > 0 ? `Fill ${missingSummary} once, then every scheme form auto-populates in one click!` : 'All core fields are ready — click "Fetch Entire Form from Profile" inside the application.'}`,
+      '**Type "open form" here:** I can open the interactive 10-step Citizen Profile form right inside this chat window!',
+      '**JSON Import:** Have structured profile JSON? Paste or attach it in the AI Assistant workspace to populate all 10 steps immediately.',
+    ],
+  });
+
+  return {
+    text,
+    lang,
+    actionBtn: {
+      label: matchedScheme ? `Open ${matchedScheme.name} Form` : 'Open Citizen Profile Form',
+      to: targetRoute,
+    },
+    suggestions: chipsFor('form_guidance', lang),
+  };
+}
+
+function respondMiddlewareGuideSync(msg, lang, ctx) {
+  const { approach } = pickApproach('data_transfer_command', ctx);
+  const dept = detectTargetDepartmentFromText(msg);
+  const deptName = dept ? dept.name : 'Scholarship / Health / Education / UIDAI';
+
+  const text = formatByApproach({
+    approach,
+    title: `Middleware Data Bridge (Site A → Site B · ${deptName})`,
+    checklist: [
+      'PRAAMAN serves as the **Zero-Trust API-Key Middleware** between **Site A (Your Encrypted Vault)** and **Site B (Linked Department)**.',
+      `When you command *"Transfer my data to ${dept?.name || 'Health Department'}"*, PRAAMAN binds that department’s SHA-256 hashed **API Key** (\`X-Praaman-Api-Key\`).`,
+      'Only your **consented scopes** are extracted; raw Aadhaar digits, raw bank account numbers, and biometrics stay redacted.',
+      'The transfer is signed with SHA-256 and delivered to Site B (`/mock-b`) while logging an entry in your Audit Log.',
+    ],
+    conversational: `Think of PRAAMAN as a secure tollgate between **Site A (your Citizen Vault)** and **Site B (${deptName})**. Linked departments cannot freely read your database — they present a scoped **API Key** (` + '`prm_gw_...`' + `) and only fetch the exact fields you command and consent to share.`,
+    quickCard: [
+      ['Middleware Role', 'API-Key Authenticated DPDP Data Broker'],
+      ['Target Departments', LINKED_DEPARTMENTS.map((d) => d.name).slice(0, 5).join(', ')],
+      ['Always Redacted', 'Raw Aadhaar, Raw Bank Account, Biometrics'],
+      ['Command Example', '"Transfer my basic and education data to Scholarship Department"'],
+    ],
+    proTips: [
+      'Specify exact fields in your command — e.g., *"Share only basic and address data with Health Department"*.',
+      'Linked departments can also pull your consented record via `/mock-c` using their issued API Key.',
+      'You can revoke any department’s consent at any time under **Data Transfer > Active Consents**.',
+    ],
+  });
+
+  return {
+    text,
+    lang,
+    actionBtn: { label: 'Open Data Transfer Wizard', to: '/dashboard/data-transfer' },
+    suggestions: chipsFor('data_transfer_command', lang),
+  };
+}
+
+function respondWholeAppTopic(intent, msg, lang, ctx) {
+  const userName = ctx?.user?.name || 'Citizen';
+  const { approach, variantIndex } = pickApproach(intent, ctx);
+
+  if (intent === 'greet') {
+    const pool = GREETINGS_BY_APPROACH[lang] || GREETINGS_BY_APPROACH.en;
+    const fn = pool[variantIndex % pool.length];
+    return {
+      text: fn(userName),
+      lang,
+      suggestions: chipsFor('greet', lang),
+    };
   }
+
+  if (intent === 'thanks') {
+    const replies = [
+      `You're very welcome, **${userName}**! Need help with a form, scheme check, or department transfer next?`,
+      `Glad to help, **${userName}**! I'm right here whenever you want to track applications or send verified data.`,
+      `Anytime, **${userName}**! Feel free to test a direct command like *"What's missing in my profile?"* whenever you're ready.`,
+    ];
+    return {
+      text: replies[variantIndex % replies.length],
+      lang,
+      suggestions: chipsFor('greet', lang),
+    };
+  }
+
+  if (intent === 'help') {
+    return {
+      text: formatByApproach({
+        approach,
+        title: 'Everything PRAAMAN AI Can Do For You',
+        checklist: [
+          '**Fill Forms & Applications:** Ask *"Guide me through PM-KISAN form"* or *"What is missing in my profile?"*.',
+          '**Transfer Data (Site A → Site B):** Command *"Transfer my basic and education data to Scholarship Department"*.',
+          '**Track Applications & Benefits:** Ask *"Check my application status"* or *"Explain Ayushman Bharat"*.',
+          '**Real-Time e-KYC & Security:** Ask *"How do I register with Aadhaar or DigiLocker?"* or *"How do API keys protect my data?"*.',
+        ],
+        conversational: `Hey **${userName}**! I know the entire PRAAMAN platform — from your 10-step encrypted Citizen Profile and Virtual ID Card to Scheme Auto-Fill and API-key department transfers. Ask me anything in plain language or pick a shortcut below!`,
+        quickCard: [
+          ['App Sections Covered', 'Profile, Schemes, Apply Form, Tracking, Benefits, Data Transfer, ID Card, Audit Log'],
+          ['Languages', 'English, हिन्दी, मराठी, தமிழ், తెలుగు, ਪੰਜਾਬੀ, ગુજરાતી'],
+          ['Live Commands', 'Form guidance + Direct department data transfer'],
+        ],
+        proTips: [
+          'Ask the same question twice if you want a **summary card**, **checklist**, or **pro-tip view** — I adapt my response style automatically!',
+          'Use Voice Input (mic icon) or Listen (speaker icon) for hands-free assistance.',
+        ],
+      }),
+      lang,
+      suggestions: chipsFor('help', lang),
+    };
+  }
+
+  if (intent === 'check_application_status') {
+    const apps = ctx.applications && ctx.applications.length > 0 ? ctx.applications : applicationsData;
+    const lines = apps.map((a) => {
+      const icon = a.status === 'Approved' ? '✅' : a.status === 'Pending' ? '⏳' : a.status === 'Rejected' ? '❌' : '📄';
+      return `${icon} **${a.schemeName || a.name}** — ${a.status}`;
+    });
+    const text = formatByApproach({
+      approach,
+      title: `Application Status (${apps.length} Records)`,
+      checklist: apps.map((a) => `**${a.schemeName || a.name}**: Current status is **${a.status}** (Track full timeline at \`/dashboard/applications\`).`),
+      conversational: `Here is where your applications stand right now, **${userName}**:\n\n${lines.join('\n')}\n\nClick into **Applications** to view document verification steps or officer remarks.`,
+      quickCard: [
+        ['Total Applications', String(apps.length)],
+        ['Approved', String(apps.filter((a) => a.status === 'Approved').length)],
+        ['In Progress / Pending', String(apps.filter((a) => a.status !== 'Approved' && a.status !== 'Rejected').length)],
+        ['Workspace', '`/dashboard/applications`'],
+      ],
+      proTips: [
+        'Keep your **Aadhaar e-KYC** and **Bank IFSC** verified in Citizen Profile to avoid SLA delays during officer review.',
+        ...lines.slice(0, 3),
+      ],
+    });
+    return {
+      text,
+      lang,
+      actionBtn: { label: 'Open Applications Tracker', to: '/dashboard/applications' },
+      suggestions: chipsFor('check_application_status', lang),
+    };
+  }
+
+  if (intent === 'list_schemes' || intent === 'eligibility') {
+    const topSchemes = schemesData.slice(0, 6);
+    const deptNameOf = (sc) => sc.department?.name || sc.department || 'Government of India';
+    const text = formatByApproach({
+      approach,
+      title: intent === 'eligibility' ? 'Scheme Eligibility & Recommendations' : 'Available Government Welfare Schemes',
+      checklist: topSchemes.map((s) => `**${s.name}** (${deptNameOf(s)}) — ${s.description.slice(0, 95)}…`),
+      conversational: `**${userName}**, PRAAMAN integrates ${schemesData.length} central & state schemes. Popular options include **${topSchemes[0]?.name}**, **${topSchemes[1]?.name}**, and **${topSchemes[2]?.name}**. Ask me about any scheme by name for eligibility, documents, and 1-click application guidance!`,
+      quickCard: topSchemes.slice(0, 4).map((s) => [s.name, `${deptNameOf(s)} · Apply via /dashboard/apply/${s.id}`]),
+      proTips: [
+        'Complete your **Citizen Profile** first so eligibility & form auto-fill match your income, age, and category automatically.',
+        `Top picks: ${topSchemes.slice(0, 4).map((s) => s.name).join(' · ')}`,
+      ],
+    });
+    return {
+      text,
+      lang,
+      actionBtn: { label: 'Explore All Schemes', to: '/dashboard/schemes' },
+      suggestions: chipsFor('list_schemes', lang),
+    };
+  }
+
+  if (intent === 'explain_scheme') {
+    const lower = trimLower(msg);
+    const s =
+      (ctx.schemeId && SCHEME_BY_ID[ctx.schemeId]) ||
+      schemesData.find((sc) =>
+        [sc.id.toLowerCase(), ...sc.name.toLowerCase().split(' '), ...sc.tags.map((t) => t.toLowerCase())].some(
+          (kw) => kw.length > 2 && lower.includes(kw)
+        )
+      ) ||
+      schemesData[0];
+
+    const deptLabel = s.department?.name || s.department || 'Government of India';
+    const catLabel = s.subcategory?.name || s.category || 'Welfare';
+
+    const text = formatByApproach({
+      approach,
+      title: s.name,
+      checklist: [
+        `**Department:** ${deptLabel} (${catLabel})`,
+        `**Overview:** ${s.description}`,
+        '**Prepare:** Aadhaar (e-KYC verified), Bank Account with IFSC, and scheme-specific certificates.',
+        `**Apply:** Open \`/dashboard/apply/${s.id}\` and click **"Fetch Entire Form from Profile"** to auto-fill.`,
+      ],
+      conversational: `**${s.name}** is administered by **${deptLabel}**. ${s.description} When you're ready, open \`/dashboard/apply/${s.id}\` — I can walk you through every step or auto-fill your saved Citizen Profile fields!`,
+      quickCard: [
+        ['Scheme ID', s.id],
+        ['Ministry / Dept', deptLabel],
+        ['Category', catLabel],
+        ['Tags', (s.tags || []).join(', ')],
+        ['Direct Apply Route', `/dashboard/apply/${s.id}`],
+      ],
+      proTips: [
+        `Have your **Citizen Profile** verified before opening \`/dashboard/apply/${s.id}\` so Personal, Bank & Document fields populate automatically.`,
+        `Ask me *"What documents are needed for ${s.name}?"* or *"Guide me to fill ${s.name} form"*.`,
+      ],
+    });
+    return {
+      text,
+      lang,
+      actionBtn: { label: `Apply to ${s.name}`, to: `/dashboard/apply/${s.id}` },
+      suggestions: chipsFor('explain_scheme', lang),
+    };
+  }
+
+  if (intent === 'verify_identity' || intent === 'otp' || intent === 'login' || intent === 'password_help') {
+    const text = formatByApproach({
+      approach,
+      title: 'Aadhaar e-KYC, DigiLocker & Real-Time OTP Auth',
+      checklist: [
+        'On `/login` or `/register`, select **Citizen** and click **Sign in / Register with Aadhaar** or **DigiLocker**.',
+        'Switch between **Sign In** and **Register New Account** inside the modal.',
+        'Enter your **12-digit Aadhaar** (validated live with UIDAI Verhoeff checksum) + **Email** to receive a real-time 6-digit OTP.',
+        'Accept the **SHA-256 e-Sign Attestation** (and enter your 6-digit DigiLocker PIN if using DigiLocker) to sign in or register.',
+      ],
+      conversational: `You can **sign in OR register in real time** via **Aadhaar** or **DigiLocker** right on the Login page! Every OTP is generated cryptographically, sent live to your email, and paired with a SHA-256 e-Sign receipt so your identity is immediately verified across PRAAMAN.`,
+      quickCard: [
+        ['Supported Providers', 'UIDAI Aadhaar e-KYC · DigiLocker MeriPehchaan'],
+        ['Modes', 'Both Sign In & New Account Registration'],
+        ['Security', 'Verhoeff Checksum · 5-Min Live OTP · SHA-256 e-Sign'],
+        ['Password Reset', 'Use "Forgot password?" on /login or Profile > Security'],
+      ],
+      proTips: [
+        'If your 12-digit Aadhaar shows a Verhoeff mismatch, double-check the digits before requesting the OTP.',
+        'If an email OTP doesn’t arrive within 30 seconds, check Spam/Promotions and click **Resend**.',
+        'You can also link a permanent password during Aadhaar/DigiLocker registration.',
+      ],
+    });
+    return { text, lang, suggestions: chipsFor('verify_identity', lang) };
+  }
+
+  if (intent === 'api_key_help') {
+    const text = formatByApproach({
+      approach,
+      title: 'PRAAMAN Middleware & Scoped API Keys',
+      checklist: [
+        'Administrators create meaningful **Department API Keys** (`prm_gw_...`) bound to specific scopes (`basic`, `identity`, `address`, `education`, `bank`).',
+        'Only the **SHA-256 hash** is stored; incoming department requests are verified in constant time (`timingSafeEqual`).',
+        'When a citizen runs a command or approves a transfer, PRAAMAN brokers **Site A → Site B** delivery with zero raw PII leakage.',
+      ],
+      conversational: `Our middleware acts as a **zero-trust bridge** between your Citizen Vault (Site A) and external portals (Site B). Even with a valid API key, a department can ONLY fetch fields that fall inside **both** the API key's scopes AND your active DPDP consent!`,
+      quickCard: [
+        ['Auth Header', '`X-Praaman-Api-Key: prm_gw_...`'],
+        ['Key Storage', 'SHA-256 Hash + Masked Prefix (Raw shown once)'],
+        ['Site B Demo', '`/mock-b` (Push Receiver) · `/mock-c` (Dept Fetch)'],
+      ],
+      proTips: [
+        'Try typing: *"Transfer my basic and identity data to Health Department"* to see the middleware in action!',
+        'You can inspect or revoke any department consent anytime in `/dashboard/data-transfer`.',
+      ],
+    });
+    return {
+      text,
+      lang,
+      actionBtn: { label: 'Open Data Transfer Hub', to: '/dashboard/data-transfer' },
+      suggestions: chipsFor('api_key_help', lang),
+    };
+  }
+
+  if (intent === 'manual_profile_update') {
+    return {
+      text: `📝 Opening the interactive **10-Step Citizen Profile Form** right here! Fill any step, verify with OTP, and click Save — everything is AES-256-GCM encrypted before leaving your browser.`,
+      lang,
+      showInlineForm: true,
+      isProfileGuide: true,
+      suggestions: chipsFor('form_guidance', lang),
+    };
+  }
+
+  if (intent === 'documents_required') {
+    const text = formatByApproach({
+      approach,
+      title: 'Document Vault & Required Certificates',
+      checklist: [
+        'Identity Proof: Aadhaar Card or PAN Card (verified via e-KYC).',
+        'Address & Age Proof: Electricity Bill, Domicile, or Birth Certificate.',
+        'Financial & Eligibility: Bank Passbook (IFSC), Income Certificate, or Caste/Academic Certificates.',
+        'Upload PDF/JPG/PNG files (< 5 MB) in **Profile > Document Vault** (`/dashboard/profile`).',
+      ],
+      conversational: `Your **Document Vault** keeps your certificates encrypted and ready so scheme applications can attach them in one click without re-uploading every time.`,
+      quickCard: [
+        ['Accepted Formats', 'PDF, PNG, JPG, WEBP (up to 5 MB)'],
+        ['Security', 'Safe MIME validation + AES-256 encrypted metadata'],
+        ['Where to Upload', '`/dashboard/profile` (Document Vault tab) or Step 8 of Citizen Profile'],
+      ],
+      proTips: [
+        'If you signed in with **DigiLocker**, your consented e-Aadhaar & PAN records are linked automatically.',
+        'Never upload HTML/SVG files — PRAAMAN strictly blocks executable file types.',
+      ],
+    });
+    return {
+      text,
+      lang,
+      actionBtn: { label: 'Open Profile & Vault', to: '/dashboard/profile' },
+      suggestions: chipsFor('documents_required', lang),
+    };
+  }
+
+  if (intent.startsWith('module:')) {
+    const modId = intent.slice('module:'.length);
+    const mod = APP_MODULES.find((m) => m.id === modId) || APP_MODULES[0];
+    const text = formatByApproach({
+      approach,
+      title: mod.title,
+      checklist: mod.steps,
+      conversational: `${mod.summary} You can jump straight there via \`${mod.route}\` — let me know if you want a walkthrough of any field!`,
+      quickCard: [
+        ['Module', mod.title],
+        ['Route', mod.route],
+        ['Purpose', mod.summary],
+      ],
+      proTips: [
+        ...mod.steps.slice(0, 2),
+        `Shortcut: Use the button below to open **${mod.title}** directly.`,
+      ],
+    });
+    return {
+      text,
+      lang,
+      actionBtn: { label: `Open ${mod.title.split('(')[0].trim()}`, to: mod.route },
+      suggestions: chipsFor(intent, lang),
+    };
+  }
+
+  // Whole-app intelligent Q&A fallback (never a dull static "I didn't understand")
+  const text = formatByApproach({
+    approach,
+    title: 'PRAAMAN Citizen Guide',
+    checklist: [
+      '**Form & Profile Help:** Ask *"What is missing in my profile?"* or *"Guide me to fill PM-KISAN form"*.',
+      '**Department Data Transfer:** Command *"Transfer my basic and address data to Health Department"*.',
+      '**Track & Manage:** Ask *"Check my application status"*, *"Explain Ayushman Bharat"*, or *"How does Virtual ID Card work?"*.',
+    ],
+    conversational: `I’m here for everything across **PRAAMAN Portal**, **${userName}**! Whether you want step-by-step help filling a form, checking scheme eligibility, verifying Aadhaar/DigiLocker, or sending verified data from Site A to a linked department, just ask in plain words.`,
+    quickCard: [
+      ['Available Modules', 'Dashboard · Citizen Profile · Schemes · Apply · Data Transfer · ID Card · Audit Log'],
+      ['Try Asking', '"Help me fill a scheme application" or "Send my data to Scholarship Dept"'],
+      ['Supported Languages', 'English, Hindi, Marathi, Tamil, Telugu, Punjabi, Gujarati'],
+    ],
+    proTips: [
+      'Try typing **"Transfer my data to Health Department"** to trigger a real API-key middleware transfer.',
+      'Try typing **"Guide me to fill a form"** to inspect your live profile completion gaps.',
+    ],
+  });
+  return { text, lang, suggestions: chipsFor('greet', lang) };
 }
 
 // ===========================================================================
-// 5. EXPORTED FUNCTIONS
+// 8. EXPORTED ENTRY POINTS (SYNC + ASYNC COMMAND EXECUTION)
 // ===========================================================================
 
-/**
- * Main entry point: receive user message + context (user + applications),
- * return a response object { text, lang, suggestions }.
- */
 export function handleUserMessage(msg, ctx = {}) {
+  const lang = detectLanguage(msg);
   if (!msg || !String(msg).trim()) {
-    const lang = detectLanguage('') || 'en';
-    return respondGreet(lang);
+    return respondWholeAppTopic('greet', '', lang, ctx);
   }
 
   const intent = matchIntent(msg);
-  if (intent) {
-    return handleIntent(intent, msg, ctx);
+  if (intent === 'form_guidance') {
+    return respondFormGuidance(msg, lang, ctx);
   }
-
-  // Fallback: try language-based response
-  const lang = detectLanguage(msg);
-  return respondFallback(lang);
+  if (intent === 'data_transfer_command') {
+    return respondMiddlewareGuideSync(msg, lang, ctx);
+  }
+  return respondWholeAppTopic(intent, msg, lang, ctx);
 }
 
 /**
- * Quick command handler: used by suggestion chips.
- * Returns response object or null.
+ * Async entry point used by AI chat UIs to execute real middleware commands
+ * (e.g., Site A -> Site B transfers & linked department direct fetch on user command).
  */
+export async function handleUserMessageAsync(msg, ctx = {}) {
+  const lang = detectLanguage(msg);
+  if (!msg || !String(msg).trim()) {
+    return respondWholeAppTopic('greet', '', lang, ctx);
+  }
+
+  const intent = matchIntent(msg);
+  if (intent === 'data_transfer_command') {
+    const dept = detectTargetDepartmentFromText(msg);
+    const { approach } = pickApproach('data_transfer_command', ctx);
+
+    if (!dept) {
+      return respondMiddlewareGuideSync(msg, lang, ctx);
+    }
+
+    const uid = ctx.user?.uid;
+    if (!uid) {
+      return {
+        text: `🔐 Please sign in first so I can authenticate and transfer your verified data to **${dept.name}** using your consent & middleware API key.`,
+        lang,
+        actionBtn: { label: 'Sign In / Register', to: '/login' },
+        suggestions: chipsFor('data_transfer_command', lang),
+      };
+    }
+
+    try {
+      const requestedScopes = detectRequestedScopesFromText(msg, dept.defaultScopes);
+      const bridge = await resolveDepartmentBridge(dept.id);
+      const record = await executeMiddlewareTransfer({
+        citizenUid: uid,
+        citizenName: ctx.user?.name || ctx.user?.profile?.basic?.fullName || 'Citizen',
+        citizenProfile: ctx.user?.profile || {},
+        departmentId: dept.id,
+        requestedScopes,
+        direction: /\b(fetch|pull)\b/i.test(msg) ? 'pull' : 'push',
+      });
+
+      // Also persist consent & transfer in citizen's own Firestore/local ledger
+      try {
+        await backend.grantConsent(
+          uid,
+          {
+            id: dept.id,
+            name: dept.name,
+            purpose: `User-commanded AI Middleware Bridge (${record.direction})`,
+            duration: 'Command-scoped session (90 days)',
+            fieldLabels: Object.fromEntries(record.allowedFields.map((f) => [f, f])),
+          },
+          record.allowedFields
+        );
+        await backend.transferData(uid, {
+          department: { id: dept.id, name: dept.name },
+          fields: record.allowedFields,
+          snapshot: record.payloadPreview,
+        });
+      } catch {
+        // Non-blocking audit mirror
+      }
+
+      const text = formatByApproach({
+        approach,
+        title: `Middleware Transfer Complete → ${dept.name}`,
+        checklist: [
+          `**Transfer Reference:** \`${record.transferId}\` (${record.direction === 'pull' ? 'Department Direct Fetch' : 'Site A → Site B Push'})`,
+          `**Middleware API Key Used:** \`${bridge?.keyRecord?.keyPrefix || record.apiKeyPrefix}\``,
+          `**Consented Scopes Shared:** ${record.allowedFields.join(', ')}`,
+          `**Zero-Leakage Masked:** ${record.blockedFields.slice(0, 5).join(', ')}`,
+          `**SHA-256 Signature:** \`${record.signature.slice(0, 20)}…\``,
+        ],
+        conversational: `Done! On your command, PRAAMAN Middleware authenticated **${dept.name}** via API key \`${record.apiKeyPrefix}\`, verified your consent, and transmitted **${record.allowedFields.join(', ')}** to Site B (Reference: \`${record.transferId}\`). Sensitive fields (${record.blockedFields.slice(0, 3).join(', ')}) were strictly redacted.`,
+        quickCard: [
+          ['Status', 'Completed & Audit-Logged'],
+          ['Transfer ID', record.transferId],
+          ['Linked Department', dept.name],
+          ['API Key Prefix', record.apiKeyPrefix],
+          ['Shared Scopes', record.allowedFields.join(', ')],
+          ['Redacted', record.blockedFields.slice(0, 4).join(', ')],
+        ],
+        proTips: [
+          `Inspect this live delivery on **Site B (/mock-b)** or **Data Transfer (/dashboard/data-transfer)**.`,
+          `SHA-256 Digest: \`${record.signature.slice(0, 24)}…\` guarantees payload integrity.`,
+          'You can revoke this consent anytime under Active Consents.',
+        ],
+      });
+
+      return {
+        text,
+        lang,
+        transferRecord: record,
+        actionBtn: { label: 'View in Data Transfer', to: '/dashboard/data-transfer' },
+        suggestions: chipsFor('data_transfer_command', lang),
+      };
+    } catch (err) {
+      return {
+        text: `⚠️ Middleware transfer to **${dept.name}** could not complete: ${err?.message || 'Unknown error'}.`,
+        lang,
+        actionBtn: { label: 'Open Data Transfer Wizard', to: '/dashboard/data-transfer' },
+        suggestions: chipsFor('data_transfer_command', lang),
+      };
+    }
+  }
+
+  return handleUserMessage(msg, ctx);
+}
+
 export function handleQuickCommand(cmd, ctx = {}) {
   if (!cmd || typeof cmd !== 'string') return null;
   const trimmed = cmd.trim().toLowerCase();
 
-  // map quick-command labels to intents (without needing full message)
   const quickMap = {
-    'check_application_status': 'check_application_status',
-    'list_schemes': 'list_schemes',
-    'explain_scheme': 'explain_scheme',
-    'verify_identity': 'verify_identity',
-    'documents_required': 'documents_required',
-    'password_help': 'password_help',
-    'login': 'login',
-    'data_save': 'data_save',
-    'ui_broken': 'ui_broken',
-    'network': 'network',
-    'otp': 'otp',
-    'eligibility': 'eligibility',
-    'profile_help': 'profile_help',
-    'update_profile': 'profile_help',
-    'upload_profile_json': 'profile_help',
-    'manual_profile_update': 'manual_profile_update',
-    'view_profile': 'profile_help',
-    'contact_person': 'contact_person',
-    'contact_call': 'contact_call',
-    'contact_email': 'contact_email',
-    'contact_chat': 'contact_chat',
-    'back_to_ai': 'back_to_ai',
-    'open_problem': 'open_problem',
-    'help': 'help',
-    'greet': 'greet',
-    'thanks': 'thanks',
+    check_application_status: 'check_application_status',
+    list_schemes: 'list_schemes',
+    explain_scheme: 'explain_scheme',
+    verify_identity: 'verify_identity',
+    documents_required: 'documents_required',
+    password_help: 'password_help',
+    login: 'login',
+    eligibility: 'eligibility',
+    form_guidance: 'form_guidance',
+    data_transfer_command: 'data_transfer_command',
+    api_key_help: 'api_key_help',
+    manual_profile_update: 'manual_profile_update',
+    help: 'help',
+    greet: 'greet',
+    thanks: 'thanks',
   };
 
   const intent = quickMap[trimmed];
   if (!intent) return null;
 
-  // For explain_scheme chips, we need a schemeId — passed via ctx
-  const schemeId = ctx.schemeId || null;
-
-  // Build fake message for language detection (use 'en' as default)
-  const fakeMsg = intent === 'explain_scheme' && schemeId
-    ? `tell me about ${SCHEME_BY_ID[schemeId]?.name || schemeId}`
-    : trimmed;
+  const fakeMsg =
+    intent === 'explain_scheme' && ctx.schemeId
+      ? `tell me about ${SCHEME_BY_ID[ctx.schemeId]?.name || ctx.schemeId}`
+      : trimmed;
 
   const lang = detectLanguage(fakeMsg) || 'en';
-
-  // Build context for handleIntent
-  const intentCtx = { ...ctx };
-  if (intent === 'explain_scheme' && schemeId) {
-    intentCtx.schemeId = schemeId;
-  }
-
-  return handleIntent(intent, fakeMsg, intentCtx);
+  if (intent === 'form_guidance') return respondFormGuidance(fakeMsg, lang, ctx);
+  if (intent === 'data_transfer_command') return respondMiddlewareGuideSync(fakeMsg, lang, ctx);
+  return respondWholeAppTopic(intent, fakeMsg, lang, ctx);
 }

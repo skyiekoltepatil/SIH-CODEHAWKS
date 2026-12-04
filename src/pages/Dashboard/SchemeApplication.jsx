@@ -7,6 +7,10 @@ import { schemesData } from '../../data';
 
 import { uploadDocument } from '../../utils/fileUpload';
 import { encryptApplication, decryptProfile } from '../../utils/secureVault';
+import {
+  upsertTopApplication,
+  appendAuditLogRecord,
+} from '../../services/firestoreDatabase';
 import './SchemeApplication.css';
 
 export default function SchemeApplication() {
@@ -544,10 +548,23 @@ export default function SchemeApplication() {
 
       // Sensitive fields (Aadhaar, phone, bank account) are encrypted client-side before storage
       const savedApplication = await encryptApplication(applicationData, user.uid);
-      await addDoc(collection(db, 'users', user.uid, 'applications'), savedApplication);
+      const createdAppRef = await addDoc(collection(db, 'users', user.uid, 'applications'), savedApplication);
 
-      // Consent + encryption are recorded in the user's Data Access History
-      await addDoc(collection(db, 'users', user.uid, 'dataAccessHistory'), {
+      // Mirror canonical application reference into top-level applications/{appId}
+      const canonicalAppId = savedApplication.appId || createdAppRef.id;
+      upsertTopApplication(canonicalAppId, {
+        appId: canonicalAppId,
+        citizenUid: user.uid,
+        citizenName: formData.firstName ? `${formData.firstName} ${formData.lastName || ''}`.trim() : user.name || 'Citizen',
+        citizenAppPath: `users/${user.uid}/applications/${createdAppRef.id}`,
+        schemeId,
+        schemeName: scheme.name,
+        department: scheme.department || scheme.ministry || 'Government of India',
+        status: savedApplication.status || 'Pending',
+        submittedAt: savedApplication.dateApplied || new Date().toISOString(),
+      }).catch(() => {});
+
+      const historyPayload = {
         department: scheme.name,
         departmentId: schemeId,
         requested: 'Application data (Aadhaar & bank fields encrypted, AES-256-GCM)',
@@ -555,7 +572,20 @@ export default function SchemeApplication() {
         status: 'Authorized',
         type: 'consent-granted',
         createdAt: serverTimestamp(),
-      });
+      };
+
+      // Consent + encryption are recorded in both accessHistory & dataAccessHistory
+      await addDoc(collection(db, 'users', user.uid, 'dataAccessHistory'), historyPayload);
+      addDoc(collection(db, 'users', user.uid, 'accessHistory'), historyPayload).catch(() => {});
+      appendAuditLogRecord({
+        actor: user.name || user.email || 'Citizen',
+        actorUid: user.uid,
+        actorRole: 'citizen',
+        action: `Submitted ${scheme.name} application (${canonicalAppId})`,
+        target: 'Applications',
+        whatChanged: `New application created under ${scheme.name}`,
+        severity: 'Info',
+      }).catch(() => {});
 
       // Create a notification for the submission
       await addDoc(collection(db, 'users', user.uid, 'notifications'), {

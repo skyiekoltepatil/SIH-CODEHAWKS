@@ -1,23 +1,48 @@
 import React, { useEffect, useState } from 'react';
-import { db } from '../../firebase';
+import { db, auth } from '../../firebase';
 import { collection, onSnapshot, query, orderBy } from 'firebase/firestore';
+import { listSiteBInbox, verifyDepartmentApiKey } from '../../services/middlewareApi';
 import '../Dashboard/Profile.css'; // Re-use the existing form grid CSS
 
 const MockSite = ({ siteName, collectionName }) => {
   const [data, setData] = useState([]);
+  const [mwInbox, setMwInbox] = useState(() => listSiteBInbox());
+  const [apiKeyInput, setApiKeyInput] = useState('');
+  const [verifiedKey, setVerifiedKey] = useState(null);
+  const [keyError, setKeyError] = useState('');
 
   useEffect(() => {
+    if (!auth?.currentUser) return undefined;
     const q = query(collection(db, collectionName), orderBy('timestamp', 'desc'));
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      const docs = [];
-      snapshot.forEach((doc) => {
-        docs.push({ id: doc.id, ...doc.data() });
-      });
-      setData(docs);
-    });
+    const unsubscribe = onSnapshot(
+      q,
+      (snapshot) => {
+        const docs = [];
+        snapshot.forEach((doc) => {
+          docs.push({ id: doc.id, ...doc.data() });
+        });
+        setData(docs);
+      },
+      () => {
+        // Non-privileged users rely on their own scoped inbox
+      }
+    );
 
     return () => unsubscribe();
   }, [collectionName]);
+
+  const handleVerifyKey = async (e) => {
+    e.preventDefault();
+    setKeyError('');
+    const check = await verifyDepartmentApiKey(apiKeyInput, { requiredDirection: 'push' });
+    if (!check.valid) {
+      setVerifiedKey(null);
+      setKeyError(check.reason);
+      return;
+    }
+    setVerifiedKey(check.keyRecord);
+    setMwInbox(listSiteBInbox());
+  };
 
   return (
     <div
@@ -37,9 +62,91 @@ const MockSite = ({ siteName, collectionName }) => {
         >
           <i className="fa-solid fa-server" style={{ color: '#2563eb' }}></i> {siteName} Dashboard
         </h1>
-        <p style={{ color: '#64748b', marginBottom: '30px' }}>
-          This is a mock dashboard dynamically generated via Firestore (Route: /{collectionName}).
+        <p style={{ color: '#64748b', marginBottom: '20px' }}>
+          Site B Linked Department Receiver — Authenticated via PRAAMAN Middleware API Key (Route: /{collectionName}).
         </p>
+
+        <form
+          onSubmit={handleVerifyKey}
+          style={{
+            background: 'white',
+            border: '1px solid #cbd5e1',
+            borderRadius: '12px',
+            padding: '16px 20px',
+            marginBottom: '24px',
+            display: 'flex',
+            flexWrap: 'wrap',
+            gap: '10px',
+            alignItems: 'center',
+          }}
+        >
+          <input
+            type="password"
+            value={apiKeyInput}
+            onChange={(e) => setApiKeyInput(e.target.value)}
+            placeholder="Enter Department X-Praaman-Api-Key (prm_gw_...) to unlock Site B inbox"
+            style={{
+              flex: '1 1 280px',
+              padding: '10px 14px',
+              borderRadius: '8px',
+              border: '1px solid #cbd5e1',
+              fontFamily: 'monospace',
+              fontSize: '0.9rem',
+            }}
+          />
+          <button
+            type="submit"
+            style={{
+              background: '#0f172a',
+              color: 'white',
+              border: 'none',
+              borderRadius: '8px',
+              padding: '10px 18px',
+              fontWeight: 600,
+              cursor: 'pointer',
+            }}
+          >
+            Authenticate Gateway
+          </button>
+          {verifiedKey && (
+            <span style={{ color: '#166534', background: '#dcfce7', padding: '6px 12px', borderRadius: '999px', fontSize: '0.8rem', fontWeight: 700 }}>
+              Verified: {verifiedKey.departmentName} ({verifiedKey.scopes.join(', ')})
+            </span>
+          )}
+          {keyError && (
+            <span style={{ color: '#dc2626', fontSize: '0.85rem', fontWeight: 600 }}>{keyError}</span>
+          )}
+        </form>
+
+        {mwInbox.length > 0 && (
+          <div style={{ marginBottom: '28px' }}>
+            <h2 style={{ fontSize: '1.15rem', fontWeight: 700, color: '#0f172a', marginBottom: '12px' }}>
+              Live Middleware Payloads (Site A &rarr; Site B)
+            </h2>
+            {mwInbox.map((tx) => (
+              <div
+                key={tx.id}
+                style={{
+                  background: 'white',
+                  border: '1px solid #cbd5e1',
+                  borderRadius: '12px',
+                  padding: '18px',
+                  marginBottom: '14px',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', marginBottom: '10px' }}>
+                  <strong>{tx.citizenName} &rarr; {tx.targetDepartmentName}</strong>
+                  <span style={{ fontFamily: 'monospace', fontSize: '0.8rem', color: '#0369a1' }}>
+                    {tx.transferId} · Key: {tx.apiKeyPrefix}
+                  </span>
+                </div>
+                <pre style={{ background: '#f8fafc', padding: '12px', borderRadius: '8px', fontSize: '0.8rem', overflowX: 'auto' }}>
+                  {verifiedKey ? JSON.stringify(tx.payloadPreview, null, 2) : '🔒 Authenticate with your Department API Key above to inspect consented payload.'}
+                </pre>
+              </div>
+            ))}
+          </div>
+        )}
 
         {data.length === 0 ? (
           <div

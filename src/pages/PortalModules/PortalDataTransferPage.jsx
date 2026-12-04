@@ -30,6 +30,7 @@ import {
 } from 'lucide-react';
 import { AuthContext } from '../../context/AuthContext';
 import { usePortalOps } from '../../context/PortalOpsContext';
+import { LINKED_DEPARTMENTS, MIDDLEWARE_SCOPES } from '../../services/middlewareApi';
 import { AreaSparkline, useSparklineHover } from '../../components/ui/charts';
 import praamanIcon from '../../assets/praaman-icon.png';
 import indiaEmblem from '../../assets/emblem-of-india.svg';
@@ -690,99 +691,7 @@ function CrypMeshVisualizer({
   );
 }
 
-const SEEDED_EXTRA_TRANSFERS = [
-  {
-    id: 'TRF-2026-9924',
-    citizenName: 'Neha More',
-    sourcePortal: 'PRAAMAN Master Vault',
-    targetPortal: 'State DB (MahaOnline)',
-    consentToken: 'tok_mhdb_dpdp_9924n',
-    allowedFields: ['address', 'mobile', 'rationCardNo'],
-    blockedFields: ['rationCardNo', 'bankAccount'],
-    timestamp: '26 Nov 2026 · 04:28 PM',
-    signature: '9c4e18b2a7d103c4e5f6a7b8c9d0e1f2',
-    status: 'In Progress',
-    periodBucket: '7d',
-  },
-  {
-    id: 'TRF-2026-9925',
-    citizenName: 'Amol Kale',
-    sourcePortal: 'PRAAMAN Master Vault',
-    targetPortal: 'UIDAI (Aadhaar)',
-    consentToken: 'tok_uidai_dpdp_9925k',
-    allowedFields: ['fullName', 'aadhaarLast4', 'gender'],
-    blockedFields: ['biometric', 'photo'],
-    timestamp: '26 Nov 2026 · 03:11 PM',
-    signature: '5f1a82e0c4d97b63a2e1f0d9c8b7a654',
-    status: 'Failed',
-    periodBucket: '7d',
-  },
-  {
-    id: 'TRF-2026-9926',
-    citizenName: 'Madhavrao Shinde',
-    sourcePortal: 'PRAAMAN Master Vault',
-    targetPortal: 'MoHFW (Health)',
-    consentToken: 'tok_mohfw_dpdp_9926m',
-    allowedFields: ['fullName', 'ageProof', 'bplCategory'],
-    blockedFields: ['bankAccount', 'income'],
-    timestamp: '25 Nov 2026 · 02:18 PM',
-    signature: '3d8b41c7e9a20f14b6c8d0e2f4a6b8c0',
-    status: 'Completed',
-    periodBucket: '7d',
-  },
-  {
-    id: 'TRF-2026-9927',
-    citizenName: 'Kavita Deshpande',
-    sourcePortal: 'PRAAMAN Master Vault',
-    targetPortal: 'MoSP (Welfare)',
-    consentToken: 'tok_mosp_dpdp_9927v',
-    allowedFields: ['fullName', 'pensionId', 'dob'],
-    blockedFields: ['biometric', 'casteCertificate'],
-    timestamp: '24 Nov 2026 · 11:45 AM',
-    signature: 'a71e09c3b5d42f88c1e3a5b7d9f01234',
-    status: 'Completed',
-    periodBucket: '7d',
-  },
-  {
-    id: 'TRF-2026-9928',
-    citizenName: 'Prakash Jadhav',
-    sourcePortal: 'PRAAMAN Master Vault',
-    targetPortal: 'State DB (MahaOnline)',
-    consentToken: 'tok_mhdb_dpdp_9928p',
-    allowedFields: ['fullName', 'domicileCert', 'district'],
-    blockedFields: ['bankAccount', 'medicalHistory'],
-    timestamp: '19 Nov 2026 · 04:05 PM',
-    signature: '8e2d64b1f0c93a77d2e4f6a8b0c2d4e6',
-    status: 'Completed',
-    periodBucket: '30d',
-  },
-  {
-    id: 'TRF-2026-9929',
-    citizenName: 'Anjali Kulkarni',
-    sourcePortal: 'PRAAMAN Master Vault',
-    targetPortal: 'UIDAI (Aadhaar)',
-    consentToken: 'tok_uidai_dpdp_9929a',
-    allowedFields: ['fullName', 'aadhaarLast4', 'dob', 'gender'],
-    blockedFields: ['biometric', 'mobile'],
-    timestamp: '14 Nov 2026 · 01:30 PM',
-    signature: '6c9f23a8d1e45b09f3a5c7e9b1d3f5a7',
-    status: 'Completed',
-    periodBucket: '30d',
-  },
-  {
-    id: 'TRF-2026-9930',
-    citizenName: 'Dattatray Pawar',
-    sourcePortal: 'PRAAMAN Master Vault',
-    targetPortal: 'MoSP (Welfare)',
-    consentToken: 'tok_mosp_dpdp_9930d',
-    allowedFields: ['fullName', 'ifscMasked', 'ageProof'],
-    blockedFields: ['bankAccount', 'medicalHistory'],
-    timestamp: '29 Oct 2026 · 10:10 AM',
-    signature: '2b5c81f4a6d90e32c4b6a8f0e2d4c6b8',
-    status: 'Completed',
-    periodBucket: 'all',
-  },
-];
+const SEEDED_EXTRA_TRANSFERS = [];
 
 const PERMITTED_FIELD_OPTIONS = [
   'fullName',
@@ -810,7 +719,17 @@ function splitTimestamp(ts = '') {
 
 export default function PortalDataTransferPage({ roleLabel = 'Admin' }) {
   const { user } = useContext(AuthContext);
-  const { ops, toggleTransferConsent, pingDepartmentGateway, logCustomAudit, notify } = usePortalOps();
+  const {
+    ops,
+    liveCitizens,
+    apiKeys,
+    middlewareTransfers,
+    createApiKeyAction,
+    dispatchMiddlewareTransferAction,
+    toggleTransferConsent,
+    pingDepartmentGateway,
+    notify,
+  } = usePortalOps();
 
   const [copiedId, setCopiedId] = useState(null);
   const [periodFilter, setPeriodFilter] = useState('Last 7 Days');
@@ -824,12 +743,20 @@ export default function PortalDataTransferPage({ roleLabel = 'Admin' }) {
   const [pingingDeptId, setPingingDeptId] = useState(null);
 
   const [extraStatusOverrides, setExtraStatusOverrides] = useState({});
-  const [dispatchedTransfers, setDispatchedTransfers] = useState([]);
   const [newTransferOpen, setNewTransferOpen] = useState(false);
+  const [apiKeyModalOpen, setApiKeyModalOpen] = useState(false);
+  const [issuedRawSecret, setIssuedRawSecret] = useState(null);
+  const [keyDraft, setKeyDraft] = useState({
+    name: 'Health Dept Pull Key',
+    departmentId: 'health',
+    scopes: ['basic', 'address', 'family'],
+  });
   const [draftTransfer, setDraftTransfer] = useState({
-    citizenName: 'Sunita Jadhav',
-    targetPortal: 'UIDAI (Aadhaar)',
-    allowedFields: ['fullName', 'dob', 'aadhaarLast4'],
+    citizenName: '',
+    citizenUid: '',
+    targetPortal: 'uidai',
+    rawApiKey: '',
+    allowedFields: ['basic', 'identity', 'address'],
   });
 
   useEffect(() => {
@@ -842,16 +769,22 @@ export default function PortalDataTransferPage({ roleLabel = 'Admin' }) {
 
   const allTransfers = useMemo(() => {
     const opsIds = new Set(ops.transfers.map((t) => t.id));
+    const mwRows = (middlewareTransfers || []).map((t) => ({
+      ...t,
+      periodBucket: '7d',
+      isFresh: true,
+    }));
+    const mwIds = new Set(mwRows.map((t) => t.id));
     return [
-      ...dispatchedTransfers,
-      ...ops.transfers.map((t) => ({ ...t, periodBucket: '7d', fromLiveOps: true })),
-      ...SEEDED_EXTRA_TRANSFERS.filter((t) => !opsIds.has(t.id)).map((t) => ({
+      ...mwRows,
+      ...ops.transfers.filter((t) => !mwIds.has(t.id)).map((t) => ({ ...t, periodBucket: '7d', fromLiveOps: true })),
+      ...SEEDED_EXTRA_TRANSFERS.filter((t) => !opsIds.has(t.id) && !mwIds.has(t.id)).map((t) => ({
         ...t,
         status: extraStatusOverrides[t.id] || t.status,
         fromLiveOps: false,
       })),
     ];
-  }, [dispatchedTransfers, ops.transfers, extraStatusOverrides]);
+  }, [middlewareTransfers, ops.transfers, extraStatusOverrides]);
 
   const filteredTransfers = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -927,37 +860,61 @@ export default function PortalDataTransferPage({ roleLabel = 'Admin' }) {
     });
   };
 
-  const submitNewTransfer = (e) => {
+  const submitNewTransfer = async (e) => {
     e.preventDefault();
-    const idNum = 9931 + dispatchedTransfers.length;
-    const deptCode = getDeptShortCode(draftTransfer.targetPortal).toLowerCase().replace(/[^a-z]/g, '');
-    const nowTime = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
-    const entry = {
-      id: `TRF-2026-${idNum}`,
-      citizenName: draftTransfer.citizenName.trim() || 'Citizen Record',
-      sourcePortal: 'PRAAMAN Master Vault',
-      targetPortal: draftTransfer.targetPortal,
-      consentToken: `tok_${deptCode}_dpdp_${idNum}x`,
-      allowedFields: [...draftTransfer.allowedFields],
-      blockedFields: ALL_SENSITIVE_FIELDS.filter((f) => !draftTransfer.allowedFields.includes(f)).slice(0, 3),
-      timestamp: `28 Nov 2026 · ${nowTime}`,
-      signature: 'e7a2b910c4d3f852b61a904e7c3d518f',
-      status: 'Completed',
-      periodBucket: '7d',
-      isFresh: true,
-    };
-    setDispatchedTransfers((prev) => [entry, ...prev]);
-    const matchingDept = ops.departments.find((d) => d.name === draftTransfer.targetPortal);
-    if (matchingDept) setSelectedBridgeDeptId(matchingDept.id);
-    logCustomAudit({
-      actor: user?.name || roleLabel,
-      action: `Dispatched DPDP scoped transfer ${entry.id} -> ${entry.targetPortal}`,
-      target: 'Data Transfer',
-      severity: 'Consent',
-    });
-    notify(`Consent transfer ${entry.id} encrypted & dispatched cleanly`, 'emerald');
-    setNewTransferOpen(false);
-    setPage(1);
+    try {
+      const matchedCitizen = (liveCitizens || []).find(
+        (c) => c.uid === draftTransfer.citizenUid || c.name === draftTransfer.citizenName
+      );
+      const entry = await dispatchMiddlewareTransferAction(
+        {
+          citizenUid: matchedCitizen?.uid || 'citizen-portal',
+          citizenName: matchedCitizen?.name || draftTransfer.citizenName.trim() || 'Citizen Record',
+          citizenProfile: matchedCitizen?.citizenProfile || {
+            basic: { fullName: draftTransfer.citizenName.trim() || 'Citizen Record' },
+          },
+          departmentId: draftTransfer.targetPortal,
+          requestedScopes: draftTransfer.allowedFields,
+          rawApiKey: draftTransfer.rawApiKey.trim() || null,
+          direction: 'push',
+        },
+        user?.name || roleLabel
+      );
+      const targetDept = LINKED_DEPARTMENTS.find((d) => d.id === draftTransfer.targetPortal);
+      const matchingDept = ops.departments.find(
+        (d) =>
+          d.name === (entry?.targetPortal || targetDept?.name || draftTransfer.targetPortal) ||
+          d.id === draftTransfer.targetPortal
+      );
+      if (matchingDept) setSelectedBridgeDeptId(matchingDept.id);
+      setNewTransferOpen(false);
+      setPage(1);
+      if (entry) setInspectRow(entry);
+    } catch (err) {
+      notify(err?.message || 'Middleware transfer blocked by API key/scope policy', 'rose');
+    }
+  };
+
+  const handleQuickCreateApiKey = async (e) => {
+    e.preventDefault();
+    const dept = LINKED_DEPARTMENTS.find((d) => d.id === keyDraft.departmentId);
+    const res = await createApiKeyAction(
+      {
+        name: keyDraft.name,
+        departmentId: keyDraft.departmentId,
+        departmentName: dept?.name || keyDraft.departmentId,
+        scopes: keyDraft.scopes,
+      },
+      user?.name || roleLabel
+    );
+    if (res?.rawSecret) {
+      setIssuedRawSecret(res.rawSecret);
+      setDraftTransfer((p) => ({
+        ...p,
+        rawApiKey: res.rawSecret,
+        targetPortal: dept?.id || p.targetPortal,
+      }));
+    }
   };
 
   const isFilteredView =
@@ -994,6 +951,20 @@ export default function PortalDataTransferPage({ roleLabel = 'Admin' }) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          {roleLabel === 'Admin' && (
+            <button
+              type="button"
+              onClick={() => {
+                setIssuedRawSecret(null);
+                setApiKeyModalOpen(true);
+              }}
+              className="inline-flex items-center gap-2 rounded-xl border border-amber-300/80 bg-amber-50 px-4 py-2 text-[13px] font-semibold text-amber-900 shadow-2xs transition hover:bg-amber-100 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-200 cursor-pointer"
+            >
+              <Lock className="h-4 w-4" />
+              Create API Key ({(apiKeys || []).length})
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => document.getElementById('transfer-history')?.scrollIntoView({ behavior: 'smooth' })}
@@ -1256,8 +1227,9 @@ export default function PortalDataTransferPage({ roleLabel = 'Admin' }) {
                 </tr>
               ) : (
                 pagedTransfers.map((trf, rowIdx) => {
-                  const visibleAllowed = trf.allowedFields.slice(0, 3);
-                  const hiddenCount = Math.max(0, trf.allowedFields.length - 3);
+                  const allowedList = Array.isArray(trf.allowedFields) ? trf.allowedFields : [];
+                  const visibleAllowed = allowedList.slice(0, 3);
+                  const hiddenCount = Math.max(0, allowedList.length - 3);
                   const { datePart, timePart } = splitTimestamp(trf.timestamp);
                   const isRevokedOrFailed = trf.status === 'Revoked' || trf.status === 'Failed';
 
@@ -1520,6 +1492,34 @@ export default function PortalDataTransferPage({ roleLabel = 'Admin' }) {
             </div>
 
             <div className="mt-4 space-y-4">
+              {(liveCitizens || []).length > 0 && (
+                <div>
+                  <label className="mb-1.5 block text-[12px] font-semibold text-slate-700 dark:text-slate-300">
+                    Select Registered Citizen (Site A Vault)
+                  </label>
+                  <CustomSelect
+                    value={draftTransfer.citizenUid}
+                    aria-label="Select Registered Citizen"
+                    onChange={(e) => {
+                      const c = liveCitizens.find((x) => x.uid === e.target.value);
+                      setDraftTransfer((p) => ({
+                        ...p,
+                        citizenUid: e.target.value,
+                        citizenName: c ? c.name : p.citizenName,
+                      }));
+                    }}
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-[13px] font-semibold text-slate-800 outline-none focus:border-blue-500 dark:border-white/15 dark:bg-white/5 dark:text-white"
+                  >
+                    <option value="">Manual Citizen Entry</option>
+                    {liveCitizens.map((c) => (
+                      <option key={c.uid} value={c.uid}>
+                        {c.name} ({c.aadhaarMask})
+                      </option>
+                    ))}
+                  </CustomSelect>
+                </div>
+              )}
+
               <div>
                 <label className="mb-1.5 block text-[12px] font-semibold text-slate-700 dark:text-slate-300">
                   Citizen Beneficiary Name
@@ -1535,7 +1535,7 @@ export default function PortalDataTransferPage({ roleLabel = 'Admin' }) {
 
               <div>
                 <label className="mb-1.5 block text-[12px] font-semibold text-slate-700 dark:text-slate-300">
-                  Target Department Gateway
+                  Target Department Gateway (Site B)
                 </label>
                 <CustomSelect
                   value={draftTransfer.targetPortal}
@@ -1543,26 +1543,39 @@ export default function PortalDataTransferPage({ roleLabel = 'Admin' }) {
                   onChange={(e) => setDraftTransfer((p) => ({ ...p, targetPortal: e.target.value }))}
                   className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-[13px] font-semibold text-slate-800 outline-none focus:border-blue-500 dark:border-white/15 dark:bg-white/5 dark:text-white"
                 >
-                  {ops.departments.map((d) => (
-                    <option key={d.id} value={d.name}>
-                      {d.name} ({getDeptShortCode(d.name)})
+                  {LINKED_DEPARTMENTS.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.name} ({d.code})
                     </option>
                   ))}
                 </CustomSelect>
               </div>
 
               <div>
+                <label className="mb-1.5 block text-[12px] font-semibold text-slate-700 dark:text-slate-300">
+                  Middleware API Key (optional — leave blank to use active department bridge)
+                </label>
+                <input
+                  type="text"
+                  value={draftTransfer.rawApiKey}
+                  onChange={(e) => setDraftTransfer((p) => ({ ...p, rawApiKey: e.target.value }))}
+                  placeholder="prm_gw_..."
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 font-mono text-[12.5px] text-slate-900 outline-none focus:border-blue-500 dark:border-white/15 dark:bg-white/5 dark:text-white"
+                />
+              </div>
+
+              <div>
                 <p className="mb-2 text-[12px] font-semibold text-slate-700 dark:text-slate-300">
-                  Permitted Attributes (DPDP Data Minimization)
+                  Permitted Scopes (DPDP Data Minimization)
                 </p>
                 <div className="flex flex-wrap gap-1.5">
-                  {PERMITTED_FIELD_OPTIONS.map((field) => {
-                    const active = draftTransfer.allowedFields.includes(field);
+                  {MIDDLEWARE_SCOPES.map((sc) => {
+                    const active = draftTransfer.allowedFields.includes(sc.id);
                     return (
                       <button
-                        key={field}
+                        key={sc.id}
                         type="button"
-                        onClick={() => toggleDraftField(field)}
+                        onClick={() => toggleDraftField(sc.id)}
                         className={`rounded-lg border px-2.5 py-1 font-mono text-[11.5px] font-semibold transition cursor-pointer ${
                           active
                             ? 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-500/40 dark:bg-emerald-500/20 dark:text-emerald-300'
@@ -1570,7 +1583,7 @@ export default function PortalDataTransferPage({ roleLabel = 'Admin' }) {
                         }`}
                       >
                         {active ? '✓ ' : '+ '}
-                        {field}
+                        {sc.id}
                       </button>
                     );
                   })}
@@ -1810,6 +1823,131 @@ export default function PortalDataTransferPage({ roleLabel = 'Admin' }) {
               </button>
             </div>
           </div>
+        </div>
+      )}
+      {/* Quick Create API Key Modal */}
+      {apiKeyModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
+          onClick={() => setApiKeyModalOpen(false)}
+        >
+          <form
+            onSubmit={handleQuickCreateApiKey}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-white/15 dark:bg-[#0b101d]"
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-4 dark:border-white/10">
+              <div>
+                <h3 className="text-[17px] font-bold text-slate-900 dark:text-white">
+                  Create Meaningful Department API Key
+                </h3>
+                <p className="text-[12px] text-slate-500 dark:text-slate-400">
+                  Issue a SHA-256 hashed key scoped to specific citizen fields for Site A &rarr; Site B transfer.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setApiKeyModalOpen(false)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-3.5">
+              <div>
+                <label className="mb-1 block text-[12px] font-semibold">Meaningful Key Name</label>
+                <input
+                  required
+                  value={keyDraft.name}
+                  onChange={(e) => setKeyDraft((k) => ({ ...k, name: e.target.value }))}
+                  placeholder="e.g. Health Dept Eligibility Pull Key"
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-[13px] outline-none dark:border-white/15 dark:bg-white/5"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[12px] font-semibold">Linked Department</label>
+                <CustomSelect
+                  value={keyDraft.departmentId}
+                  onChange={(e) => {
+                    const dept = LINKED_DEPARTMENTS.find((d) => d.id === e.target.value);
+                    setKeyDraft((k) => ({
+                      ...k,
+                      departmentId: e.target.value,
+                      name: `${dept?.name || e.target.value} Transfer Key`,
+                      scopes: dept?.defaultScopes || k.scopes,
+                    }));
+                  }}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-[13px] outline-none dark:border-white/15 dark:bg-white/5"
+                >
+                  {LINKED_DEPARTMENTS.map((d) => (
+                    <option key={d.id} value={d.id}>{d.name} ({d.code})</option>
+                  ))}
+                </CustomSelect>
+              </div>
+              <div>
+                <p className="mb-1.5 text-[12px] font-semibold">Permitted Scopes</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {MIDDLEWARE_SCOPES.map((sc) => {
+                    const on = keyDraft.scopes.includes(sc.id);
+                    return (
+                      <button
+                        key={sc.id}
+                        type="button"
+                        onClick={() =>
+                          setKeyDraft((k) => ({
+                            ...k,
+                            scopes: on && k.scopes.length > 1 ? k.scopes.filter((x) => x !== sc.id) : on ? k.scopes : [...k.scopes, sc.id],
+                          }))
+                        }
+                        className={`rounded-lg border px-2.5 py-1 font-mono text-[11px] font-semibold cursor-pointer ${
+                          on ? 'border-blue-300 bg-blue-50 text-blue-700 dark:bg-blue-500/20 dark:text-blue-200' : 'border-slate-200 text-slate-500'
+                        }`}
+                      >
+                        {on ? '✓ ' : '+ '}{sc.id}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {issuedRawSecret && (
+                <div className="rounded-xl border border-emerald-300 bg-emerald-50 p-3 dark:border-emerald-500/30 dark:bg-emerald-500/15">
+                  <p className="text-[11.5px] font-bold text-emerald-800 dark:text-emerald-200">
+                    Secret API Key Generated (copy now — hashed in storage):
+                  </p>
+                  <div className="mt-1.5 flex items-center gap-2">
+                    <code className="flex-1 break-all font-mono text-[11.5px] font-bold text-slate-900 dark:text-white">
+                      {issuedRawSecret}
+                    </code>
+                    <button
+                      type="button"
+                      onClick={() => copyToken('new-api-key', issuedRawSecret, 'API key copied!')}
+                      className="rounded-lg bg-emerald-700 px-2.5 py-1 text-[11px] font-semibold text-white cursor-pointer"
+                    >
+                      Copy
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="mt-5 flex justify-end gap-2 border-t border-slate-100 pt-4 dark:border-white/10">
+              <button
+                type="button"
+                onClick={() => setApiKeyModalOpen(false)}
+                className="rounded-xl border border-slate-200 px-4 py-2 text-[12.5px] font-semibold cursor-pointer"
+              >
+                Close
+              </button>
+              <button
+                type="submit"
+                className="rounded-xl bg-[#0b2247] px-4 py-2 text-[12.5px] font-semibold text-white dark:bg-blue-600 cursor-pointer"
+              >
+                Issue API Key
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>

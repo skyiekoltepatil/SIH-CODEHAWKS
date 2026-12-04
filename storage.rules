@@ -1,0 +1,56 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isSignedIn() {
+      return request.auth != null && request.auth.uid != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        ('admin' in request.auth.token && request.auth.token.admin == true) ||
+        ('role' in request.auth.token && request.auth.token.role == 'admin') ||
+        ('email_verified' in request.auth.token &&
+         request.auth.token.email_verified == true &&
+         'email' in request.auth.token &&
+         request.auth.token.email in ['bhushankolte20@gmail.com', 'thatskyie7@gmail.com'])
+      );
+    }
+
+    function isOfficer() {
+      return isSignedIn() && (
+        ('officer' in request.auth.token && request.auth.token.officer == true) ||
+        ('role' in request.auth.token && request.auth.token.role == 'officer')
+      );
+    }
+
+    function isSafeDocumentUpload() {
+      return request.resource != null &&
+        request.resource.size <= 10 * 1024 * 1024 &&
+        (
+          request.resource.contentType.matches('image/png') ||
+          request.resource.contentType.matches('image/jpeg') ||
+          request.resource.contentType.matches('image/jpg') ||
+          request.resource.contentType.matches('image/webp') ||
+          request.resource.contentType == 'application/pdf'
+        );
+    }
+
+    // Citizen private encrypted/verified document vault (private bucket + Firebase download tokens / signed URLs)
+    match /users/{userId}/documents/{allPaths=**} {
+      allow read: if isSignedIn() && (request.auth.uid == userId || isAdmin() || isOfficer());
+      allow write: if isSignedIn() && (request.auth.uid == userId || isAdmin()) && isSafeDocumentUpload();
+      allow delete: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+    }
+
+    match /users/{userId}/profile/{allPaths=**} {
+      allow read: if isSignedIn() && (request.auth.uid == userId || isAdmin() || isOfficer());
+      allow write: if isSignedIn() && (request.auth.uid == userId || isAdmin()) && isSafeDocumentUpload();
+    }
+
+    // Deny all other storage paths
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

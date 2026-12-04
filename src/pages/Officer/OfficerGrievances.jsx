@@ -25,7 +25,16 @@ export default function OfficerGrievances() {
       </div>
 
       <div className="space-y-4">
-        {ops.grievances.map((g) => (
+        {(ops.grievances || []).length === 0 ? (
+          <div className="rounded-3xl border border-slate-200/80 bg-white p-10 text-center shadow-2xs dark:border-white/10 dark:bg-[#0b1120]">
+            <CheckCircle2 className="mx-auto h-9 w-9 text-emerald-500" />
+            <h2 className="mt-3 text-[16px] font-bold text-slate-900 dark:text-white">No Open Citizen Grievances</h2>
+            <p className="mt-1 text-[13px] text-slate-500 dark:text-slate-400">
+              All escalated citizen grievances and NPCI/Aadhaar redressal tickets will appear here when submitted.
+            </p>
+          </div>
+        ) : (
+        ops.grievances.map((g) => (
           <form
             key={g.id}
             onSubmit={(e) => submitUpdate(e, g, 'Resolved')}
@@ -103,7 +112,8 @@ export default function OfficerGrievances() {
               </button>
             </div>
           </form>
-        ))}
+        ))
+        )}
       </div>
     </div>
   );

@@ -4,7 +4,7 @@ import { ArrowUp, ChevronDown, ChevronRight, Maximize2, Mic, RotateCcw, Sparkles
 import { AuthContext } from '../context/AuthContext';
 import { db, auth } from '../firebase';
 import { collection, getDocs } from 'firebase/firestore';
-import { handleQuickCommand, handleUserMessage } from '../services/chatbot';
+import { handleQuickCommand, handleUserMessageAsync } from '../services/chatbot';
 import backend from '../services/bharatBackend.js';
 import { Mascot } from 'page-mascot';
 import assistantMascot from '../assets/praaman-assistant.png';
@@ -70,7 +70,7 @@ export default function FloatingAIAssistant() {
   useEffect(() => {
     let alive = true;
     const fetchUserApps = async () => {
-      if (!user?.uid || user?.isDemoSession || !auth.currentUser) {
+      if (!user?.uid || !auth.currentUser) {
         if (alive) setAppsLoading(false);
         return;
       }
@@ -90,10 +90,10 @@ export default function FloatingAIAssistant() {
     return () => {
       alive = false;
     };
-  }, [user?.uid, user?.isDemoSession]);
+  }, [user?.uid]);
 
   const chatContext = useMemo(
-    () => ({ user, applications: userApplications }),
+    () => ({ sessionId: `floating-${user?.uid || 'guest'}`, user, applications: userApplications }),
     [user, userApplications]
   );
 
@@ -167,11 +167,11 @@ export default function FloatingAIAssistant() {
       setMessages((prev) => [...prev, userMsg]);
       setLoading(true);
 
-      setTimeout(() => {
+      setTimeout(async () => {
         try {
           const reply =
             handleQuickCommand(text, chatContext) ||
-            handleUserMessage(text, chatContext);
+            (await handleUserMessageAsync(text, chatContext));
 
           const aiMsg = {
             id: `a-${Date.now()}`,
@@ -183,7 +183,7 @@ export default function FloatingAIAssistant() {
 
           setMessages((prev) => {
             const nextList = [...prev, aiMsg];
-            if (user?.uid && !user?.isDemoSession && auth.currentUser && backend?.saveChatSession) {
+            if (user?.uid && auth.currentUser && backend?.saveChatSession) {
               backend
                 .saveChatSession(
                   user.uid,

@@ -117,7 +117,7 @@ function App() {
             <Route
               path="/officer"
               element={
-                <ProtectedRoute allowedRoles={['officer']} requiredRole="officer">
+                <ProtectedRoute allowedRoles={['officer', 'admin']} requiredRole="officer">
                   <OfficerShell />
                 </ProtectedRoute>
               }
