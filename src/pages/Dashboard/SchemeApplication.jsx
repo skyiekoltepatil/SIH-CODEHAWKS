@@ -6,11 +6,17 @@ import { db } from '../../firebase';
 import { schemesData } from '../../data';
 
 import { uploadDocument } from '../../utils/fileUpload';
-import { encryptApplication, decryptProfile } from '../../utils/secureVault';
+import { encryptApplication, encryptProfile, decryptProfile } from '../../utils/secureVault';
 import {
   upsertTopApplication,
   appendAuditLogRecord,
 } from '../../services/firestoreDatabase';
+import {
+  fetchMySqlUserProfile,
+  upsertSqlUserProfile,
+  syncSqlCitizenApplication,
+  syncSqlUserDocument,
+} from '../../services/cloudflareSqlApi';
 import './SchemeApplication.css';
 
 export default function SchemeApplication() {
@@ -126,7 +132,20 @@ export default function SchemeApplication() {
     if (!profileCacheRef.current) {
       const docRef = doc(db, 'users', user.uid);
       const docSnap = await getDoc(docRef);
-      profileCacheRef.current = docSnap.exists() ? docSnap.data() : {};
+      let docData = docSnap.exists() ? docSnap.data() : {};
+      if (!docData?.citizenProfile) {
+        const sqlRes = await fetchMySqlUserProfile().catch(() => null);
+        const sqlRaw = sqlRes?.profile?.encrypted_profile_json;
+        if (sqlRaw) {
+          try {
+            const parsed = typeof sqlRaw === 'string' ? JSON.parse(sqlRaw) : sqlRaw;
+            if (parsed && Object.keys(parsed).length > 0) {
+              docData = { ...docData, citizenProfile: parsed };
+            }
+          } catch {}
+        }
+      }
+      profileCacheRef.current = docData;
     }
     const merged = await getMergedProfileData(user.uid, profileCacheRef.current);
     if (merged.docsData && Object.keys(merged.docsData).length > 0) {
@@ -440,6 +459,60 @@ export default function SchemeApplication() {
     try {
       if (shouldUpdateProfile && user?.uid) {
         const docRef = doc(db, 'users', user.uid);
+        let existingDec = {};
+        try {
+          const existingSnap = await getDoc(docRef);
+          const rawProfile = existingSnap.exists() ? existingSnap.data()?.citizenProfile : null;
+          if (rawProfile) existingDec = await decryptProfile(rawProfile, user.uid);
+        } catch {}
+
+        const fullName = `${formData.firstName || ''} ${formData.lastName || ''}`.trim() || existingDec?.basic?.fullName || '';
+        const updatedUnifiedProfile = {
+          ...existingDec,
+          basic: {
+            ...(existingDec.basic || {}),
+            fullName,
+            dob: formData.dob || existingDec?.basic?.dob || '',
+            mobile: formData.phone || existingDec?.basic?.mobile || '',
+            email: formData.email || user.email || existingDec?.basic?.email || '',
+          },
+          identity: {
+            ...(existingDec.identity || {}),
+            docType: existingDec?.identity?.docType || 'Aadhaar',
+            docNumber: formData.aadhaar || existingDec?.identity?.docNumber || '',
+          },
+          address: {
+            ...(existingDec.address || {}),
+            line1: formData.address || existingDec?.address?.line1 || '',
+            current: {
+              ...(existingDec.address?.current || {}),
+              line1: formData.address || existingDec?.address?.current?.line1 || '',
+            },
+          },
+          education: {
+            ...(existingDec.education || {}),
+            institution: formData.collegeName || existingDec?.education?.institution || '',
+            level: formData.courseName || existingDec?.education?.level || '',
+            passingYear: formData.currentYear || existingDec?.education?.passingYear || '',
+            enrollmentNumber: formData.enrollmentNumber || existingDec?.education?.enrollmentNumber || '',
+            prevMarks: formData.previousMarks || existingDec?.education?.prevMarks || '',
+          },
+          family: {
+            ...(existingDec.family || {}),
+            annualIncome: formData.familyIncome || existingDec?.family?.annualIncome || '',
+            fatherName: formData.fatherOccupation || existingDec?.family?.fatherName || '',
+            motherName: formData.motherOccupation || existingDec?.family?.motherName || '',
+          },
+          bank: {
+            ...(existingDec.bank || {}),
+            accountHolder: formData.accountHolderName || existingDec?.bank?.accountHolder || fullName,
+            accountNumber: formData.accountNumber || existingDec?.bank?.accountNumber || '',
+            ifsc: formData.ifscCode || existingDec?.bank?.ifsc || '',
+            bankName: formData.bankName || existingDec?.bank?.bankName || '',
+          },
+        };
+        const encryptedCitizenProfile = await encryptProfile(updatedUnifiedProfile, user.uid);
+
         await setDoc(docRef, {
           personalDetails: {
             firstName: formData.firstName,
@@ -469,8 +542,16 @@ export default function SchemeApplication() {
             accountNumber: formData.accountNumber,
             ifscCode: formData.ifscCode,
             bankName: formData.bankName,
-          }
+          },
+          citizenProfile: { ...encryptedCitizenProfile, savedAt: new Date().toISOString() },
+          updatedAt: new Date().toISOString(),
         }, { merge: true });
+
+        upsertSqlUserProfile({
+          email: updatedUnifiedProfile.basic.email,
+          fullName: updatedUnifiedProfile.basic.fullName,
+          encryptedProfile: encryptedCitizenProfile,
+        }).catch(() => {});
       }
 
       // Upload documents with multi-tier storage (Cloudinary + Firestore Cloud fallback)
@@ -492,6 +573,15 @@ export default function SchemeApplication() {
             name: uploadedDoc.name,
             url: uploadedDoc.url,
           });
+          syncSqlUserDocument({
+            name: uploadedDoc.name,
+            docType: item.docType || 'Application Document',
+            storageProvider: uploadedDoc.url?.startsWith('data:') ? 'cloudflare-d1-inline' : 'firebase-storage',
+            url: uploadedDoc.url,
+            fileDataUrl: uploadedDoc.url?.startsWith('data:') ? uploadedDoc.url : null,
+            sizeBytes: item.file?.size || item.size || null,
+            verified: false,
+          }).catch(() => {});
         }
       }
 
@@ -562,6 +652,14 @@ export default function SchemeApplication() {
         department: scheme.department || scheme.ministry || 'Government of India',
         status: savedApplication.status || 'Pending',
         submittedAt: savedApplication.dateApplied || new Date().toISOString(),
+      }).catch(() => {});
+
+      syncSqlCitizenApplication({
+        appId: canonicalAppId,
+        schemeId,
+        schemeName: scheme.name,
+        department: scheme.department || scheme.ministry || 'Government of India',
+        encryptedPayload: savedApplication,
       }).catch(() => {});
 
       const historyPayload = {

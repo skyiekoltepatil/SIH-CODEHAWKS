@@ -20,6 +20,7 @@ import {
   decryptProfile,
   profileHasEncryptedData,
 } from '../../utils/secureVault';
+import { syncSqlUserDocument } from '../../services/cloudflareSqlApi';
 import './CitizenProfile.css';
 
 /* ============================================================
@@ -435,176 +436,208 @@ export default function CitizenProfile({
 
   /* ---------- load / persistence (save & resume) ---------- */
 
+  const buildUnifiedProfile = (source = data) => {
+    const curAddr = source.address?.current || {};
+    const flatAddress = {
+      ...(source.address || {}),
+      line1: curAddr.line1 || source.address?.line1 || '',
+      village: curAddr.village || source.address?.village || '',
+      district: curAddr.district || source.address?.district || '',
+      state: curAddr.state || source.address?.state || '',
+      pincode: curAddr.pincode || source.address?.pincode || '',
+      country: curAddr.country || source.address?.country || 'India',
+    };
+    const flatBasic = {
+      ...(source.basic || {}),
+      fullName:
+        source.basic?.fullName ||
+        source.basic?.nameAsPerId ||
+        user?.displayName ||
+        user?.name ||
+        '',
+      nameAsPerId: source.basic?.nameAsPerId || source.basic?.fullName || '',
+      dob: source.basic?.dob || '',
+      gender: source.basic?.gender || '',
+      nationality: source.basic?.nationality || 'Indian',
+      maritalStatus: source.basic?.maritalStatus || '',
+      preferredLanguage: source.basic?.preferredLanguage || '',
+      mobile: source.basic?.mobile || '',
+      email: source.basic?.email || user?.email || '',
+      mobileVerified: !!source.basic?.mobileVerified,
+      emailVerified: !!source.basic?.emailVerified,
+      photoURL: source.basic?.photograph?.url || source.basic?.photoURL || user?.photoURL || '',
+    };
+    const flatIdentity = {
+      ...(source.identity || {}),
+      docType: source.identity?.docType || 'Aadhaar',
+      docNumber: source.identity?.docNumber || '',
+      verified: !!source.identity?.verified,
+    };
+    const flatBank = {
+      ...(source.bank || {}),
+      accountHolder: source.bank?.accountHolder || '',
+      bankName: source.bank?.bankName || '',
+      accountNumber: source.bank?.accountNumber || '',
+      ifsc: source.bank?.ifsc || '',
+      verified: !!source.bank?.verified,
+    };
+    const flatFamily = {
+      ...(source.family || {}),
+      fatherName: source.family?.father?.name || source.family?.fatherName || '',
+      motherName: source.family?.mother?.name || source.family?.motherName || '',
+      guardianName: source.family?.guardian?.name || source.family?.guardianName || '',
+    };
+    const firstEdu = source.education?.entries?.[0] || {};
+    const flatEducation = {
+      ...(source.education || {}),
+      level: firstEdu.level || source.education?.level || '',
+      institution: firstEdu.institution || source.education?.institution || '',
+      passingYear: firstEdu.passingYear || source.education?.passingYear || '',
+      occupation: source.employment?.jobRole || source.education?.occupation || '',
+    };
+    return {
+      ...source,
+      basic: flatBasic,
+      identity: flatIdentity,
+      address: flatAddress,
+      bank: flatBank,
+      family: flatFamily,
+      education: flatEducation,
+    };
+  };
+
   useEffect(() => {
+    const applyLoadedProfile = (decrypted) => {
+      if (!decrypted || typeof decrypted !== 'object') return;
+      setData((prev) => ({
+        ...prev,
+        ...decrypted,
+        basic: {
+          ...prev.basic,
+          ...(decrypted.basic || {}),
+          fullName: decrypted.basic?.fullName || decrypted.fullName || prev.basic.fullName,
+          nameAsPerId: decrypted.basic?.nameAsPerId || decrypted.nameAsPerId || decrypted.basic?.fullName || prev.basic.nameAsPerId,
+          dob: decrypted.basic?.dob || decrypted.dob || prev.basic.dob,
+          gender: decrypted.basic?.gender || decrypted.gender || prev.basic.gender,
+          mobile: decrypted.basic?.mobile || decrypted.mobile || prev.basic.mobile,
+          email: decrypted.basic?.email || decrypted.email || prev.basic.email,
+        },
+        identity: {
+          ...prev.identity,
+          ...(decrypted.identity || {}),
+          docNumber: decrypted.identity?.docNumber || decrypted.docNumber || prev.identity.docNumber,
+        },
+        address: {
+          ...prev.address,
+          current: {
+            ...prev.address.current,
+            ...(decrypted.address?.current || {}),
+            line1: decrypted.address?.current?.line1 || decrypted.address?.line1 || prev.address.current.line1,
+            village: decrypted.address?.current?.village || decrypted.address?.village || prev.address.current.village,
+            district: decrypted.address?.current?.district || decrypted.address?.district || prev.address.current.district,
+            state: decrypted.address?.current?.state || decrypted.address?.state || prev.address.current.state,
+            pincode: decrypted.address?.current?.pincode || decrypted.address?.pincode || prev.address.current.pincode,
+          },
+        },
+        family: {
+          ...prev.family,
+          ...(decrypted.family || {}),
+          father: {
+            ...prev.family.father,
+            ...(decrypted.family?.father || {}),
+            name: decrypted.family?.father?.name || decrypted.family?.fatherName || prev.family.father.name,
+          },
+          mother: {
+            ...prev.family.mother,
+            ...(decrypted.family?.mother || {}),
+            name: decrypted.family?.mother?.name || decrypted.family?.motherName || prev.family.mother.name,
+          },
+        },
+        education: {
+          ...prev.education,
+          ...(decrypted.education || {}),
+          entries: decrypted.education?.entries?.length
+            ? decrypted.education.entries
+            : [
+                {
+                  level: decrypted.education?.level || prev.education.entries[0]?.level || '',
+                  institution: decrypted.education?.institution || prev.education.entries[0]?.institution || '',
+                  passingYear: decrypted.education?.passingYear || prev.education.entries[0]?.passingYear || '',
+                  board: 'State / Central Board',
+                  course: '',
+                  rollNumber: '',
+                },
+              ],
+        },
+        bank: {
+          ...prev.bank,
+          ...(decrypted.bank || {}),
+          accountHolder: decrypted.bank?.accountHolder || decrypted.accountHolder || prev.bank.accountHolder,
+          bankName: decrypted.bank?.bankName || decrypted.bankName || prev.bank.bankName,
+          accountNumber: decrypted.bank?.accountNumber || decrypted.accountNumber || prev.bank.accountNumber,
+          ifsc: decrypted.bank?.ifsc || decrypted.ifsc || prev.bank.ifsc,
+        },
+      }));
+    };
+
     const load = async () => {
       if (!user?.uid) return;
       try {
         const snap = await getDoc(doc(db, 'users', user.uid));
-        if (snap.exists()) {
-          const d = snap.data();
-          if (d.citizenProfile) {
-            // Sensitive fields are stored encrypted at rest — decrypt for the session
-            setEncryptionStatus(profileHasEncryptedData(d.citizenProfile) ? 'encrypted' : 'plain');
-            const decrypted = await decryptProfile(d.citizenProfile, user.uid);
-            setData((prev) => ({
-              ...prev,
-              ...decrypted,
-              basic: {
-                ...prev.basic,
-                ...(decrypted.basic || {}),
-                fullName: decrypted.basic?.fullName || decrypted.fullName || prev.basic.fullName,
-                nameAsPerId: decrypted.basic?.nameAsPerId || decrypted.nameAsPerId || decrypted.basic?.fullName || prev.basic.nameAsPerId,
-                dob: decrypted.basic?.dob || decrypted.dob || prev.basic.dob,
-                gender: decrypted.basic?.gender || decrypted.gender || prev.basic.gender,
-                mobile: decrypted.basic?.mobile || decrypted.mobile || prev.basic.mobile,
-                email: decrypted.basic?.email || decrypted.email || prev.basic.email,
-              },
-              identity: {
-                ...prev.identity,
-                ...(decrypted.identity || {}),
-                docNumber: decrypted.identity?.docNumber || decrypted.docNumber || prev.identity.docNumber,
-              },
-              address: {
-                ...prev.address,
-                current: {
-                  ...prev.address.current,
-                  ...(decrypted.address?.current || {}),
-                  line1: decrypted.address?.current?.line1 || decrypted.address?.line1 || prev.address.current.line1,
-                  village: decrypted.address?.current?.village || decrypted.address?.village || prev.address.current.village,
-                  district: decrypted.address?.current?.district || decrypted.address?.district || prev.address.current.district,
-                  state: decrypted.address?.current?.state || decrypted.address?.state || prev.address.current.state,
-                  pincode: decrypted.address?.current?.pincode || decrypted.address?.pincode || prev.address.current.pincode,
-                },
-              },
-              family: {
-                ...prev.family,
-                ...(decrypted.family || {}),
-                father: {
-                  ...prev.family.father,
-                  ...(decrypted.family?.father || {}),
-                  name: decrypted.family?.father?.name || decrypted.family?.fatherName || prev.family.father.name,
-                },
-                mother: {
-                  ...prev.family.mother,
-                  ...(decrypted.family?.mother || {}),
-                  name: decrypted.family?.mother?.name || decrypted.family?.motherName || prev.family.mother.name,
-                },
-              },
-              education: {
-                ...prev.education,
-                ...(decrypted.education || {}),
-                entries: decrypted.education?.entries?.length
-                  ? decrypted.education.entries
-                  : [
-                      {
-                        level: decrypted.education?.level || prev.education.entries[0]?.level || '',
-                        institution: decrypted.education?.institution || prev.education.entries[0]?.institution || '',
-                        passingYear: decrypted.education?.passingYear || prev.education.entries[0]?.passingYear || '',
-                        board: 'State / Central Board',
-                        course: '',
-                        rollNumber: '',
-                      },
-                    ],
-              },
-              bank: {
-                ...prev.bank,
-                ...(decrypted.bank || {}),
-                accountHolder: decrypted.bank?.accountHolder || decrypted.accountHolder || prev.bank.accountHolder,
-                bankName: decrypted.bank?.bankName || decrypted.bankName || prev.bank.bankName,
-                accountNumber: decrypted.bank?.accountNumber || decrypted.accountNumber || prev.bank.accountNumber,
-                ifsc: decrypted.bank?.ifsc || decrypted.ifsc || prev.bank.ifsc,
-              },
-            }));
+        const d = snap.exists() ? snap.data() : null;
+        if (d?.citizenProfile) {
+          // Sensitive fields are stored encrypted at rest — decrypt for the session
+          setEncryptionStatus(profileHasEncryptedData(d.citizenProfile) ? 'encrypted' : 'plain');
+          const decrypted = await decryptProfile(d.citizenProfile, user.uid);
+          applyLoadedProfile(decrypted);
+          return;
+        }
+        // Fallback: hydrate from Cloudflare D1 (USERS_DB) or legacy profile schema
+        if (backend?.loadProfile) {
+          const fallbackProfile = await backend.loadProfile(user.uid);
+          if (fallbackProfile) {
+            setEncryptionStatus('encrypted');
+            applyLoadedProfile(fallbackProfile);
           }
         }
       } catch (err) {
         console.error('Failed to load citizen profile:', err);
+        if (backend?.loadProfile) {
+          try {
+            const fallbackProfile = await backend.loadProfile(user.uid);
+            if (fallbackProfile) applyLoadedProfile(fallbackProfile);
+          } catch {}
+        }
       }
     };
     load();
-  }, [user?.uid]);
+  }, [user?.uid, backend]);
 
-  const persist = async (overrides = {}, stepForSave = step) => {
-    if (!user?.uid) return;
+  const persist = async (overrides = {}, stepForSave = step, { throwOnError = false } = {}) => {
+    if (!user?.uid) return false;
     try {
       const merged = { ...data, ...overrides };
-      // Sensitive fields are encrypted client-side (AES-GCM) before they touch the DB
-      const encrypted = await encryptProfile(merged, user.uid);
-      await setDoc(
-        doc(db, 'users', user.uid),
-        { citizenProfile: { ...encrypted, lastStep: stepForSave } },
-        { merge: true }
-      );
-      setEncryptionStatus('encrypted');
-
-      // Sync with backend profile storage so /dashboard/profile updates in real time
-      try {
-        if (backend?.saveProfile) {
-          const flatToSave = {
-            basic: {
-              fullName: merged.basic?.fullName || merged.basic?.nameAsPerId || user?.displayName || user?.name || '',
-              nameAsPerId: merged.basic?.nameAsPerId || merged.basic?.fullName || '',
-              dob: merged.basic?.dob || '',
-              gender: merged.basic?.gender || '',
-              nationality: merged.basic?.nationality || 'Indian',
-              maritalStatus: merged.basic?.maritalStatus || '',
-              preferredLanguage: merged.basic?.preferredLanguage || '',
-              mobile: merged.basic?.mobile || '',
-              email: merged.basic?.email || user?.email || '',
-              mobileVerified: !!merged.basic?.mobileVerified,
-              emailVerified: !!merged.basic?.emailVerified,
-              photoURL: merged.basic?.photograph?.url || user?.photoURL || '',
-            },
-            identity: {
-              docType: merged.identity?.docType || 'Aadhaar',
-              docNumber: merged.identity?.docNumber || '',
-              verified: !!merged.identity?.verified,
-            },
-            address: {
-              line1: merged.address?.current?.line1 || merged.address?.line1 || '',
-              village: merged.address?.current?.village || merged.address?.village || '',
-              district: merged.address?.current?.district || merged.address?.district || '',
-              state: merged.address?.current?.state || merged.address?.state || '',
-              pincode: merged.address?.current?.pincode || merged.address?.pincode || '',
-              country: merged.address?.current?.country || 'India',
-              current: merged.address?.current,
-              permanent: merged.address?.permanent,
-              sameAsCurrent: merged.address?.sameAsCurrent,
-            },
-            bank: {
-              accountHolder: merged.bank?.accountHolder || '',
-              bankName: merged.bank?.bankName || '',
-              accountNumber: merged.bank?.accountNumber || '',
-              ifsc: merged.bank?.ifsc || '',
-              verified: !!merged.bank?.verified,
-            },
-            family: {
-              fatherName: merged.family?.father?.name || merged.family?.fatherName || '',
-              motherName: merged.family?.mother?.name || merged.family?.motherName || '',
-              guardianName: merged.family?.guardian?.name || merged.family?.guardianName || '',
-              father: merged.family?.father,
-              mother: merged.family?.mother,
-              guardian: merged.family?.guardian,
-            },
-            education: {
-              level: merged.education?.entries?.[0]?.level || merged.education?.level || '',
-              institution: merged.education?.entries?.[0]?.institution || merged.education?.institution || '',
-              passingYear: merged.education?.entries?.[0]?.passingYear || merged.education?.passingYear || '',
-              occupation: merged.employment?.jobRole || merged.education?.occupation || '',
-              entries: merged.education?.entries,
-            },
-            employment: merged.employment,
-            documents: merged.documents,
-          };
-          await backend.saveProfile(user.uid, flatToSave, { profileSavedAt: Date.now() });
-        }
-      } catch (errBack) {
-        console.warn('Backend sync note:', errBack);
+      const unified = buildUnifiedProfile(merged);
+      if (backend?.saveProfile) {
+        await backend.saveProfile(user.uid, unified, {
+          profileSavedAt: Date.now(),
+          lastStep: stepForSave,
+        });
+      } else {
+        const encrypted = await encryptProfile(unified, user.uid);
+        await setDoc(
+          doc(db, 'users', user.uid),
+          { citizenProfile: { ...encrypted, lastStep: stepForSave } },
+          { merge: true }
+        );
       }
-
-      onSaveComplete?.(merged);
+      setEncryptionStatus('encrypted');
+      onSaveComplete?.(unified);
+      return true;
     } catch (err) {
-      console.error('Failed to save draft:', err);
+      console.error('Failed to save profile:', err);
+      if (throwOnError) throw err;
+      return false;
     }
   };
 
@@ -921,8 +954,23 @@ export default function CitizenProfile({
         return next;
       });
       // Deep override so the document is persisted immediately (closure `data` is stale here)
-      persist({ documents: { ...data.documents, [docModal]: payload } });
+      await persist({ documents: { ...data.documents, [docModal]: payload } }, step, {
+        throwOnError: true,
+      });
       const docMeta = DOC_CATALOG.find((d) => d.type === docModal);
+      if (payload.url) {
+        const resolvedDocName = payload.fileName || payload.name || docMeta?.label || docModal;
+        syncSqlUserDocument({
+          id: `${user.uid}_${docModal}`,
+          name: resolvedDocName,
+          docType: docModal,
+          storageProvider: payload.url.startsWith('data:') ? 'cloudflare-d1-inline' : 'firebase-storage',
+          url: payload.url,
+          fileDataUrl: payload.url.startsWith('data:') ? payload.url : null,
+          sizeBytes: docForm.file?.size || null,
+          verified: false,
+        }).catch((e) => console.warn('Cloudflare D1 document sync warning:', e));
+      }
       logAuditEvent({
         department: 'Citizen Master Profile Registry',
         requested: `${docMeta?.label || docModal} uploaded${docForm.file ? ` (${docForm.file.name})` : ''}`,
@@ -1071,12 +1119,19 @@ export default function CitizenProfile({
     setSubmitting(true);
     try {
       const completedAt = new Date().toISOString();
-      const updatedProfile = { ...data, submitted: true, completedAt, lastStep: 10 };
-      await setDoc(
-        doc(db, 'users', user.uid),
-        { citizenProfile: { ...(await encryptProfile(updatedProfile, user.uid)) } },
-        { merge: true }
-      );
+      const updatedProfile = buildUnifiedProfile({ ...data, submitted: true, completedAt, lastStep: 10 });
+      if (backend?.saveProfile) {
+        await backend.saveProfile(user.uid, updatedProfile, {
+          profileSavedAt: Date.now(),
+          lastStep: 10,
+        });
+      } else {
+        await setDoc(
+          doc(db, 'users', user.uid),
+          { citizenProfile: { ...(await encryptProfile(updatedProfile, user.uid)), lastStep: 10 } },
+          { merge: true }
+        );
+      }
       await addDoc(collection(db, 'users', user.uid, 'dataAccessHistory'), {
         department: 'Citizen Master Profile Registry',
         requested: 'Profile creation & self-verification',
@@ -1085,15 +1140,6 @@ export default function CitizenProfile({
         type: 'profile-submitted',
         createdAt: serverTimestamp(),
       });
-
-      // Synchronize with backend profile
-      try {
-        if (backend?.saveProfile) {
-          await backend.saveProfile(user.uid, updatedProfile, { profileSavedAt: Date.now() });
-        }
-      } catch (errBack) {
-        console.warn('Backend sync note on submit:', errBack);
-      }
 
       onSaveComplete?.(updatedProfile);
       setShowSuccess(true);
