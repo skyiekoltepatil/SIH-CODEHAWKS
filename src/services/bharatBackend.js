@@ -180,21 +180,16 @@ async function verifyPasswordHash(pw, stored) {
   return legacyHashPassword(pw) === stored;
 }
 
-/** Seed a demo account on first run so everything is testable instantly. */
-function seedDemoAccount() {
+/** Purge any legacy offline demo account records from local storage. */
+function purgeLegacyDemoAccount() {
   const users = readLocalUsers();
-  if (users["demo@bharat.in"]) return;
-  users["demo@bharat.in"] = {
-    uid: "demo-user-0001",
-    email: "demo@bharat.in",
-    pass: legacyHashPassword("demo1234"),
-    name: "Bhushan Kolte",
-    createdAt: new Date().toISOString(),
-  };
-  writeLocalUsers(users);
+  if (users["demo@bharat.in"]) {
+    delete users["demo@bharat.in"];
+    writeLocalUsers(users);
+  }
 }
 
-seedDemoAccount();
+purgeLegacyDemoAccount();
 
 /* ------------------------------------------------------------------ */
 /* Firestore-style document API (works on BOTH engines)                */
