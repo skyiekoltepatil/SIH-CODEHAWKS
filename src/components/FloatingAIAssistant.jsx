@@ -70,7 +70,7 @@ export default function FloatingAIAssistant() {
   useEffect(() => {
     let alive = true;
     const fetchUserApps = async () => {
-      if (!user?.uid || user?.isDemoSession || !auth.currentUser) {
+      if (!user?.uid || !auth.currentUser) {
         if (alive) setAppsLoading(false);
         return;
       }
@@ -90,7 +90,7 @@ export default function FloatingAIAssistant() {
     return () => {
       alive = false;
     };
-  }, [user?.uid, user?.isDemoSession]);
+  }, [user?.uid]);
 
   const chatContext = useMemo(
     () => ({ sessionId: `floating-${user?.uid || 'guest'}`, user, applications: userApplications }),
@@ -183,7 +183,7 @@ export default function FloatingAIAssistant() {
 
           setMessages((prev) => {
             const nextList = [...prev, aiMsg];
-            if (user?.uid && !user?.isDemoSession && auth.currentUser && backend?.saveChatSession) {
+            if (user?.uid && auth.currentUser && backend?.saveChatSession) {
               backend
                 .saveChatSession(
                   user.uid,
