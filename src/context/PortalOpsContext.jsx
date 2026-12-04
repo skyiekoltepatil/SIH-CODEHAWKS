@@ -136,7 +136,7 @@ export function PortalOpsProvider({ children }) {
   }, [isPrivileged, refreshLiveCitizens, auth?.user?.uid]);
 
   useEffect(() => {
-    const activeFbUid = auth?.user?.uid && !auth?.user?.isDemoSession ? auth.user.uid : null;
+    const activeFbUid = auth?.user?.uid ? auth.user.uid : null;
     if (
       auth?.role === 'admin' &&
       activeFbUid &&
@@ -153,7 +153,7 @@ export function PortalOpsProvider({ children }) {
         })
         .catch(() => {});
     }
-  }, [auth?.role, auth?.user?.isDemoSession, auth?.user?.name, auth?.user?.uid, databaseCounts, ops]);
+  }, [auth?.role, auth?.user?.name, auth?.user?.uid, databaseCounts, ops]);
 
   useEffect(() => {
     saveOpsState(ops);
