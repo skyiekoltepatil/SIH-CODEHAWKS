@@ -565,7 +565,7 @@ export default function PortalSettingsPage({ roleLabel = 'Admin' }) {
                     <p className="mt-1 truncate font-mono text-[11.5px] text-slate-400">{d.endpoint}</p>
                     <div className="mt-3 flex items-center justify-between gap-2">
                       <span className="inline-flex items-center gap-1 font-mono text-[11.5px]">
-                        <KeyRound className="h-3.5 w-3.5 text-amber-500" /> {d.apiKey.slice(0, 14)}•••
+                        <KeyRound className="h-3.5 w-3.5 text-amber-500" /> {d.apiKey || d.apiKeyPrefix ? `${String(d.apiKey || d.apiKeyPrefix).slice(0, 14)}•••` : 'No key issued'}
                       </span>
                       <div className="flex gap-1.5">
                         <button
@@ -664,7 +664,7 @@ export default function PortalSettingsPage({ roleLabel = 'Admin' }) {
                       ...ops,
                       departments: (ops.departments || []).map((d) => ({
                         ...d,
-                        apiKey: d.apiKey ? `${d.apiKey.slice(0, 14)}•••REDACTED` : '•••REDACTED',
+                        apiKey: d.apiKey ? `${String(d.apiKey).slice(0, 14)}•••REDACTED` : '•••REDACTED',
                       })),
                     };
                     downloadFile('praaman_full_backup.json', JSON.stringify(redactedSnapshot, null, 2), 'application/json');
