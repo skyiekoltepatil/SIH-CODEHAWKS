@@ -36,6 +36,18 @@ import {
   upsertTopApplication,
   appendAuditLogRecord,
 } from "./firestoreDatabase.js";
+import {
+  upsertSqlUserProfile,
+  syncSqlCitizenApplication,
+  syncSqlUserDocument,
+} from "./cloudflareSqlApi.js";
+
+// Ensure citizen PII is never left in localStorage when Firebase cloud mode is active
+try {
+  if (import.meta.env?.VITE_FIREBASE_API_KEY && import.meta.env?.VITE_FIREBASE_PROJECT_ID) {
+    localStorage.removeItem("bc-db:db");
+  }
+} catch {}
 
 /* ------------------------------------------------------------------ */
 /* Engine selection                                                    */
@@ -449,10 +461,19 @@ export const backend = {
       updatedAt: nowIso(),
       ...extraPatch,
     };
-    // Always mirror a local snapshot as well so offline/admin registry works seamlessly
-    lsSetDoc(`users/${uid}`, payload);
     if (hasLiveFirebaseUser()) {
       await setDoc(doc(getDb(), `users/${uid}`), payload, { merge: true });
+      upsertSqlUserProfile({
+        email: payload.email,
+        fullName: payload.name,
+        encryptedProfile: payload.citizenProfile,
+        aadhaarMask: profile?.identity?.docNumber ? maskAadhaar(profile.identity.docNumber) : null,
+        digilockerLinked: Boolean(extraPatch?.digilockerLinked),
+        eSignHash: extraPatch?.eSign?.signature || null,
+        isProfileLocked: Boolean(extraPatch?.isProfileLocked),
+      }).catch(() => {});
+    } else {
+      lsSetDoc(`users/${uid}`, payload);
     }
   },
 
@@ -483,6 +504,15 @@ export const backend = {
       timestamp: nowIso(),
     };
     await addDocument(`users/${uid}/applications`, app);
+    if (hasLiveFirebaseUser()) {
+      syncSqlCitizenApplication({
+        appId: app.appId,
+        schemeId: app.schemeId,
+        schemeName: app.schemeName,
+        department: app.department,
+        encryptedPayload: app,
+      }).catch(() => {});
+    }
     upsertTopApplication(app.appId, {
       ...app,
       citizenUid: uid,
@@ -582,9 +612,22 @@ export const backend = {
     return listDocuments(`users/${uid}/documents`);
   },
 
-  async saveVaultDocument(uid, { name, url, size }) {
-    const record = { name, url, size: size || null, storage: "firestore", uploadedAt: nowIso() };
+  async saveVaultDocument(uid, { name, url, size, docType = "Identity", sha256 = null }) {
+    const record = { name, url, size: size || null, storage: "cloudflare-d1", uploadedAt: nowIso() };
     const id = await addDocument(`users/${uid}/documents`, record);
+    if (hasLiveFirebaseUser()) {
+      syncSqlUserDocument({
+        id,
+        name,
+        docType,
+        storageProvider: url?.startsWith("data:") ? "cloudflare-d1-inline" : "firebase-storage",
+        url,
+        fileDataUrl: url?.startsWith("data:") ? url : null,
+        sha256,
+        sizeBytes: size || null,
+        verified: false,
+      }).catch(() => {});
+    }
     await backend.logEvent(uid, {
       type: "document-uploaded",
       title: "Document uploaded",

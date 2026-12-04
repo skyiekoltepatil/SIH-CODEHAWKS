@@ -68,6 +68,29 @@ export async function syncSqlCitizenApplication(payload) {
   });
 }
 
+export async function fetchSqlUserDocuments(uid = null) {
+  const qs = uid ? `?uid=${encodeURIComponent(uid)}` : '';
+  return sqlRequest(`/api/sql/users/documents${qs}`);
+}
+
+export async function syncSqlUserDocument(payload) {
+  return sqlRequest('/api/sql/users/documents', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function fetchSqlWorkspaceState() {
+  return sqlRequest('/api/sql/admins/workspace');
+}
+
+export async function saveSqlWorkspaceState(state) {
+  return sqlRequest('/api/sql/admins/workspace', {
+    method: 'PUT',
+    body: JSON.stringify({ state }),
+  });
+}
+
 export async function fetchSqlOfficersRoster() {
   return sqlRequest('/api/sql/officers/roster');
 }

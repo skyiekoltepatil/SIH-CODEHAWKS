@@ -329,8 +329,9 @@ export default {
       }
 
       if (url.pathname === '/api/middleware/health' || url.pathname === '/api/sql/health') {
-        const [usersCount, officersCount, adminsCount] = await Promise.all([
+        const [usersCount, documentsCount, officersCount, adminsCount] = await Promise.all([
           countTable(env?.USERS_DB, 'users_profiles'),
+          countTable(env?.USERS_DB, 'user_documents'),
           countTable(env?.OFFICERS_DB, 'officers_accounts'),
           countTable(env?.ADMINS_DB, 'admins_accounts'),
         ]);
@@ -340,7 +341,7 @@ export default {
           gateway: 'PRAAMAN Zero-Trust SQL & Middleware Gateway',
           runtime: 'cloudflare-workers-d1',
           databases: {
-            USERS_DB: { bound: Boolean(env?.USERS_DB), profilesCount: usersCount },
+            USERS_DB: { bound: Boolean(env?.USERS_DB), profilesCount: usersCount, documentsCount },
             OFFICERS_DB: { bound: Boolean(env?.OFFICERS_DB), officersCount },
             ADMINS_DB: { bound: Boolean(env?.ADMINS_DB), adminsCount },
           },
@@ -461,6 +462,74 @@ export default {
         return respond({ ok: true, database: 'USERS_DB', appId, status: 'Pending' }, 201);
       }
 
+      if (url.pathname === '/api/sql/users/documents') {
+        const authUser = await verifyFirebaseIdToken(request, env);
+        if (!authUser) return respond({ error: 'Unauthorized' }, 401);
+        if (!env?.USERS_DB) return respond({ error: 'USERS_DB binding missing' }, 503);
+
+        if (request.method === 'GET') {
+          const requestedUid = url.searchParams.get('uid');
+          let targetUid = authUser.uid;
+          if (requestedUid && requestedUid !== authUser.uid) {
+            if (!(await isOfficerActor(env, authUser))) {
+              return respond({ error: 'Forbidden: Officer or Admin clearance required' }, 403);
+            }
+            targetUid = requestedUid;
+          }
+          const docs = await env.USERS_DB.prepare(
+            'SELECT id, citizen_uid, name, doc_type, storage_provider, object_key_or_url, file_data_url, sha256_checksum, size_bytes, verified, uploaded_at FROM user_documents WHERE citizen_uid = ? ORDER BY uploaded_at DESC LIMIT 100'
+          )
+            .bind(targetUid)
+            .all();
+          return respond({ ok: true, database: 'USERS_DB', documents: docs?.results || [] });
+        }
+
+        if (request.method === 'POST') {
+          const parsed = await readBoundedJson(request);
+          if (parsed.error) return respond({ error: parsed.error }, parsed.status);
+          const b = parsed.data || {};
+          const docId = String(b.id || `DOC-${crypto.randomUUID().slice(0, 8).toUpperCase()}`).slice(0, 80);
+
+          await env.USERS_DB.prepare(
+            `INSERT OR IGNORE INTO users_profiles (uid, email, full_name) VALUES (?, ?, ?)`
+          )
+            .bind(authUser.uid, authUser.email || '', authUser.name || 'Citizen')
+            .run();
+
+          const dataUrl = typeof b.fileDataUrl === 'string' && b.fileDataUrl.startsWith('data:')
+            ? b.fileDataUrl.slice(0, 900000)
+            : null;
+          const objectUrl = String(b.url || (dataUrl ? `d1://user_documents/${docId}` : '')).slice(0, 1000);
+
+          await env.USERS_DB.prepare(
+            `INSERT INTO user_documents (id, citizen_uid, name, doc_type, storage_provider, object_key_or_url, file_data_url, sha256_checksum, size_bytes, verified)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT(id) DO UPDATE SET
+               name = excluded.name,
+               doc_type = excluded.doc_type,
+               object_key_or_url = excluded.object_key_or_url,
+               file_data_url = COALESCE(excluded.file_data_url, user_documents.file_data_url),
+               sha256_checksum = COALESCE(excluded.sha256_checksum, user_documents.sha256_checksum),
+               verified = excluded.verified`
+          )
+            .bind(
+              docId,
+              authUser.uid,
+              String(b.name || 'Document').slice(0, 200),
+              String(b.docType || 'Identity').slice(0, 80),
+              String(b.storageProvider || 'cloudflare-d1').slice(0, 64),
+              objectUrl,
+              dataUrl,
+              b.sha256 ? String(b.sha256).slice(0, 128) : null,
+              Number.isFinite(Number(b.sizeBytes)) ? Number(b.sizeBytes) : null,
+              b.verified ? 1 : 0
+            )
+            .run();
+
+          return respond({ ok: true, database: 'USERS_DB', id: docId }, 201);
+        }
+      }
+
       // =====================================================================
       // ISOLATED DATABASE 2 ENDPOINTS: OFFICERS_DB (Department Officers Only)
       // =====================================================================
@@ -577,6 +646,59 @@ export default {
             ADMINS_DB: adminsCount,
           },
         });
+      }
+
+      if (url.pathname === '/api/sql/admins/workspace') {
+        const authUser = await verifyFirebaseIdToken(request, env);
+        if (!authUser) return respond({ error: 'Unauthorized' }, 401);
+        if (!(await isOfficerActor(env, authUser))) {
+          return respond({ error: 'Forbidden: Officer or Admin clearance required' }, 403);
+        }
+        if (!env?.ADMINS_DB) return respond({ error: 'ADMINS_DB binding missing' }, 503);
+
+        await env.ADMINS_DB.prepare(
+          `CREATE TABLE IF NOT EXISTS portal_workspace_state (
+            id TEXT PRIMARY KEY,
+            state_json TEXT NOT NULL DEFAULT '{}',
+            updated_by TEXT,
+            updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+          )`
+        ).run();
+
+        if (request.method === 'GET') {
+          const row = await env.ADMINS_DB.prepare(
+            'SELECT state_json, updated_by, updated_at FROM portal_workspace_state WHERE id = ? LIMIT 1'
+          )
+            .bind('default')
+            .first();
+          let state = null;
+          if (row?.state_json) {
+            try {
+              state = JSON.parse(row.state_json);
+            } catch {}
+          }
+          return respond({ ok: true, database: 'ADMINS_DB', state, updatedAt: row?.updated_at || null });
+        }
+
+        if (request.method === 'PUT') {
+          if (!(await isAdminActor(env, authUser))) {
+            return respond({ error: 'Forbidden: Root Admin clearance required to update workspace config' }, 403);
+          }
+          const parsed = await readBoundedJson(request);
+          if (parsed.error) return respond({ error: parsed.error }, parsed.status);
+          const payload = parsed.data?.state || parsed.data || {};
+          await env.ADMINS_DB.prepare(
+            `INSERT INTO portal_workspace_state (id, state_json, updated_by, updated_at)
+             VALUES ('default', ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+             ON CONFLICT(id) DO UPDATE SET
+               state_json = excluded.state_json,
+               updated_by = excluded.updated_by,
+               updated_at = excluded.updated_at`
+          )
+            .bind(JSON.stringify(payload), authUser.email || authUser.uid)
+            .run();
+          return respond({ ok: true, database: 'ADMINS_DB', saved: true });
+        }
       }
 
       if (url.pathname === '/api/middleware/transfer' && request.method === 'POST') {
