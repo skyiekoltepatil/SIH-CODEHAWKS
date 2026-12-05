@@ -1,9 +1,9 @@
 // Import the functions you need from the SDKs you need
-import { initializeApp } from 'firebase/app';
-import { getAuth } from 'firebase/auth';
-import { getFirestore, initializeFirestore, persistentLocalCache } from 'firebase/firestore';
-import { getStorage } from 'firebase/storage';
-import { getFunctions, connectFunctionsEmulator } from 'firebase/functions';
+import { initializeApp } from "firebase/app";
+import { getAuth } from "firebase/auth";
+import { initializeFirestore, persistentLocalCache } from "firebase/firestore";
+import { getStorage } from "firebase/storage";
+import { getFunctions, connectFunctionsEmulator } from "firebase/functions";
 
 // Web app's Firebase configuration loaded from environment variables
 const firebaseConfig = {
@@ -20,19 +20,20 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 
 const isLocalHost =
-  window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+  window.location.hostname === "localhost" ||
+  window.location.hostname === "127.0.0.1";
 
 const auth = getAuth(app);
 // Initialize Firestore with offline persistence enabled
 const db = initializeFirestore(app, {
-  localCache: persistentLocalCache()
+  localCache: persistentLocalCache(),
 });
 const storage = getStorage(app);
 const functions = getFunctions(app);
 
 // Connect to local emulator if running locally
 if (isLocalHost) {
-  connectFunctionsEmulator(functions, 'localhost', 5001);
+  connectFunctionsEmulator(functions, "localhost", 5001);
 }
 
 export { app, auth, db, storage, functions };

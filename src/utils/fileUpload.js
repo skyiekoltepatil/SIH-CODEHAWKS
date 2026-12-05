@@ -10,7 +10,7 @@
  */
 export const compressImage = (file, maxDimension = 1200, quality = 0.8) => {
   return new Promise((resolve) => {
-    if (!file.type.startsWith('image/')) {
+    if (!file.type.startsWith("image/")) {
       const reader = new FileReader();
       reader.onload = () => resolve(reader.result);
       reader.onerror = () => resolve(null);
@@ -35,13 +35,13 @@ export const compressImage = (file, maxDimension = 1200, quality = 0.8) => {
           }
         }
 
-        const canvas = document.createElement('canvas');
+        const canvas = document.createElement("canvas");
         canvas.width = width;
         canvas.height = height;
-        const ctx = canvas.getContext('2d');
+        const ctx = canvas.getContext("2d");
         ctx.drawImage(img, 0, 0, width, height);
 
-        const dataUrl = canvas.toDataURL('image/jpeg', quality);
+        const dataUrl = canvas.toDataURL("image/jpeg", quality);
         resolve(dataUrl);
       };
       img.onerror = () => resolve(e.target.result);
@@ -56,7 +56,7 @@ export const compressImage = (file, maxDimension = 1200, quality = 0.8) => {
  * Converts any file to Data URL with automatic image compression
  */
 export const fileToDataUrl = async (file) => {
-  if (file.type.startsWith('image/')) {
+  if (file.type.startsWith("image/")) {
     return await compressImage(file);
   }
 
@@ -69,37 +69,39 @@ export const fileToDataUrl = async (file) => {
 };
 
 const SAFE_DATA_URL_PREFIXES = [
-  'data:image/png;',
-  'data:image/jpeg;',
-  'data:image/jpg;',
-  'data:image/webp;',
-  'data:application/pdf;',
+  "data:image/png;",
+  "data:image/jpeg;",
+  "data:image/jpg;",
+  "data:image/webp;",
+  "data:application/pdf;",
 ];
 
 /**
  * Converts a Base64 data URL to a Blob URL for safe opening in new browser tabs.
  * Rejects unsafe schemes (http:, javascript:, data:text/html, data:image/svg+xml).
  */
-export const openDocumentUrl = (url, filename = 'document') => {
-  if (!url || typeof url !== 'string') return;
+export const openDocumentUrl = (url, filename = "document") => {
+  if (!url || typeof url !== "string") return;
   const trimmed = url.trim();
 
-  if (trimmed.startsWith('https://')) {
-    window.open(trimmed, '_blank', 'noopener,noreferrer');
+  if (trimmed.startsWith("https://")) {
+    window.open(trimmed, "_blank", "noopener,noreferrer");
     return;
   }
 
   const lower = trimmed.toLowerCase();
-  if (lower.startsWith('data:')) {
-    const isSafeMime = SAFE_DATA_URL_PREFIXES.some((prefix) => lower.startsWith(prefix));
+  if (lower.startsWith("data:")) {
+    const isSafeMime = SAFE_DATA_URL_PREFIXES.some((prefix) =>
+      lower.startsWith(prefix),
+    );
     if (!isSafeMime) {
-      console.warn('Blocked unsafe data URL MIME type');
+      console.warn("Blocked unsafe data URL MIME type");
       return;
     }
     try {
-      const parts = trimmed.split(',');
+      const parts = trimmed.split(",");
       const mimeMatch = parts[0].match(/:(.*?);/);
-      const mime = mimeMatch ? mimeMatch[1] : 'application/octet-stream';
+      const mime = mimeMatch ? mimeMatch[1] : "application/octet-stream";
       const bstr = atob(parts[1]);
       let n = bstr.length;
       const u8arr = new Uint8Array(n);
@@ -108,11 +110,11 @@ export const openDocumentUrl = (url, filename = 'document') => {
       }
       const blob = new Blob([u8arr], { type: mime });
       const blobUrl = URL.createObjectURL(blob);
-      window.open(blobUrl, '_blank', 'noopener,noreferrer');
+      window.open(blobUrl, "_blank", "noopener,noreferrer");
       setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
     } catch (e) {
-      console.error('Failed to open data URL as blob, downloading instead:', e);
-      const a = document.createElement('a');
+      console.error("Failed to open data URL as blob, downloading instead:", e);
+      const a = document.createElement("a");
       a.href = trimmed;
       a.download = filename;
       document.body.appendChild(a);
@@ -130,6 +132,7 @@ export const uploadDocument = async (file) => {
   return {
     name: file.name,
     url: dataUrl,
-    storage: 'firestore',
+    size: file.size,
+    storage: "firestore",
   };
 };
