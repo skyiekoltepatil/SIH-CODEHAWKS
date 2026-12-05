@@ -1,8 +1,8 @@
-import React, { useState, useEffect, useContext } from 'react';
-import { db, auth } from '../../firebase';
-import { doc, onSnapshot } from 'firebase/firestore';
-import { AuthContext } from '../../context/AuthContext';
-import './VirtualIdCard.css';
+import React, { useState, useEffect, useContext } from "react";
+import { db, auth } from "../../firebase";
+import { doc, onSnapshot } from "firebase/firestore";
+import { AuthContext } from "../../context/AuthContext";
+import "./VirtualIdCard.css";
 
 export default function VirtualIdCard() {
   const { user } = useContext(AuthContext);
@@ -13,16 +13,20 @@ export default function VirtualIdCard() {
     let unsubscribeSnapshot = null;
 
     const setupListener = (uid) => {
-      const docRef = doc(db, 'users', uid);
-      unsubscribeSnapshot = onSnapshot(docRef, (docSnap) => {
-        if (docSnap.exists()) {
-          setUserData({ uid, ...docSnap.data() });
-        }
-        setLoading(false);
-      }, (error) => {
-        console.error('Error fetching real-time user data:', error);
-        setLoading(false);
-      });
+      const docRef = doc(db, "users", uid);
+      unsubscribeSnapshot = onSnapshot(
+        docRef,
+        (docSnap) => {
+          if (docSnap.exists()) {
+            setUserData({ uid, ...docSnap.data() });
+          }
+          setLoading(false);
+        },
+        (error) => {
+          console.error("Error fetching real-time user data:", error);
+          setLoading(false);
+        },
+      );
     };
 
     const unsubscribeAuth = auth.onAuthStateChanged((user) => {
@@ -41,7 +45,7 @@ export default function VirtualIdCard() {
     };
   }, []);
   const handleDownload = () => {
-    alert('Downloading ID Card...');
+    alert("Downloading ID Card...");
     // In a real application, you would generate a PDF or image here.
   };
 
@@ -52,7 +56,12 @@ export default function VirtualIdCard() {
           {/* Header */}
           <div className="id-card-header">
             <div className="id-card-logo">
-              <img src="https://upload.wikimedia.org/wikipedia/commons/5/55/Emblem_of_India.svg" alt="Emblem" style={{ height: '32px' }} className="emblem-logo-card" />
+              <img
+                src="https://upload.wikimedia.org/wikipedia/commons/5/55/Emblem_of_India.svg"
+                alt="Emblem"
+                style={{ height: "32px" }}
+                className="emblem-logo-card"
+              />
               <div className="logo-text">
                 <span className="logo-title">SIH</span>
                 <span className="logo-subtitle">PRAAMAN</span>
@@ -76,11 +85,11 @@ export default function VirtualIdCard() {
                 <img
                   src={user.photoURL}
                   alt="Student Photo"
-                  style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                  style={{ width: "100%", height: "100%", objectFit: "cover" }}
                 />
               ) : (
                 <img
-                  src={`https://ui-avatars.com/api/?name=${encodeURIComponent(userData?.personalDetails?.firstName || user?.name || 'Student')}&background=0D8ABC&color=fff&size=120`}
+                  src={`https://ui-avatars.com/api/?name=${encodeURIComponent(userData?.personalDetails?.firstName || user?.name || "Student")}&background=0D8ABC&color=fff&size=120`}
                   alt="Student Photo"
                 />
               )}
@@ -91,13 +100,16 @@ export default function VirtualIdCard() {
                 <p>Loading ID...</p>
               ) : userData ? (
                 <>
-                  <h4 className="reg-no">UID: {userData.uid.substring(0, 8).toUpperCase()}</h4>
+                  <h4 className="reg-no">
+                    UID: {userData.uid.substring(0, 8).toUpperCase()}
+                  </h4>
                   <h3 className="student-name">
-                    {userData.personalDetails?.firstName || ''}{' '}
-                    {userData.personalDetails?.lastName || 'STUDENT'}
+                    {userData.personalDetails?.firstName || ""}{" "}
+                    {userData.personalDetails?.lastName || "STUDENT"}
                   </h3>
                   <p className="course-name">
-                    {userData.personalDetails?.admissionCategory || 'UG(Engg & Tech)'}
+                    {userData.personalDetails?.admissionCategory ||
+                      "UG(Engg & Tech)"}
                   </p>
                 </>
               ) : (
@@ -140,7 +152,11 @@ export default function VirtualIdCard() {
               <div className="bar narrow"></div>
             </div>
             <div className="barcode-text">
-              {loading ? '...' : userData ? userData.uid.substring(0, 8).toUpperCase() : 'INVALID'}
+              {loading
+                ? "..."
+                : userData
+                  ? userData.uid.substring(0, 8).toUpperCase()
+                  : "INVALID"}
             </div>
           </div>
         </div>

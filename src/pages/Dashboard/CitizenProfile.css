@@ -59,11 +59,27 @@
   letter-spacing: 0.3px;
 }
 
-.cp-badge-green { background: #dcfce7; color: #166534; }
-.cp-badge-blue { background: #dbeafe; color: #1e40af; }
-.cp-badge-amber { background: #fef3c7; color: #92400e; }
-.cp-badge-red { background: #fee2e2; color: #991b1b; }
-.cp-badge-gray { background: var(--bg-color); color: var(--text-muted); border: 1px solid var(--border-color); }
+.cp-badge-green {
+  background: #dcfce7;
+  color: #166534;
+}
+.cp-badge-blue {
+  background: #dbeafe;
+  color: #1e40af;
+}
+.cp-badge-amber {
+  background: #fef3c7;
+  color: #92400e;
+}
+.cp-badge-red {
+  background: #fee2e2;
+  color: #991b1b;
+}
+.cp-badge-gray {
+  background: var(--bg-color);
+  color: var(--text-muted);
+  border: 1px solid var(--border-color);
+}
 
 /* Clickable header badge (opens audit log modal) */
 button.cp-badge {
@@ -115,14 +131,24 @@ button.cp-badge {
   cursor: pointer;
   flex-shrink: 0;
   color: var(--text-muted);
-  transition: background 0.2s, color 0.2s;
+  transition:
+    background 0.2s,
+    color 0.2s;
 }
 
-.cp-step:hover { background: var(--bg-color); color: var(--text-main); }
+.cp-step:hover {
+  background: var(--bg-color);
+  color: var(--text-main);
+}
 
-.cp-step.active { color: var(--primary-color); background: rgba(37, 99, 235, 0.08); }
+.cp-step.active {
+  color: var(--primary-color);
+  background: rgba(37, 99, 235, 0.08);
+}
 
-.cp-step.done { color: #16a34a; }
+.cp-step.done {
+  color: #16a34a;
+}
 
 .cp-step-dot {
   width: 28px;
@@ -207,8 +233,14 @@ button.cp-badge {
   color: var(--text-muted);
 }
 
-.cp-req { color: var(--danger, #ef4444); }
-.cp-optional { color: #94a3b8; font-weight: 400; font-size: 0.75rem; }
+.cp-req {
+  color: var(--danger, #ef4444);
+}
+.cp-optional {
+  color: #94a3b8;
+  font-weight: 400;
+  font-size: 0.75rem;
+}
 
 .cp-field input,
 .cp-field select,
@@ -268,7 +300,7 @@ button.cp-badge {
   font-size: 0.85rem;
   font-weight: 600;
   color: var(--text-main);
-  font-family: 'Courier New', monospace;
+  font-family: "Courier New", monospace;
 }
 
 /* ---------- OTP ---------- */
@@ -328,7 +360,10 @@ button.cp-badge {
   font-weight: 600;
   cursor: pointer;
   border: 1px solid transparent;
-  transition: background 0.2s, border-color 0.2s, color 0.2s;
+  transition:
+    background 0.2s,
+    border-color 0.2s,
+    color 0.2s;
   white-space: nowrap;
 }
 
@@ -497,7 +532,9 @@ button.cp-badge {
   font-size: 0.9rem;
 }
 
-.cp-doc-head i { color: var(--primary-color); }
+.cp-doc-head i {
+  color: var(--primary-color);
+}
 
 .cp-doc-status-row {
   display: flex;
@@ -533,7 +570,9 @@ button.cp-badge {
   gap: 10px;
 }
 
-.cp-review-head h3 i { color: var(--primary-color); }
+.cp-review-head h3 i {
+  color: var(--primary-color);
+}
 
 .cp-review-grid {
   display: grid;
@@ -614,7 +653,9 @@ button.cp-badge {
   color: var(--text-main);
 }
 
-.cp-consent-panel h3 i { color: var(--primary-color); }
+.cp-consent-panel h3 i {
+  color: var(--primary-color);
+}
 
 .cp-consent-card {
   border: 1px solid var(--border-color);
@@ -778,8 +819,12 @@ button.cp-badge {
   margin-top: 20px;
 }
 
-.cp-field + .cp-field { margin-top: 14px; }
-.cp-modal .cp-field + .cp-field { margin-top: 14px; }
+.cp-field + .cp-field {
+  margin-top: 14px;
+}
+.cp-modal .cp-field + .cp-field {
+  margin-top: 14px;
+}
 
 /* ---------- Success state ---------- */
 .cp-banner-success p {
@@ -789,28 +834,55 @@ button.cp-badge {
 
 /* ---------- Responsive ---------- */
 @media (max-width: 1024px) {
-  .cp-grid { grid-template-columns: repeat(2, 1fr); }
+  .cp-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
 }
 
 @media (max-width: 768px) {
-  .cp-root { padding: 16px 12px 32px; }
-  .cp-card { padding: 20px 16px; }
-  .cp-grid { grid-template-columns: 1fr; }
-  .cp-otp-row { grid-template-columns: 1fr; }
-  .cp-review-grid { grid-template-columns: 1fr; }
-  .cp-header h1 { font-size: 1.3rem; }
-  .cp-footer-nav { flex-direction: column; }
-  .cp-footer-actions { width: 100%; justify-content: stretch; }
-  .cp-footer-actions .cp-btn { flex: 1; }
+  .cp-root {
+    padding: 16px 12px 32px;
+  }
+  .cp-card {
+    padding: 20px 16px;
+  }
+  .cp-grid {
+    grid-template-columns: 1fr;
+  }
+  .cp-otp-row {
+    grid-template-columns: 1fr;
+  }
+  .cp-review-grid {
+    grid-template-columns: 1fr;
+  }
+  .cp-header h1 {
+    font-size: 1.3rem;
+  }
+  .cp-footer-nav {
+    flex-direction: column;
+  }
+  .cp-footer-actions {
+    width: 100%;
+    justify-content: stretch;
+  }
+  .cp-footer-actions .cp-btn {
+    flex: 1;
+  }
 }
 
 /* ---------- Accessibility (a11y classes used app-wide) ---------- */
-body.a11y-large-text .cp-root { font-size: 1.1rem; }
+body.a11y-large-text .cp-root {
+  font-size: 1.1rem;
+}
 body.a11y-large-text .cp-field input,
 body.a11y-large-text .cp-field select,
-body.a11y-large-text .cp-field textarea { font-size: 1rem; }
+body.a11y-large-text .cp-field textarea {
+  font-size: 1rem;
+}
 
-body.a11y-underline-links .cp-root a { text-decoration: underline; }
+body.a11y-underline-links .cp-root a {
+  text-decoration: underline;
+}
 
 /* ---------- Stepper Progress Bar (Image 1 fidelity) ---------- */
 .cp-stepper-progress-track {

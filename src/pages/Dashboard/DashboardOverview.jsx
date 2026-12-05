@@ -1,7 +1,7 @@
-import { useContext, useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { AuthContext } from '../../context/AuthContext';
-import { db } from '../../firebase';
+import { useContext, useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
+import { AuthContext } from "../../context/AuthContext";
+import { db } from "../../firebase";
 import {
   doc,
   getDoc,
@@ -9,19 +9,20 @@ import {
   collection,
   getDocs,
   onSnapshot,
-} from 'firebase/firestore';
-import { formatTs } from '../../utils/auditMeta';
-import { PieChart, PieSlice, PieCenter } from '../../components/ui/charts';
-import { uploadDocument } from '../../utils/fileUpload';
-import './DashboardOverview.css';
+} from "firebase/firestore";
+import { formatTs } from "../../utils/auditMeta";
+import { PieChart, PieSlice, PieCenter } from "../../components/ui/charts";
+import { uploadDocument } from "../../utils/fileUpload";
+import "./DashboardOverview.css";
 
 export default function DashboardOverview() {
   const { user } = useContext(AuthContext);
   const navigate = useNavigate();
-  const [selectedFilter, setSelectedFilter] = useState('All');
+  const [selectedFilter, setSelectedFilter] = useState("All");
   const [hoveredFilter, setHoveredFilter] = useState(null);
   const [drilledStatus, setDrilledStatus] = useState(null);
-  const [currentPage, setCurrentPage] = useState(1);  const [showAlert, setShowAlert] = useState(true);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [showAlert, setShowAlert] = useState(true);
   const [profileCompletion, setProfileCompletion] = useState(0); // Default base percentage
   const [verificationStatus, setVerificationStatus] = useState({
     contact: false,
@@ -31,7 +32,7 @@ export default function DashboardOverview() {
 
   const [applications, setApplications] = useState([]);
   const [auditEvents, setAuditEvents] = useState([]);
-  const [activityFilter, setActivityFilter] = useState('All');
+  const [activityFilter, setActivityFilter] = useState("All");
 
   // Avatar State
   const [avatarUrl, setAvatarUrl] = useState(user?.photoURL || null);
@@ -41,7 +42,7 @@ export default function DashboardOverview() {
     const fetchProfileData = async () => {
       if (user?.uid) {
         try {
-          const docRef = doc(db, 'users', user.uid);
+          const docRef = doc(db, "users", user.uid);
           const docSnap = await getDoc(docRef);
           if (docSnap.exists()) {
             const userData = docSnap.data();
@@ -51,33 +52,36 @@ export default function DashboardOverview() {
 
             const fieldsToCheck = [
               {
-                section: 'personalDetails',
+                section: "personalDetails",
                 fields: [
-                  'firstName',
-                  'lastName',
-                  'officialEmail',
-                  'admissionCategory',
-                  'caste',
-                  'nationality',
-                  'domicile',
-                  'mobileNumber',
-                  'birthPlace',
-                  'birthCountry',
-                  'birthState',
-                  'birthDistrict',
-                  'nativePlace',
-                  'nativeCountry',
-                  'nativeState',
-                  'nativeDistrict',
-                  'primaryEmail',
-                  'bloodGroup',
-                  'parentName',
-                  'parentRelation',
-                  'careerChoice',
+                  "firstName",
+                  "lastName",
+                  "officialEmail",
+                  "admissionCategory",
+                  "caste",
+                  "nationality",
+                  "domicile",
+                  "mobileNumber",
+                  "birthPlace",
+                  "birthCountry",
+                  "birthState",
+                  "birthDistrict",
+                  "nativePlace",
+                  "nativeCountry",
+                  "nativeState",
+                  "nativeDistrict",
+                  "primaryEmail",
+                  "bloodGroup",
+                  "parentName",
+                  "parentRelation",
+                  "careerChoice",
                 ],
               },
-              { section: 'contactDetails', fields: ['phoneNumber', 'address'] },
-              { section: 'identityDetails', fields: ['aadhaarNumber', 'panNumber'] },
+              { section: "contactDetails", fields: ["phoneNumber", "address"] },
+              {
+                section: "identityDetails",
+                fields: ["aadhaarNumber", "panNumber"],
+              },
             ];
 
             fieldsToCheck.forEach((group) => {
@@ -100,12 +104,15 @@ export default function DashboardOverview() {
             }
 
             const calculatedPercentage =
-              totalFields > 0 ? Math.round((completedFields / totalFields) * 100) : 0;
+              totalFields > 0
+                ? Math.round((completedFields / totalFields) * 100)
+                : 0;
             setProfileCompletion(calculatedPercentage);
 
             // Check verifications
             const contactVerified = !!(
-              userData?.personalDetails?.mobileNumber && userData?.personalDetails?.primaryEmail
+              userData?.personalDetails?.mobileNumber &&
+              userData?.personalDetails?.primaryEmail
             );
             const bankAdded = !!userData?.documents?.passbook;
             const aadhaarVerified = !!userData?.identityDetails?.aadhaarNumber;
@@ -131,7 +138,10 @@ export default function DashboardOverview() {
             });
           }
         } catch (error) {
-          console.error('Error fetching profile for completion tracking:', error);
+          console.error(
+            "Error fetching profile for completion tracking:",
+            error,
+          );
         }
       }
     };
@@ -139,7 +149,7 @@ export default function DashboardOverview() {
     const fetchApplications = async () => {
       if (user?.uid) {
         try {
-          const appsRef = collection(db, 'users', user.uid, 'applications');
+          const appsRef = collection(db, "users", user.uid, "applications");
           const querySnapshot = await getDocs(appsRef);
           const appsData = [];
           querySnapshot.forEach((docSnap) => {
@@ -155,7 +165,7 @@ export default function DashboardOverview() {
 
           setApplications(appsData);
         } catch (error) {
-          console.error('Error fetching applications:', error);
+          console.error("Error fetching applications:", error);
         }
       }
     };
@@ -164,13 +174,15 @@ export default function DashboardOverview() {
     let unsubAudit;
     if (user?.uid) {
       unsubAudit = onSnapshot(
-        collection(db, 'users', user.uid, 'dataAccessHistory'),
+        collection(db, "users", user.uid, "dataAccessHistory"),
         (snap) => {
           const data = [];
-          snap.forEach((docSnap) => data.push({ id: docSnap.id, ...docSnap.data() }));
+          snap.forEach((docSnap) =>
+            data.push({ id: docSnap.id, ...docSnap.data() }),
+          );
           setAuditEvents(data);
         },
-        (err) => console.error('Error loading audit events:', err)
+        (err) => console.error("Error loading audit events:", err),
       );
     }
 
@@ -183,56 +195,81 @@ export default function DashboardOverview() {
 
   // ---------- Recent Activities (schemes + account events) ----------
   const APPLICATION_ACTIVITY_META = {
-    Approved: { label: 'Scheme Approved', badge: 'ra-badge-green', icon: 'fa-circle-check' },
-    Pending: { label: 'Scheme Pending', badge: 'ra-badge-amber', icon: 'fa-hourglass-half' },
-    Rejected: { label: 'Scheme Rejected', badge: 'ra-badge-red', icon: 'fa-circle-xmark' },
-    Applied: { label: 'Scheme Applied', badge: 'ra-badge-blue', icon: 'fa-file-signature' },
+    Approved: {
+      label: "Scheme Approved",
+      badge: "ra-badge-green",
+      icon: "fa-circle-check",
+    },
+    Pending: {
+      label: "Scheme Pending",
+      badge: "ra-badge-amber",
+      icon: "fa-hourglass-half",
+    },
+    Rejected: {
+      label: "Scheme Rejected",
+      badge: "ra-badge-red",
+      icon: "fa-circle-xmark",
+    },
+    Applied: {
+      label: "Scheme Applied",
+      badge: "ra-badge-blue",
+      icon: "fa-file-signature",
+    },
   };
 
   const schemeActivities = applications.map((app) => ({
     id: `app-${app.id}`,
-    kind: 'scheme',
-    type: app.status === 'Approved' ? 'Approved' : app.status === 'Rejected' ? 'Rejected' : 'Applied',
-    schemeName: app.schemeName || app.name || 'Unknown Scheme',
+    kind: "scheme",
+    type:
+      app.status === "Approved"
+        ? "Approved"
+        : app.status === "Rejected"
+          ? "Rejected"
+          : "Applied",
+    schemeName: app.schemeName || app.name || "Unknown Scheme",
     status: app.status,
-    desc: app.desc || 'Application submitted',
-    progress: app.totalSteps && app.currentStep !== undefined
-      ? Math.round((app.currentStep / app.totalSteps) * 100)
-      : app.status === 'Approved'
-        ? 100
-        : 50,
+    desc: app.desc || "Application submitted",
+    progress:
+      app.totalSteps && app.currentStep !== undefined
+        ? Math.round((app.currentStep / app.totalSteps) * 100)
+        : app.status === "Approved"
+          ? 100
+          : 50,
     appId: app.id,
     ts: app.timestamp || app.updatedAt || null,
   }));
 
   const accountActivities = auditEvents.map((e) => ({
     id: `evt-${e.id}`,
-    kind: 'account',
+    kind: "account",
     type: e.type,
     meta: e,
     ts: e.createdAt || null,
   }));
 
-  const activityCounts = [...schemeActivities, ...accountActivities].reduce((acc, a) => {
-    const k = a.kind === 'scheme' ? `scheme-${a.status}` : a.type;
-    acc[k] = (acc[k] || 0) + 1;
-    return acc;
-  }, {});
+  const activityCounts = [...schemeActivities, ...accountActivities].reduce(
+    (acc, a) => {
+      const k = a.kind === "scheme" ? `scheme-${a.status}` : a.type;
+      acc[k] = (acc[k] || 0) + 1;
+      return acc;
+    },
+    {},
+  );
 
   const ACTIVITY_FILTERS = [
-    { key: 'All', label: 'All', icon: 'fa-list-ul' },
-    { key: 'scheme-Applied', label: 'Applied', icon: 'fa-file-signature' },
-    { key: 'scheme-Approved', label: 'Approved', icon: 'fa-circle-check' },
-    { key: 'scheme-Pending', label: 'Pending', icon: 'fa-hourglass-half' },
-    { key: 'scheme-Rejected', label: 'Rejected', icon: 'fa-circle-xmark' },
-    { key: 'account', label: 'Account', icon: 'fa-user-shield' },
+    { key: "All", label: "All", icon: "fa-list-ul" },
+    { key: "scheme-Applied", label: "Applied", icon: "fa-file-signature" },
+    { key: "scheme-Approved", label: "Approved", icon: "fa-circle-check" },
+    { key: "scheme-Pending", label: "Pending", icon: "fa-hourglass-half" },
+    { key: "scheme-Rejected", label: "Rejected", icon: "fa-circle-xmark" },
+    { key: "account", label: "Account", icon: "fa-user-shield" },
   ];
 
   const recentActivities = [...schemeActivities, ...accountActivities]
     .filter((a) => {
-      if (activityFilter === 'All') return true;
-      if (activityFilter === 'account') return a.kind === 'account';
-      return a.kind === 'scheme' && `scheme-${a.status}` === activityFilter;
+      if (activityFilter === "All") return true;
+      if (activityFilter === "account") return a.kind === "account";
+      return a.kind === "scheme" && `scheme-${a.status}` === activityFilter;
     })
     .sort((a, b) => {
       const ta = a.ts?.toMillis?.() || 0;
@@ -243,23 +280,59 @@ export default function DashboardOverview() {
 
   const accountMetaFor = (type) => {
     const map = {
-      'consent-granted': { label: 'Consent Granted', badge: 'ra-badge-green', icon: 'fa-user-shield' },
-      'consent-revoked': { label: 'Consent Revoked', badge: 'ra-badge-red', icon: 'fa-user-slash' },
-      'profile-submitted': { label: 'Profile Submitted', badge: 'ra-badge-blue', icon: 'fa-id-card' },
-      'otp-verified': { label: 'OTP Verified', badge: 'ra-badge-teal', icon: 'fa-shield-halved' },
-      'document-uploaded': { label: 'Document Uploaded', badge: 'ra-badge-violet', icon: 'fa-file-arrow-up' },
-      'draft-saved': { label: 'Draft Saved', badge: 'ra-badge-amber', icon: 'fa-floppy-disk' },
+      "consent-granted": {
+        label: "Consent Granted",
+        badge: "ra-badge-green",
+        icon: "fa-user-shield",
+      },
+      "consent-revoked": {
+        label: "Consent Revoked",
+        badge: "ra-badge-red",
+        icon: "fa-user-slash",
+      },
+      "profile-submitted": {
+        label: "Profile Submitted",
+        badge: "ra-badge-blue",
+        icon: "fa-id-card",
+      },
+      "otp-verified": {
+        label: "OTP Verified",
+        badge: "ra-badge-teal",
+        icon: "fa-shield-halved",
+      },
+      "document-uploaded": {
+        label: "Document Uploaded",
+        badge: "ra-badge-violet",
+        icon: "fa-file-arrow-up",
+      },
+      "draft-saved": {
+        label: "Draft Saved",
+        badge: "ra-badge-amber",
+        icon: "fa-floppy-disk",
+      },
     };
-    return map[type] || { label: 'Activity', badge: 'ra-badge-gray', icon: 'fa-clock-rotate-left' };
+    return (
+      map[type] || {
+        label: "Activity",
+        badge: "ra-badge-gray",
+        icon: "fa-clock-rotate-left",
+      }
+    );
   };
-  const approvedCount = applications.filter((a) => a.status === 'Approved').length;
-  const pendingCount = applications.filter((a) => a.status === 'Pending').length;
-  const rejectedCount = applications.filter((a) => a.status === 'Rejected').length;
+  const approvedCount = applications.filter(
+    (a) => a.status === "Approved",
+  ).length;
+  const pendingCount = applications.filter(
+    (a) => a.status === "Pending",
+  ).length;
+  const rejectedCount = applications.filter(
+    (a) => a.status === "Rejected",
+  ).length;
 
   const effectiveFilter = hoveredFilter || selectedFilter;
 
   const filteredApps =
-    effectiveFilter === 'All'
+    effectiveFilter === "All"
       ? applications
       : applications.filter((app) => app.status === effectiveFilter);
 
@@ -267,7 +340,7 @@ export default function DashboardOverview() {
   const totalPages = Math.ceil(filteredApps.length / itemsPerPage);
   const paginatedApps = filteredApps.slice(
     (currentPage - 1) * itemsPerPage,
-    currentPage * itemsPerPage
+    currentPage * itemsPerPage,
   );
 
   const handleAvatarUpload = async (event) => {
@@ -281,21 +354,21 @@ export default function DashboardOverview() {
 
       // Save to Firestore under documents.photo
       await setDoc(
-        doc(db, 'users', user.uid),
+        doc(db, "users", user.uid),
         {
           documents: { photo: { url: newUrl } },
         },
-        { merge: true }
+        { merge: true },
       );
 
       setAvatarUrl(newUrl);
     } catch (error) {
-      console.error('Error uploading avatar:', error);
-      alert('Failed to upload profile photo.');
+      console.error("Error uploading avatar:", error);
+      alert("Failed to upload profile photo.");
     } finally {
       setIsUploadingAvatar(false);
       // Reset input
-      event.target.value = '';
+      event.target.value = "";
     }
   };
 
@@ -307,10 +380,13 @@ export default function DashboardOverview() {
           <strong>Active Alerts</strong>
           <span className="alerts-divider"></span>
           <span className="alert-text">
-            Deadline for PM-KISAN document correction: 25 Oct 2023. Schedule Mudra re-apply
-            counseling.
+            Deadline for PM-KISAN document correction: 25 Oct 2023. Schedule
+            Mudra re-apply counseling.
           </span>
-          <button className="close-alert-btn" onClick={() => setShowAlert(false)}>
+          <button
+            className="close-alert-btn"
+            onClick={() => setShowAlert(false)}
+          >
             <i className="fa-solid fa-xmark"></i>
           </button>
         </div>
@@ -325,13 +401,16 @@ export default function DashboardOverview() {
                 {isUploadingAvatar ? (
                   <div
                     style={{
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'center',
-                      gap: '8px',
+                      display: "flex",
+                      flexDirection: "column",
+                      alignItems: "center",
+                      gap: "8px",
                     }}
                   >
-                    <i className="fa-solid fa-spinner fa-spin" style={{ fontSize: '2rem' }}></i>
+                    <i
+                      className="fa-solid fa-spinner fa-spin"
+                      style={{ fontSize: "2rem" }}
+                    ></i>
                   </div>
                 ) : avatarUrl ? (
                   <img src={avatarUrl} alt="Profile" />
@@ -355,9 +434,13 @@ export default function DashboardOverview() {
               </label>
               <div className="profile-info">
                 <h2>
-                  {user?.name || 'John Doe'}{' '}
+                  {user?.name || "John Doe"}{" "}
                   <span className="farmer-id">
-                    (User ID: {user?.uid ? user.uid.substring(0, 8).toUpperCase() : '7890'})
+                    (User ID:{" "}
+                    {user?.uid
+                      ? user.uid.substring(0, 8).toUpperCase()
+                      : "7890"}
+                    )
                   </span>
                 </h2>
 
@@ -376,20 +459,20 @@ export default function DashboardOverview() {
                 <div className="verification-badges">
                   <div className="ver-badge">
                     <i
-                      className={`fa-${verificationStatus.contact ? 'solid fa-square-check checked' : 'regular fa-square unchecked'}`}
-                    ></i>{' '}
+                      className={`fa-${verificationStatus.contact ? "solid fa-square-check checked" : "regular fa-square unchecked"}`}
+                    ></i>{" "}
                     Contact Info Verified
                   </div>
                   <div className="ver-badge">
                     <i
-                      className={`fa-${verificationStatus.bank ? 'solid fa-square-check checked' : 'regular fa-square unchecked'}`}
-                    ></i>{' '}
+                      className={`fa-${verificationStatus.bank ? "solid fa-square-check checked" : "regular fa-square unchecked"}`}
+                    ></i>{" "}
                     Bank Details Added
                   </div>
                   <div className="ver-badge">
                     <i
-                      className={`fa-${verificationStatus.aadhaar ? 'solid fa-square-check checked' : 'regular fa-square unchecked'}`}
-                    ></i>{' '}
+                      className={`fa-${verificationStatus.aadhaar ? "solid fa-square-check checked" : "regular fa-square unchecked"}`}
+                    ></i>{" "}
                     Aadhaar e-KYC
                   </div>
                 </div>
@@ -397,18 +480,22 @@ export default function DashboardOverview() {
                 <div
                   className="profile-completion-action"
                   style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '15px',
-                    marginTop: '24px',
-                    paddingTop: '16px',
-                    borderTop: '1px solid #e2e8f0',
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "15px",
+                    marginTop: "24px",
+                    paddingTop: "16px",
+                    borderTop: "1px solid #e2e8f0",
                   }}
                 >
                   <button
                     className="btn-primary"
-                    onClick={() => navigate('/dashboard/citizen-profile')}
-                    style={{ padding: '12px 24px', fontSize: '1rem', letterSpacing: '0.5px' }}
+                    onClick={() => navigate("/dashboard/citizen-profile")}
+                    style={{
+                      padding: "12px 24px",
+                      fontSize: "1rem",
+                      letterSpacing: "0.5px",
+                    }}
                   >
                     Complete Profile
                   </button>
@@ -422,26 +509,32 @@ export default function DashboardOverview() {
             <div className="ra-head">
               <div>
                 <h3>Recent Activities</h3>
-                <p className="ra-sub">Scheme applications & account events, newest first.</p>
+                <p className="ra-sub">
+                  Scheme applications & account events, newest first.
+                </p>
               </div>
               <span className="ra-live-badge" title="Updates in real time">
                 <span className="ra-live-dot"></span> Live
               </span>
             </div>
 
-            <div className="ra-filters" role="group" aria-label="Filter activities">
+            <div
+              className="ra-filters"
+              role="group"
+              aria-label="Filter activities"
+            >
               {ACTIVITY_FILTERS.map((f) => (
                 <button
                   key={f.key}
                   type="button"
-                  className={`ra-chip ${activityFilter === f.key ? 'active' : ''}`}
+                  className={`ra-chip ${activityFilter === f.key ? "active" : ""}`}
                   onClick={() => setActivityFilter(f.key)}
                 >
                   <i className={`fa-solid ${f.icon}`}></i> {f.label}
                   <span className="ra-chip-count">
-                    {f.key === 'All'
+                    {f.key === "All"
                       ? schemeActivities.length + accountActivities.length
-                      : f.key === 'account'
+                      : f.key === "account"
                         ? accountActivities.length
                         : activityCounts[f.key] || 0}
                   </span>
@@ -453,8 +546,14 @@ export default function DashboardOverview() {
               <div className="ra-empty">
                 <i className="fa-solid fa-folder-open"></i>
                 <h4>No activities yet</h4>
-                <p>Apply for a scheme or update your profile and it will show up here instantly.</p>
-                <button className="btn-primary" onClick={() => navigate('/schemes')}>
+                <p>
+                  Apply for a scheme or update your profile and it will show up
+                  here instantly.
+                </p>
+                <button
+                  className="btn-primary"
+                  onClick={() => navigate("/schemes")}
+                >
                   Browse Schemes
                 </button>
               </div>
@@ -462,11 +561,11 @@ export default function DashboardOverview() {
               <div className="ra-timeline">
                 {recentActivities.map((a) => {
                   const meta =
-                    a.kind === 'scheme'
+                    a.kind === "scheme"
                       ? APPLICATION_ACTIVITY_META[a.type] || {
-                          label: 'Scheme Activity',
-                          badge: 'ra-badge-gray',
-                          icon: 'fa-clock-rotate-left',
+                          label: "Scheme Activity",
+                          badge: "ra-badge-gray",
+                          icon: "fa-clock-rotate-left",
                         }
                       : accountMetaFor(a.type);
 
@@ -480,48 +579,56 @@ export default function DashboardOverview() {
                       <div className="ra-card">
                         <div className="ra-card-head">
                           <div className="ra-card-title">
-                            <span className={`ra-badge ${meta.badge}`}>{meta.label}</span>
+                            <span className={`ra-badge ${meta.badge}`}>
+                              {meta.label}
+                            </span>
                             <strong>
-                              {a.kind === 'scheme'
+                              {a.kind === "scheme"
                                 ? a.schemeName
-                                : a.meta?.department || 'System'}
+                                : a.meta?.department || "System"}
                             </strong>
                           </div>
                           <span className="ra-time">
-                            <i className="fa-regular fa-clock"></i> {formatTs(a.ts)}
+                            <i className="fa-regular fa-clock"></i>{" "}
+                            {formatTs(a.ts)}
                           </span>
                         </div>
 
-                        {a.kind === 'scheme' ? (
+                        {a.kind === "scheme" ? (
                           <>
                             <div className="ra-card-body">
                               <div className="ra-field">
                                 <span className="ra-key">Status</span>
-                                <span className={`ra-badge ${meta.badge}`}>{a.status}</span>
+                                <span className={`ra-badge ${meta.badge}`}>
+                                  {a.status}
+                                </span>
                               </div>
                               <div className="ra-field">
                                 <span className="ra-key">Details</span>
                                 <span className="ra-val">{a.desc}</span>
                               </div>
-                              {a.status !== 'Approved' && a.status !== 'Rejected' && (
-                                <div className="ra-progress-row">
-                                  <span className="ra-key">Progress</span>
-                                  <div className="ra-progress-track">
-                                    <div
-                                      className="ra-progress-fill"
-                                      style={{ width: `${a.progress}%` }}
-                                    ></div>
+                              {a.status !== "Approved" &&
+                                a.status !== "Rejected" && (
+                                  <div className="ra-progress-row">
+                                    <span className="ra-key">Progress</span>
+                                    <div className="ra-progress-track">
+                                      <div
+                                        className="ra-progress-fill"
+                                        style={{ width: `${a.progress}%` }}
+                                      ></div>
+                                    </div>
+                                    <span className="ra-progress-label">
+                                      {a.progress}%
+                                    </span>
                                   </div>
-                                  <span className="ra-progress-label">{a.progress}%</span>
-                                </div>
-                              )}
+                                )}
                             </div>
                             <div className="ra-actions">
-                              {a.status === 'Rejected' && (
+                              {a.status === "Rejected" && (
                                 <button
                                   className="btn-sm btn-primary-sm"
                                   onClick={() =>
-                                    navigate('/dashboard/applications', {
+                                    navigate("/dashboard/applications", {
                                       state: { expandAppId: a.appId },
                                     })
                                   }
@@ -532,7 +639,7 @@ export default function DashboardOverview() {
                               <button
                                 className="btn-sm btn-outline"
                                 onClick={() =>
-                                  navigate('/dashboard/applications', {
+                                  navigate("/dashboard/applications", {
                                     state: { expandAppId: a.appId },
                                   })
                                 }
@@ -552,20 +659,25 @@ export default function DashboardOverview() {
                             {a.meta?.requested && (
                               <div className="ra-field">
                                 <span className="ra-key">Data</span>
-                                <span className="ra-val">{a.meta.requested}</span>
+                                <span className="ra-val">
+                                  {a.meta.requested}
+                                </span>
                               </div>
                             )}
                             {a.meta?.status && (
                               <div className="ra-field">
                                 <span className="ra-key">Status</span>
-                                <span className={`ra-badge ${meta.badge}`}>{a.meta.status}</span>
+                                <span className={`ra-badge ${meta.badge}`}>
+                                  {a.meta.status}
+                                </span>
                               </div>
                             )}
                             <button
                               className="ra-expand-btn"
-                              onClick={() => navigate('/dashboard/audit-log')}
+                              onClick={() => navigate("/dashboard/audit-log")}
                             >
-                              View full log <i className="fa-solid fa-arrow-right"></i>
+                              View full log{" "}
+                              <i className="fa-solid fa-arrow-right"></i>
                             </button>
                           </div>
                         )}
@@ -575,8 +687,6 @@ export default function DashboardOverview() {
                 })}
               </div>
             )}
-
-
           </div>
         </div>
 
@@ -587,10 +697,10 @@ export default function DashboardOverview() {
             <div
               className="donut-chart-container"
               style={{
-                display: 'flex',
-                justifyContent: 'center',
-                margin: '20px 0',
-                position: 'relative',
+                display: "flex",
+                justifyContent: "center",
+                margin: "20px 0",
+                position: "relative",
               }}
             >
               <svg width="0" height="0">
@@ -603,15 +713,46 @@ export default function DashboardOverview() {
                     patternTransform="rotate(45)"
                   >
                     <rect width="8" height="8" fill="#fee2e2" />
-                    <line x1="0" y1="0" x2="0" y2="8" stroke="#ef4444" strokeWidth="2" />
+                    <line
+                      x1="0"
+                      y1="0"
+                      x2="0"
+                      y2="8"
+                      stroke="#ef4444"
+                      strokeWidth="2"
+                    />
                   </pattern>
-                  <pattern id="vertical-lines" width="6" height="6" patternUnits="userSpaceOnUse">
+                  <pattern
+                    id="vertical-lines"
+                    width="6"
+                    height="6"
+                    patternUnits="userSpaceOnUse"
+                  >
                     <rect width="6" height="6" fill="#fef3c7" />
-                    <line x1="0" y1="0" x2="0" y2="6" stroke="#f59e0b" strokeWidth="1" />
+                    <line
+                      x1="0"
+                      y1="0"
+                      x2="0"
+                      y2="6"
+                      stroke="#f59e0b"
+                      strokeWidth="1"
+                    />
                   </pattern>
-                  <pattern id="horizontal-lines" width="6" height="6" patternUnits="userSpaceOnUse">
+                  <pattern
+                    id="horizontal-lines"
+                    width="6"
+                    height="6"
+                    patternUnits="userSpaceOnUse"
+                  >
                     <rect width="6" height="6" fill="#d1fae5" />
-                    <line x1="0" y1="3" x2="6" y2="3" stroke="#10b981" strokeWidth="1" />
+                    <line
+                      x1="0"
+                      y1="3"
+                      x2="6"
+                      y2="3"
+                      stroke="#10b981"
+                      strokeWidth="1"
+                    />
                   </pattern>
                 </defs>
               </svg>
@@ -619,24 +760,24 @@ export default function DashboardOverview() {
                 <button
                   onClick={() => {
                     setDrilledStatus(null);
-                    setSelectedFilter('All');
+                    setSelectedFilter("All");
                     setCurrentPage(1);
                   }}
                   style={{
-                    position: 'absolute',
-                    top: '0',
-                    left: '10px',
-                    background: 'var(--card-bg)',
-                    border: '1px solid var(--border-color)',
-                    borderRadius: '6px',
-                    padding: '4px 8px',
-                    fontSize: '0.8rem',
-                    color: 'var(--text-main)',
-                    cursor: 'pointer',
+                    position: "absolute",
+                    top: "0",
+                    left: "10px",
+                    background: "var(--card-bg)",
+                    border: "1px solid var(--border-color)",
+                    borderRadius: "6px",
+                    padding: "4px 8px",
+                    fontSize: "0.8rem",
+                    color: "var(--text-main)",
+                    cursor: "pointer",
                     zIndex: 10,
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '6px'
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "6px",
                   }}
                 >
                   <i className="fa-solid fa-arrow-left"></i> Back
@@ -649,41 +790,41 @@ export default function DashboardOverview() {
                       .filter((app) => app.status === drilledStatus)
                       .map((app) => ({
                         id: app.id,
-                        label: app.schemeName || app.name || 'Application',
+                        label: app.schemeName || app.name || "Application",
                         value: 1,
                         status: app.status,
                         color:
-                          app.status === 'Approved'
-                            ? '#10b981'
-                            : app.status === 'Rejected'
-                              ? '#ef4444'
-                              : '#f59e0b',
+                          app.status === "Approved"
+                            ? "#10b981"
+                            : app.status === "Rejected"
+                              ? "#ef4444"
+                              : "#f59e0b",
                         fill:
-                          app.status === 'Approved'
-                            ? 'url(#horizontal-lines)'
-                            : app.status === 'Rejected'
-                              ? 'url(#lines)'
-                              : 'url(#vertical-lines)',
+                          app.status === "Approved"
+                            ? "url(#horizontal-lines)"
+                            : app.status === "Rejected"
+                              ? "url(#lines)"
+                              : "url(#vertical-lines)",
                       }));
                   }
                   return [
                     {
-                      label: 'Approved',
+                      label: "Approved",
                       value: approvedCount,
-                      color: '#10b981',
-                      fill: 'url(#horizontal-lines)',
+                      color: "#10b981",
+                      fill: "url(#horizontal-lines)",
                     },
                     {
-                      label: 'Pending',
+                      label: "Pending",
                       value: pendingCount,
-                      color: '#f59e0b',
-                      fill: 'url(#vertical-lines)',
+                      color: "#f59e0b",
+                      fill: "url(#vertical-lines)",
                     },
                     {
-                      label: 'Rejected',
+                      label: "Rejected",
                       value: rejectedCount,
-                      color: '#ef4444',
-                      fill: 'url(#lines)',
+                      color: "#ef4444",
+                      fill: "url(#lines)",
                     },
                   ].filter((d) => d.value > 0);
                 })()}
@@ -693,14 +834,14 @@ export default function DashboardOverview() {
                 cornerRadius={4}
               >
                 {(() => {
-                  const currentData = drilledStatus 
-                    ? applications.filter(app => app.status === drilledStatus) 
+                  const currentData = drilledStatus
+                    ? applications.filter((app) => app.status === drilledStatus)
                     : [
-                        { label: 'Approved', value: approvedCount },
-                        { label: 'Pending', value: pendingCount },
-                        { label: 'Rejected', value: rejectedCount }
-                      ].filter(d => d.value > 0);
-                      
+                        { label: "Approved", value: approvedCount },
+                        { label: "Pending", value: pendingCount },
+                        { label: "Rejected", value: rejectedCount },
+                      ].filter((d) => d.value > 0);
+
                   if (currentData.length > 0) {
                     return currentData.map((item, index) => (
                       <PieSlice
@@ -719,7 +860,9 @@ export default function DashboardOverview() {
                             setSelectedFilter(item.label);
                             setCurrentPage(1);
                           } else {
-                            navigate('/dashboard/applications', { state: { expandAppId: item.id } });
+                            navigate("/dashboard/applications", {
+                              state: { expandAppId: item.id },
+                            });
                           }
                         }}
                       />
@@ -728,15 +871,15 @@ export default function DashboardOverview() {
                   return (
                     <div
                       style={{
-                        position: 'absolute',
-                        top: '50%',
-                        left: '50%',
-                        transform: 'translate(-50%, -50%)',
-                        width: '140px',
-                        height: '140px',
-                        borderRadius: '50%',
-                        border: '40px solid var(--border-color)',
-                        boxSizing: 'border-box',
+                        position: "absolute",
+                        top: "50%",
+                        left: "50%",
+                        transform: "translate(-50%, -50%)",
+                        width: "140px",
+                        height: "140px",
+                        borderRadius: "50%",
+                        border: "40px solid var(--border-color)",
+                        boxSizing: "border-box",
                       }}
                     ></div>
                   );
@@ -746,22 +889,22 @@ export default function DashboardOverview() {
                     if (activeItem) {
                       if (!drilledStatus) {
                         return (
-                          <div style={{ textAlign: 'center' }}>
+                          <div style={{ textAlign: "center" }}>
                             <div
                               style={{
-                                fontSize: '2.5rem',
-                                fontWeight: 'bold',
-                                color: 'var(--text-main)',
-                                lineHeight: '1',
+                                fontSize: "2.5rem",
+                                fontWeight: "bold",
+                                color: "var(--text-main)",
+                                lineHeight: "1",
                               }}
                             >
                               {activeItem.value}
                             </div>
                             <div
                               style={{
-                                fontSize: '1rem',
+                                fontSize: "1rem",
                                 color: activeItem.color,
-                                marginTop: '4px',
+                                marginTop: "4px",
                               }}
                             >
                               {activeItem.label}
@@ -769,28 +912,28 @@ export default function DashboardOverview() {
                           </div>
                         );
                       }
-                      
+
                       return (
-                        <div style={{ textAlign: 'center', padding: '0 10px' }}>
+                        <div style={{ textAlign: "center", padding: "0 10px" }}>
                           <div
                             style={{
-                              fontSize: '0.95rem',
-                              fontWeight: 'bold',
-                              color: 'var(--text-main)',
-                              lineHeight: '1.2',
-                              display: '-webkit-box',
+                              fontSize: "0.95rem",
+                              fontWeight: "bold",
+                              color: "var(--text-main)",
+                              lineHeight: "1.2",
+                              display: "-webkit-box",
                               WebkitLineClamp: 3,
-                              WebkitBoxOrient: 'vertical',
-                              overflow: 'hidden',
+                              WebkitBoxOrient: "vertical",
+                              overflow: "hidden",
                             }}
                           >
                             {activeItem.label}
                           </div>
                           <div
                             style={{
-                              fontSize: '0.85rem',
+                              fontSize: "0.85rem",
                               color: activeItem.color,
-                              marginTop: '4px',
+                              marginTop: "4px",
                             }}
                           >
                             {activeItem.status}
@@ -799,27 +942,29 @@ export default function DashboardOverview() {
                       );
                     }
                     return (
-                      <div style={{ textAlign: 'center' }}>
+                      <div style={{ textAlign: "center" }}>
                         <div
                           style={{
-                            fontSize: '2.5rem',
-                            fontWeight: 'bold',
-                            color: 'var(--text-main)',
-                            lineHeight: '1',
+                            fontSize: "2.5rem",
+                            fontWeight: "bold",
+                            color: "var(--text-main)",
+                            lineHeight: "1",
                           }}
                         >
                           {drilledStatus
-                            ? applications.filter((app) => app.status === drilledStatus).length
+                            ? applications.filter(
+                                (app) => app.status === drilledStatus,
+                              ).length
                             : totalCount}
                         </div>
                         <div
                           style={{
-                            fontSize: '1rem',
-                            color: 'var(--text-muted)',
-                            marginTop: '4px',
+                            fontSize: "1rem",
+                            color: "var(--text-muted)",
+                            marginTop: "4px",
                           }}
                         >
-                          {drilledStatus ? drilledStatus : 'Total'}
+                          {drilledStatus ? drilledStatus : "Total"}
                         </div>
                       </div>
                     );
@@ -828,24 +973,42 @@ export default function DashboardOverview() {
               </PieChart>
             </div>
 
-            <div style={{ marginTop: '20px', display: 'flex', justifyContent: 'center' }}>
+            <div
+              style={{
+                marginTop: "20px",
+                display: "flex",
+                justifyContent: "center",
+              }}
+            >
               <button
                 className="btn-primary"
-                onClick={() => navigate('/dashboard/applications')}
-                style={{ width: '100%', padding: '12px', fontSize: '1rem' }}
+                onClick={() => navigate("/dashboard/applications")}
+                style={{ width: "100%", padding: "12px", fontSize: "1rem" }}
               >
-                <i className="fa-solid fa-file-lines" style={{ marginRight: '8px' }}></i>
+                <i
+                  className="fa-solid fa-file-lines"
+                  style={{ marginRight: "8px" }}
+                ></i>
                 View All Applications
               </button>
             </div>
             <div className="filtered-schemes-list">
-              <h4>{effectiveFilter === 'All' ? 'All' : effectiveFilter} Applications</h4>
+              <h4>
+                {effectiveFilter === "All" ? "All" : effectiveFilter}{" "}
+                Applications
+              </h4>
 
               {paginatedApps.map((app) => (
-                <div key={app.id} className="mini-scheme-item" style={{ marginBottom: '8px' }}>
+                <div
+                  key={app.id}
+                  className="mini-scheme-item"
+                  style={{ marginBottom: "8px" }}
+                >
                   <div className="mini-scheme-header">
                     <strong>{app.schemeName || app.name}</strong>
-                    <span className={`status-badge status-${app.status.toLowerCase()}`}>
+                    <span
+                      className={`status-badge status-${app.status.toLowerCase()}`}
+                    >
                       {app.status}
                     </span>
                   </div>
@@ -860,14 +1023,18 @@ export default function DashboardOverview() {
                   </span>
                   <div className="pagination-buttons">
                     <button
-                      onClick={() => setCurrentPage((prev) => Math.max(prev - 1, 1))}
+                      onClick={() =>
+                        setCurrentPage((prev) => Math.max(prev - 1, 1))
+                      }
                       disabled={currentPage === 1}
                       className="pagination-btn"
                     >
                       <i className="fa-solid fa-chevron-left"></i>
                     </button>
                     <button
-                      onClick={() => setCurrentPage((prev) => Math.min(prev + 1, totalPages))}
+                      onClick={() =>
+                        setCurrentPage((prev) => Math.min(prev + 1, totalPages))
+                      }
                       disabled={currentPage === totalPages}
                       className="pagination-btn"
                     >
@@ -898,18 +1065,24 @@ export default function DashboardOverview() {
               <div className="rec-actions">
                 <button
                   className="btn-sm btn-primary-sm"
-                  onClick={() => navigate('/dashboard/apply/SCH-007')}
+                  onClick={() => navigate("/dashboard/apply/SCH-007")}
                 >
                   Apply Now
                 </button>
-                <button className="btn-sm btn-outline" onClick={() => navigate('/schemes/SCH-007')}>
+                <button
+                  className="btn-sm btn-outline"
+                  onClick={() => navigate("/schemes/SCH-007")}
+                >
                   Learn More
                 </button>
               </div>
             </div>
             <div className="rec-card">
               <div className="rec-header">
-                <div className="rec-icon" style={{ backgroundColor: '#fef3c7', color: '#d97706' }}>
+                <div
+                  className="rec-icon"
+                  style={{ backgroundColor: "#fef3c7", color: "#d97706" }}
+                >
                   <i className="fa-solid fa-credit-card"></i>
                 </div>
                 <div className="rec-info">
@@ -917,18 +1090,22 @@ export default function DashboardOverview() {
                   <p>
                     Your name certificity for Aapliman Bhent
                     <br />
-                    Kisan Credit Card is mplood certificastors for mavination narivats.
+                    Kisan Credit Card is mplood certificastors for mavination
+                    narivats.
                   </p>
                 </div>
               </div>
               <div className="rec-actions">
                 <button
                   className="btn-sm btn-primary-sm"
-                  onClick={() => navigate('/dashboard/apply/SCH-008')}
+                  onClick={() => navigate("/dashboard/apply/SCH-008")}
                 >
                   Apply Now
                 </button>
-                <button className="btn-sm btn-outline" onClick={() => navigate('/schemes/SCH-008')}>
+                <button
+                  className="btn-sm btn-outline"
+                  onClick={() => navigate("/schemes/SCH-008")}
+                >
                   Learn More
                 </button>
               </div>
@@ -949,8 +1126,12 @@ export default function DashboardOverview() {
             </div>
             <button
               className="btn-outline"
-              onClick={() => navigate('/dashboard/profile', { state: { tab: 'UPLOAD_DOCUMENTS' } })}
-              style={{ width: '100%', padding: '10px' }}
+              onClick={() =>
+                navigate("/dashboard/profile", {
+                  state: { tab: "UPLOAD_DOCUMENTS" },
+                })
+              }
+              style={{ width: "100%", padding: "10px" }}
             >
               Manage Documents
             </button>
@@ -961,16 +1142,16 @@ export default function DashboardOverview() {
             <div className="help-grid">
               <div
                 className="help-item"
-                onClick={() => navigate('/faqs')}
-                style={{ cursor: 'pointer' }}
+                onClick={() => navigate("/faqs")}
+                style={{ cursor: "pointer" }}
               >
                 <i className="fa-regular fa-circle-question"></i>
                 <span>FAQs</span>
               </div>
-              <div 
-                className="help-item" 
-                onClick={() => window.dispatchEvent(new Event('openChatbot'))}
-                style={{ cursor: 'pointer' }}
+              <div
+                className="help-item"
+                onClick={() => window.dispatchEvent(new Event("openChatbot"))}
+                style={{ cursor: "pointer" }}
               >
                 <i className="fa-regular fa-comments"></i>
                 <span>Contact Support Chat</span>

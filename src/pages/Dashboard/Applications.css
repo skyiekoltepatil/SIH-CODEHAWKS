@@ -1,6 +1,6 @@
 .applications-container {
   padding: 24px;
-  font-family: 'Inter', sans-serif;
+  font-family: "Inter", sans-serif;
   background-color: var(--bg-color);
   min-height: 100%;
 }
