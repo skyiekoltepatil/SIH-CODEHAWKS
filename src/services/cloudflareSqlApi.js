@@ -53,8 +53,17 @@ export async function checkSqlDatabasesHealth() {
   return sqlRequest('/api/sql/health');
 }
 
-export async function fetchMySqlUserProfile() {
-  return sqlRequest('/api/sql/users/me');
+/* Coalesce concurrent identical reads: the dashboard asks for the profile and
+   the application list at the same time, and both include this record. */
+let inFlightUserProfile = null;
+
+export function fetchMySqlUserProfile() {
+  if (inFlightUserProfile) return inFlightUserProfile;
+  const request = sqlRequest('/api/sql/users/me').finally(() => {
+    inFlightUserProfile = null;
+  });
+  inFlightUserProfile = request;
+  return request;
 }
 
 export async function upsertSqlUserProfile(payload) {

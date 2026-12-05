@@ -337,6 +337,13 @@ purgeLegacyDemoAccount();
 
 const hasLiveFirebaseUser = () => ENGINE === "firebase" && Boolean(getFbAuth()?.currentUser);
 
+function withTimeout(promise, ms) {
+  return Promise.race([
+    promise,
+    new Promise((resolve) => setTimeout(() => resolve(null), ms)),
+  ]);
+}
+
 async function getDocument(path) {
   if (ENGINE === "firebase") {
     if (!hasLiveFirebaseUser()) return null;
@@ -589,6 +596,12 @@ export const backend = {
   async loadProfile(uid) {
     if (!uid) return null;
     const rescued = ENGINE === "firebase" ? readAndClearLegacyLocalUserData(uid) : null;
+    // Firestore is the primary source and the Cloudflare D1 copy is the fallback.
+    // Kick the fallback request off in parallel, but never wait for it when
+    // Firestore already has the profile — a slow Worker cannot delay the page.
+    const sqlPromise = hasLiveFirebaseUser()
+      ? fetchMySqlUserProfile().catch(() => null)
+      : Promise.resolve(null);
     const d = await getDocument(`users/${uid}`);
 
     if (d?.citizenProfile) {
@@ -596,7 +609,7 @@ export const backend = {
     }
 
     if (hasLiveFirebaseUser()) {
-      const sqlRes = await fetchMySqlUserProfile().catch(() => null);
+      const sqlRes = await withTimeout(sqlPromise, 4000);
       const sqlProfileRaw = sqlRes?.profile?.encrypted_profile_json;
       if (sqlProfileRaw) {
         try {

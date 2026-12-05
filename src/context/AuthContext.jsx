@@ -15,6 +15,8 @@ import { auth, db } from '../firebase';
 export const AuthContext = createContext();
 
 const ROLE_STORAGE_KEY = 'praaman_login_role';
+const ROLE_CACHE_KEY = 'praaman_role_cache_v1';
+const ROLE_CACHE_TTL_MS = 5 * 60 * 1000; // stale-while-revalidate window
 const ACTIVE_PORTAL_ROLE_KEY = 'praaman_active_portal_role_v1';
 const VERIFIED_SESSION_KEY = 'praaman_verified_session';
 const PRIV_MFA_KEY = 'praaman_privileged_mfa_v1';
@@ -28,6 +30,31 @@ export function capSelectedRole(requested, authoritative) {
   const authR = authoritative === 'admin' || authoritative === 'officer' ? authoritative : 'citizen';
   return ROLE_RANK[req] <= ROLE_RANK[authR] ? req : authR;
 }
+
+const readCachedRole = (uid) => {
+  if (!uid) return null;
+  try {
+    const raw = localStorage.getItem(ROLE_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed?.uid !== uid) return null;
+    if (Date.now() - parsed.at > ROLE_CACHE_TTL_MS) return null;
+    const r = parsed.authoritativeRole;
+    return r === 'admin' || r === 'officer' ? r : 'citizen';
+  } catch {
+    return null;
+  }
+};
+
+const writeCachedRole = (uid, authoritativeRole) => {
+  try {
+    if (!uid) return;
+    localStorage.setItem(
+      ROLE_CACHE_KEY,
+      JSON.stringify({ uid, authoritativeRole, at: Date.now() })
+    );
+  } catch {}
+};
 
 const readActivePortalRole = (uid) => {
   if (!uid) return null;
@@ -137,42 +164,33 @@ async function resolveAuthoritativeRole(fbUser) {
     return 'admin';
   }
 
-  // 3. Check authoritative admins/{uid}, officers/{uid}, and users/{uid} docs
-  try {
-    const adminSnap = await getDoc(doc(db, 'admins', fbUser.uid));
-    if (
-      adminSnap.exists() &&
-      adminSnap.data()?.accountStatus !== 'Suspended' &&
-      adminSnap.data()?.status !== 'Suspended'
-    ) {
-      return 'admin';
-    }
-  } catch {
-    // Offline or restricted read continues down role chain
+  // 3. Check authoritative admins/{uid}, officers/{uid}, and users/{uid} docs.
+  //    Fired in PARALLEL: one round-trip instead of three sequential ones.
+  const [adminRes, officerRes, userRes] = await Promise.allSettled([
+    getDoc(doc(db, 'admins', fbUser.uid)),
+    getDoc(doc(db, 'officers', fbUser.uid)),
+    getDoc(doc(db, 'users', fbUser.uid)),
+  ]);
+
+  const notSuspended = (snap) =>
+    snap.data()?.accountStatus !== 'Suspended' && snap.data()?.status !== 'Suspended';
+
+  if (adminRes.status === 'fulfilled' && adminRes.value.exists() && notSuspended(adminRes.value)) {
+    return 'admin';
   }
 
-  try {
-    const officerSnap = await getDoc(doc(db, 'officers', fbUser.uid));
-    if (
-      officerSnap.exists() &&
-      officerSnap.data()?.accountStatus !== 'Suspended' &&
-      officerSnap.data()?.status !== 'Suspended'
-    ) {
-      return 'officer';
-    }
-  } catch {
-    // Offline or restricted read continues down role chain
+  if (
+    officerRes.status === 'fulfilled' &&
+    officerRes.value.exists() &&
+    notSuspended(officerRes.value)
+  ) {
+    return 'officer';
   }
 
-  try {
-    const snap = await getDoc(doc(db, 'users', fbUser.uid));
-    if (snap.exists()) {
-      const docRole = snap.data()?.role;
-      if (docRole === 'admin') return 'admin';
-      if (docRole === 'officer') return 'officer';
-    }
-  } catch {
-    // Offline or restricted read defaults safely to least privilege
+  if (userRes.status === 'fulfilled' && userRes.value.exists()) {
+    const docRole = userRes.value.data()?.role;
+    if (docRole === 'admin') return 'admin';
+    if (docRole === 'officer') return 'officer';
   }
 
   return 'citizen';
@@ -200,6 +218,10 @@ export function AuthProvider({ children }) {
     } catch {}
 
     const unsubscribeAuth = onAuthStateChanged(auth, async (currentUser) => {
+      // The session itself is known synchronously — stop gating the UI right away.
+      // Role resolution continues in the background and corrects state when it lands.
+      if (active) setLoading(false);
+
       if (currentUser) {
         const nextUser = {
           uid: currentUser.uid,
@@ -212,14 +234,30 @@ export function AuthProvider({ children }) {
         setFirebaseUser(nextUser);
         setMfaVerifiedForUid(readPrivilegedMfa(currentUser.uid) ? currentUser.uid : null);
 
-        const resolved = await resolveAuthoritativeRole(currentUser);
-        if (active) {
-          const chosen = pendingPortalRoleRef.current || readActivePortalRole(currentUser.uid);
-          const effective = chosen ? capSelectedRole(chosen, resolved) : resolved;
-          writeActivePortalRole(currentUser.uid, effective);
-          setVerifiedRole({ uid: currentUser.uid, role: effective, authoritativeRole: resolved });
-          setRoleState(effective);
+        // Instant paint: hydrate the last-known authoritative role from the cache.
+        // Never grants elevation beyond what the server last reported, and the
+        // fresh resolve below overwrites it within milliseconds.
+        const cachedRole = readCachedRole(currentUser.uid);
+        if (cachedRole) {
+          const chosenNow = pendingPortalRoleRef.current || readActivePortalRole(currentUser.uid);
+          const effNow = chosenNow ? capSelectedRole(chosenNow, cachedRole) : cachedRole;
+          setVerifiedRole({ uid: currentUser.uid, role: effNow, authoritativeRole: cachedRole });
+          setRoleState(effNow);
         }
+
+        resolveAuthoritativeRole(currentUser)
+          .then((resolved) => {
+            if (!active) return;
+            writeCachedRole(currentUser.uid, resolved);
+            const chosen = pendingPortalRoleRef.current || readActivePortalRole(currentUser.uid);
+            const effective = chosen ? capSelectedRole(chosen, resolved) : resolved;
+            writeActivePortalRole(currentUser.uid, effective);
+            setVerifiedRole({ uid: currentUser.uid, role: effective, authoritativeRole: resolved });
+            setRoleState(effective);
+          })
+          .catch(() => {
+            // Offline / restricted: keep the cached (least-privilege-capped) role
+          });
 
         unsubscribeDoc = onSnapshot(
           doc(db, 'users', currentUser.uid),
@@ -256,7 +294,6 @@ export function AuthProvider({ children }) {
           unsubscribeDoc = null;
         }
       }
-      if (active) setLoading(false);
     });
 
     return () => {
@@ -469,6 +506,7 @@ export function AuthProvider({ children }) {
       localStorage.removeItem(PRIV_MFA_KEY);
       localStorage.removeItem(ACTIVE_PORTAL_ROLE_KEY);
       localStorage.removeItem(REMEMBER_ME_KEY);
+      localStorage.removeItem(ROLE_CACHE_KEY);
       sessionStorage.removeItem(PRIV_MFA_KEY);
       sessionStorage.removeItem(ACTIVE_PORTAL_ROLE_KEY);
     } catch {}
