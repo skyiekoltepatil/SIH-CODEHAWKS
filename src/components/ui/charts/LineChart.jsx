@@ -1,14 +1,14 @@
-import React, { useId, useMemo, useState } from 'react';
-import { ParentSize } from '@visx/responsive';
+import React, { useId, useMemo, useState } from "react";
+import { ParentSize } from "@visx/responsive";
 import {
   line as d3Line,
   curveLinear,
   curveMonotoneX,
   curveNatural,
   curveStepAfter,
-} from 'd3-shape';
-import { CartesianChartContext, useCartesianChart } from './CartesianContext';
-import { ChartTooltip } from './BarChart';
+} from "d3-shape";
+import { CartesianChartContext, useCartesianChart } from "./CartesianContext";
+import { ChartTooltip } from "./BarChart";
 
 function flattenLineChildren(children) {
   const result = [];
@@ -27,13 +27,16 @@ function collectLineSeries(children) {
   const series = [];
   flattenLineChildren(children).forEach((child) => {
     if (child.props?.dataKey) {
-      const color = child.props.stroke || child.props.fill || 'var(--chart-line-primary, #2563eb)';
+      const color =
+        child.props.stroke ||
+        child.props.fill ||
+        "var(--chart-line-primary, #2563eb)";
       series.push({
         dataKey: child.props.dataKey,
         fill: color,
         stroke: color,
         label: child.props.label || child.props.dataKey,
-        curve: child.props.curve || 'natural',
+        curve: child.props.curve || "natural",
       });
     }
   });
@@ -41,9 +44,9 @@ function collectLineSeries(children) {
 }
 
 function getCurveFn(curve) {
-  if (curve === 'linear') return curveLinear;
-  if (curve === 'natural') return curveNatural;
-  if (curve === 'step') return curveStepAfter;
+  if (curve === "linear") return curveLinear;
+  if (curve === "natural") return curveNatural;
+  if (curve === "step") return curveStepAfter;
   return curveMonotoneX;
 }
 
@@ -89,7 +92,7 @@ function LineCanvas({
 
   const ctxValue = useMemo(
     () => ({
-      kind: 'area',
+      kind: "area",
       data,
       xDataKey,
       width,
@@ -99,12 +102,24 @@ function LineCanvas({
       innerH,
       series,
       domain,
-      orientation: 'vertical',
+      orientation: "vertical",
       hoveredIdx,
       hoverRatio,
       setHoveredIdx: (idx) => setHoverState({ idx, ratio: null }),
     }),
-    [data, xDataKey, width, height, margin, innerW, innerH, series, domain, hoveredIdx, hoverRatio]
+    [
+      data,
+      xDataKey,
+      width,
+      height,
+      margin,
+      innerW,
+      innerH,
+      series,
+      domain,
+      hoveredIdx,
+      hoverRatio,
+    ],
   );
 
   const handleMouseMove = (e) => {
@@ -132,13 +147,15 @@ function LineCanvas({
         className={`relative w-full select-none ${className}`}
         style={{ height }}
         onMouseMove={handleMouseMove}
-        onMouseLeave={() => interactive && setHoverState({ idx: null, ratio: null })}
+        onMouseLeave={() =>
+          interactive && setHoverState({ idx: null, ratio: null })
+        }
       >
         <svg
           width={width}
           height={height}
           viewBox={`0 0 ${width} ${height}`}
-          style={{ overflow: 'visible' }}
+          style={{ overflow: "visible" }}
           role="img"
           aria-label="Multi-series trend line chart"
         >
@@ -152,15 +169,21 @@ function LineCanvas({
 
 export function LineChart({
   data = [],
-  xDataKey = 'label',
+  xDataKey = "label",
   margin: partialMargin,
-  aspectRatio = '2.15 / 1',
+  aspectRatio = "2.15 / 1",
   style,
-  className = '',
+  className = "",
   interactive = true,
   children,
 }) {
-  const margin = { top: 16, right: 16, bottom: 28, left: 38, ...(partialMargin || {}) };
+  const margin = {
+    top: 16,
+    right: 16,
+    bottom: 28,
+    left: 38,
+    ...(partialMargin || {}),
+  };
 
   return (
     <div
@@ -192,27 +215,46 @@ export function LineChart({
 
 export function Line({
   dataKey,
-  stroke = 'var(--chart-line-primary, #2563eb)',
+  stroke = "var(--chart-line-primary, #2563eb)",
   strokeWidth = 2.4,
-  curve = 'natural',
+  curve = "natural",
   fadeEdges = true,
   dimmed = false,
   highlighted = false,
   showGlow = true,
 }) {
-  const uid = useId().replace(/:/g, '');
+  const uid = useId().replace(/:/g, "");
   const { data, margin, innerW, innerH, domain } = useCartesianChart();
   const spanVal = Math.max(1e-6, domain.max - domain.min);
   const gradId = `line-fade-${uid}`;
 
   const pathD = useMemo(() => {
-    if (data.length === 0) return '';
+    if (data.length === 0) return "";
     const pts = data.map((row, idx) => ({
-      x: margin.left + (data.length === 1 ? innerW / 2 : (idx / (data.length - 1)) * innerW),
-      y: margin.top + (1 - ((Number(row?.[dataKey]) || 0) - domain.min) / spanVal) * innerH,
+      x:
+        margin.left +
+        (data.length === 1 ? innerW / 2 : (idx / (data.length - 1)) * innerW),
+      y:
+        margin.top +
+        (1 - ((Number(row?.[dataKey]) || 0) - domain.min) / spanVal) * innerH,
     }));
-    return d3Line().x((p) => p.x).y((p) => p.y).curve(getCurveFn(curve))(pts) || '';
-  }, [data, dataKey, margin.left, margin.top, innerW, innerH, domain.min, spanVal, curve]);
+    return (
+      d3Line()
+        .x((p) => p.x)
+        .y((p) => p.y)
+        .curve(getCurveFn(curve))(pts) || ""
+    );
+  }, [
+    data,
+    dataKey,
+    margin.left,
+    margin.top,
+    innerW,
+    innerH,
+    domain.min,
+    spanVal,
+    curve,
+  ]);
 
   if (!pathD) return null;
 
@@ -220,7 +262,7 @@ export function Line({
     <g
       style={{
         opacity: dimmed ? 0.22 : 1,
-        transition: 'opacity 0.2s ease',
+        transition: "opacity 0.2s ease",
       }}
     >
       {fadeEdges && (
@@ -247,7 +289,10 @@ export function Line({
         strokeWidth={highlighted ? strokeWidth + 0.8 : strokeWidth}
         strokeLinecap="round"
         style={{
-          filter: showGlow && highlighted ? `drop-shadow(0 0 6px ${stroke})` : undefined,
+          filter:
+            showGlow && highlighted
+              ? `drop-shadow(0 0 6px ${stroke})`
+              : undefined,
         }}
       />
     </g>
@@ -255,7 +300,8 @@ export function Line({
 }
 
 export function LineXAxis({ maxLabels = 6 }) {
-  const { data, xDataKey, margin, innerW, innerH, hoveredIdx } = useCartesianChart();
+  const { data, xDataKey, margin, innerW, innerH, hoveredIdx } =
+    useCartesianChart();
   const count = Math.max(1, data.length);
   const indices = useMemo(() => {
     if (count <= maxLabels) return data.map((_, i) => i);
@@ -269,19 +315,27 @@ export function LineXAxis({ maxLabels = 6 }) {
   return (
     <g>
       {indices.map((idx) => {
-        const x = margin.left + (count === 1 ? innerW / 2 : (idx / (count - 1)) * innerW);
+        const x =
+          margin.left +
+          (count === 1 ? innerW / 2 : (idx / (count - 1)) * innerW);
         const active = hoveredIdx === idx;
         return (
           <text
             key={idx}
             x={x}
             y={margin.top + innerH + 18}
-            textAnchor={idx === 0 ? 'start' : idx === count - 1 ? 'end' : 'middle'}
+            textAnchor={
+              idx === 0 ? "start" : idx === count - 1 ? "end" : "middle"
+            }
             fontSize="11"
             fontWeight={active ? 700 : 500}
-            fill={active ? 'var(--chart-line-primary, #2563eb)' : 'var(--chart-foreground-muted, #64748b)'}
+            fill={
+              active
+                ? "var(--chart-line-primary, #2563eb)"
+                : "var(--chart-foreground-muted, #64748b)"
+            }
           >
-            {String(data[idx]?.[xDataKey] ?? '')}
+            {String(data[idx]?.[xDataKey] ?? "")}
           </text>
         );
       })}

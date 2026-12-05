@@ -1,15 +1,23 @@
-import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
-import { Link } from 'react-router-dom';
-import Icon from '../../components/icons.jsx';
-import { useAuth } from '../../context/BCAuthContext.jsx';
-import { handleUserMessageAsync, handleQuickCommand } from '../../services/chatbot.js';
-import { maskAadhaar, maskAccount } from '../../services/bharatBackend.js';
-import { db } from '../../firebase.js';
-import { doc, setDoc } from 'firebase/firestore';
-import { encryptProfile } from '../../utils/secureVault.js';
-import praamanIcon from '../../assets/praaman-icon.png';
-import CitizenProfile from './CitizenProfile.jsx';
-import { speakMultilingual, stopSpeech, getActiveSiteLanguage, LANGUAGE_LOCALES } from '../../utils/tts.js';
+import { useState, useRef, useEffect, useCallback, useMemo } from "react";
+import { Link } from "react-router-dom";
+import Icon from "../../components/icons.jsx";
+import { useAuth } from "../../context/BCAuthContext.jsx";
+import {
+  handleUserMessageAsync,
+  handleQuickCommand,
+} from "../../services/chatbot.js";
+import { maskAadhaar, maskAccount } from "../../services/bharatBackend.js";
+import { db } from "../../firebase.js";
+import { doc, setDoc } from "firebase/firestore";
+import { encryptProfile } from "../../utils/secureVault.js";
+import praamanIcon from "../../assets/praaman-icon.png";
+import CitizenProfile from "./CitizenProfile.jsx";
+import {
+  speakMultilingual,
+  stopSpeech,
+  getActiveSiteLanguage,
+  LANGUAGE_LOCALES,
+} from "../../utils/tts.js";
 
 const formatFileSize = (bytes) => {
   if (bytes < 1024) return `${bytes} B`;
@@ -17,15 +25,17 @@ const formatFileSize = (bytes) => {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 };
 
-const getFileType = (fileName, mimeType = '') => {
-  const name = String(fileName || '').toLowerCase();
-  const mime = String(mimeType || '').toLowerCase();
-  if (mime.startsWith('image/') || /\.(jpg|jpeg|png|webp|svg|gif)$/i.test(name)) return 'image';
-  if (mime === 'application/pdf' || /\.pdf$/i.test(name)) return 'pdf';
-  if (/\.(docx|doc)$/i.test(name) || mime.includes('word')) return 'docx';
-  if (mime === 'application/json' || /\.json$/i.test(name)) return 'json';
-  if (/\.(zip|tar|gz|rar|7z)$/i.test(name) || mime.includes('zip')) return 'zip';
-  return 'doc';
+const getFileType = (fileName, mimeType = "") => {
+  const name = String(fileName || "").toLowerCase();
+  const mime = String(mimeType || "").toLowerCase();
+  if (mime.startsWith("image/") || /\.(jpg|jpeg|png|webp|svg|gif)$/i.test(name))
+    return "image";
+  if (mime === "application/pdf" || /\.pdf$/i.test(name)) return "pdf";
+  if (/\.(docx|doc)$/i.test(name) || mime.includes("word")) return "docx";
+  if (mime === "application/json" || /\.json$/i.test(name)) return "json";
+  if (/\.(zip|tar|gz|rar|7z)$/i.test(name) || mime.includes("zip"))
+    return "zip";
+  return "doc";
 };
 
 const normalizeProfileData = (parsed = {}, existingCp = {}, user = {}) => {
@@ -45,42 +55,34 @@ const normalizeProfileData = (parsed = {}, existingCp = {}, user = {}) => {
     existingBasic.fullName ||
     user?.displayName ||
     user?.name ||
-    'Bhushan Kolte';
+    "Bhushan Kolte";
 
   const nameAsPerId =
-    parsed.basic?.nameAsPerId ||
-    parsed.nameAsPerId ||
-    fullName;
+    parsed.basic?.nameAsPerId || parsed.nameAsPerId || fullName;
 
   const dob =
-    parsed.basic?.dob ||
-    parsed.dob ||
-    existingBasic.dob ||
-    '1998-05-15';
+    parsed.basic?.dob || parsed.dob || existingBasic.dob || "1998-05-15";
 
   const gender =
-    parsed.basic?.gender ||
-    parsed.gender ||
-    existingBasic.gender ||
-    'Male';
+    parsed.basic?.gender || parsed.gender || existingBasic.gender || "Male";
 
   const nationality =
     parsed.basic?.nationality ||
     parsed.nationality ||
     existingBasic.nationality ||
-    'Indian';
+    "Indian";
 
   const maritalStatus =
     parsed.basic?.maritalStatus ||
     parsed.maritalStatus ||
     existingBasic.maritalStatus ||
-    'Single';
+    "Single";
 
   const preferredLanguage =
     parsed.basic?.preferredLanguage ||
     parsed.preferredLanguage ||
     existingBasic.preferredLanguage ||
-    'English';
+    "English";
 
   const mobile =
     parsed.basic?.mobile ||
@@ -88,27 +90,27 @@ const normalizeProfileData = (parsed = {}, existingCp = {}, user = {}) => {
     parsed.phone ||
     existingBasic.mobile ||
     user?.phoneNumber ||
-    '9876543210';
+    "9876543210";
 
   const email =
     parsed.basic?.email ||
     parsed.email ||
     existingBasic.email ||
     user?.email ||
-    'skyie@example.com';
+    "skyie@example.com";
 
   const docType =
     parsed.identity?.docType ||
     parsed.docType ||
     existingIdentity.docType ||
-    'Aadhaar';
+    "Aadhaar";
 
   const docNumber =
     parsed.identity?.docNumber ||
     parsed.docNumber ||
     parsed.aadhaar ||
     existingIdentity.docNumber ||
-    '548912345678';
+    "548912345678";
 
   const line1 =
     parsed.address?.line1 ||
@@ -117,7 +119,7 @@ const normalizeProfileData = (parsed = {}, existingCp = {}, user = {}) => {
     parsed.street ||
     existingAddress.line1 ||
     existingAddress.current?.line1 ||
-    'Flat 402, Green Avenue, Senapati Bapat Road';
+    "Flat 402, Green Avenue, Senapati Bapat Road";
 
   const village =
     parsed.address?.village ||
@@ -126,7 +128,7 @@ const normalizeProfileData = (parsed = {}, existingCp = {}, user = {}) => {
     parsed.city ||
     existingAddress.village ||
     existingAddress.current?.village ||
-    'Shivajinagar';
+    "Shivajinagar";
 
   const district =
     parsed.address?.district ||
@@ -134,7 +136,7 @@ const normalizeProfileData = (parsed = {}, existingCp = {}, user = {}) => {
     parsed.district ||
     existingAddress.district ||
     existingAddress.current?.district ||
-    'Pune';
+    "Pune";
 
   const state =
     parsed.address?.state ||
@@ -142,7 +144,7 @@ const normalizeProfileData = (parsed = {}, existingCp = {}, user = {}) => {
     parsed.state ||
     existingAddress.state ||
     existingAddress.current?.state ||
-    'Maharashtra';
+    "Maharashtra";
 
   const pincode =
     parsed.address?.pincode ||
@@ -151,7 +153,7 @@ const normalizeProfileData = (parsed = {}, existingCp = {}, user = {}) => {
     parsed.pin ||
     existingAddress.pincode ||
     existingAddress.current?.pincode ||
-    '411016';
+    "411016";
 
   const accountHolder =
     parsed.bank?.accountHolder ||
@@ -163,19 +165,16 @@ const normalizeProfileData = (parsed = {}, existingCp = {}, user = {}) => {
     parsed.bank?.bankName ||
     parsed.bankName ||
     existingBank.bankName ||
-    'State Bank of India';
+    "State Bank of India";
 
   const accountNumber =
     parsed.bank?.accountNumber ||
     parsed.accountNumber ||
     existingBank.accountNumber ||
-    '30987654321';
+    "30987654321";
 
   const ifsc =
-    parsed.bank?.ifsc ||
-    parsed.ifsc ||
-    existingBank.ifsc ||
-    'SBIN0001234';
+    parsed.bank?.ifsc || parsed.ifsc || existingBank.ifsc || "SBIN0001234";
 
   const fatherName =
     parsed.family?.fatherName ||
@@ -183,7 +182,7 @@ const normalizeProfileData = (parsed = {}, existingCp = {}, user = {}) => {
     parsed.fatherName ||
     existingFamily.fatherName ||
     existingFamily.father?.name ||
-    'Ramesh Kolte';
+    "Ramesh Kolte";
 
   const motherName =
     parsed.family?.motherName ||
@@ -191,14 +190,14 @@ const normalizeProfileData = (parsed = {}, existingCp = {}, user = {}) => {
     parsed.motherName ||
     existingFamily.motherName ||
     existingFamily.mother?.name ||
-    'Sunita Kolte';
+    "Sunita Kolte";
 
   const guardianName =
     parsed.family?.guardianName ||
     parsed.family?.guardian?.name ||
     parsed.guardianName ||
     existingFamily.guardianName ||
-    '';
+    "";
 
   const level =
     parsed.education?.level ||
@@ -206,7 +205,7 @@ const normalizeProfileData = (parsed = {}, existingCp = {}, user = {}) => {
     parsed.educationLevel ||
     existingEducation.level ||
     existingEducation.entries?.[0]?.level ||
-    'Graduate';
+    "Graduate";
 
   const institution =
     parsed.education?.institution ||
@@ -214,7 +213,7 @@ const normalizeProfileData = (parsed = {}, existingCp = {}, user = {}) => {
     parsed.institution ||
     existingEducation.institution ||
     existingEducation.entries?.[0]?.institution ||
-    'Pune University';
+    "Pune University";
 
   const passingYear =
     parsed.education?.passingYear ||
@@ -222,7 +221,7 @@ const normalizeProfileData = (parsed = {}, existingCp = {}, user = {}) => {
     parsed.passingYear ||
     existingEducation.passingYear ||
     existingEducation.entries?.[0]?.passingYear ||
-    '2020';
+    "2020";
 
   const occupation =
     parsed.education?.occupation ||
@@ -230,7 +229,7 @@ const normalizeProfileData = (parsed = {}, existingCp = {}, user = {}) => {
     parsed.employment?.organization ||
     parsed.occupation ||
     existingEducation.occupation ||
-    'Software Engineer';
+    "Software Engineer";
 
   return {
     ...existingCp,
@@ -247,7 +246,11 @@ const normalizeProfileData = (parsed = {}, existingCp = {}, user = {}) => {
       email,
       mobileVerified: true,
       emailVerified: true,
-      photoURL: parsed.basic?.photoURL || existingBasic.photoURL || user?.photoURL || '',
+      photoURL:
+        parsed.basic?.photoURL ||
+        existingBasic.photoURL ||
+        user?.photoURL ||
+        "",
     },
     identity: {
       ...existingIdentity,
@@ -264,23 +267,23 @@ const normalizeProfileData = (parsed = {}, existingCp = {}, user = {}) => {
       pincode,
       current: {
         line1,
-        line2: '',
+        line2: "",
         village,
         district,
         state,
         pincode,
-        country: 'India',
-        residenceType: 'Owned',
+        country: "India",
+        residenceType: "Owned",
       },
       permanent: {
         line1,
-        line2: '',
+        line2: "",
         village,
         district,
         state,
         pincode,
-        country: 'India',
-        residenceType: 'Owned',
+        country: "India",
+        residenceType: "Owned",
       },
       sameAsCurrent: true,
     },
@@ -288,8 +291,10 @@ const normalizeProfileData = (parsed = {}, existingCp = {}, user = {}) => {
       ...existingBank,
       accountHolder,
       bankName,
-      branch: parsed.bank?.branch || existingBank.branch || 'Shivajinagar Branch',
-      accountType: parsed.bank?.accountType || existingBank.accountType || 'Savings',
+      branch:
+        parsed.bank?.branch || existingBank.branch || "Shivajinagar Branch",
+      accountType:
+        parsed.bank?.accountType || existingBank.accountType || "Savings",
       accountNumber,
       confirmAccountNumber: accountNumber,
       ifsc,
@@ -303,27 +308,27 @@ const normalizeProfileData = (parsed = {}, existingCp = {}, user = {}) => {
       guardianName,
       father: {
         name: fatherName,
-        dob: '',
+        dob: "",
         currentLocation: village,
         permanentLocation: village,
-        occupation: 'Self-employed',
-        contact: '',
+        occupation: "Self-employed",
+        contact: "",
       },
       mother: {
         name: motherName,
-        dob: '',
+        dob: "",
         currentLocation: village,
         permanentLocation: village,
-        occupation: 'Homemaker',
-        contact: '',
+        occupation: "Homemaker",
+        contact: "",
       },
       guardian: {
         applicable: !!guardianName,
         name: guardianName,
-        relationship: '',
-        dob: '',
-        contact: '',
-        address: '',
+        relationship: "",
+        dob: "",
+        contact: "",
+        address: "",
       },
     },
     education: {
@@ -336,17 +341,17 @@ const normalizeProfileData = (parsed = {}, existingCp = {}, user = {}) => {
         {
           level,
           institution,
-          board: 'State Board / University',
-          course: 'B.Tech / Degree',
+          board: "State Board / University",
+          course: "B.Tech / Degree",
           passingYear,
-          rollNumber: 'ENG-2020-8841',
+          rollNumber: "ENG-2020-8841",
         },
       ],
     },
     employment: {
       ...existingEmployment,
-      status: 'Employed',
-      organization: parsed.employment?.organization || 'Technology Corp',
+      status: "Employed",
+      organization: parsed.employment?.organization || "Technology Corp",
       jobRole: occupation,
       workLocation: village,
     },
@@ -354,21 +359,26 @@ const normalizeProfileData = (parsed = {}, existingCp = {}, user = {}) => {
 };
 
 // Storage keys & Session helpers
-const SESSIONS_STORAGE_KEY_PREFIX = 'praaman_ai_chat_sessions_v1_';
-const ACTIVE_SESSION_STORAGE_KEY_PREFIX = 'praaman_ai_active_session_id_';
+const SESSIONS_STORAGE_KEY_PREFIX = "praaman_ai_chat_sessions_v1_";
+const ACTIVE_SESSION_STORAGE_KEY_PREFIX = "praaman_ai_active_session_id_";
 
-const getStorageKey = (uid) => `${SESSIONS_STORAGE_KEY_PREFIX}${uid || 'guest'}`;
-const getActiveKey = (uid) => `${ACTIVE_SESSION_STORAGE_KEY_PREFIX}${uid || 'guest'}`;
+const getStorageKey = (uid) =>
+  `${SESSIONS_STORAGE_KEY_PREFIX}${uid || "guest"}`;
+const getActiveKey = (uid) =>
+  `${ACTIVE_SESSION_STORAGE_KEY_PREFIX}${uid || "guest"}`;
 
 const createWelcomeMessage = () => ({
   id: `msg-welcome-${Date.now()}`,
-  role: 'ai',
+  role: "ai",
   title: "Hello, I'm your Praaman AI assistant.",
   text: "I can help you with information about schemes, applications, documents and other government services. How can I help you today?",
-  timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+  timestamp: new Date().toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+  }),
 });
 
-const createNewSession = (title = 'New Conversation') => {
+const createNewSession = (title = "New Conversation") => {
   const id = `session_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
   return {
     id,
@@ -391,28 +401,33 @@ const loadInitialSessions = (uid) => {
           return parsed;
         }
       }
-    } catch (err) {}
+    } catch {}
   }
-  return [createNewSession('New Conversation')];
+  return [createNewSession("New Conversation")];
 };
 
 const loadInitialActiveId = (uid, initialSessions) => {
   if (!uid) {
     try {
       const savedActiveId = localStorage.getItem(getActiveKey(null));
-      if (savedActiveId && initialSessions.some((s) => s.id === savedActiveId)) {
+      if (
+        savedActiveId &&
+        initialSessions.some((s) => s.id === savedActiveId)
+      ) {
         return savedActiveId;
       }
-    } catch (err) {}
+    } catch {}
   }
-  return initialSessions[0]?.id || '';
+  return initialSessions[0]?.id || "";
 };
 
 export default function AIAssistant() {
   const { user, backend } = useAuth();
 
-  const [syncStatus, setSyncStatus] = useState('syncing'); // 'syncing' | 'synced' | 'migrating' | 'guest'
-  const [sessions, setSessions] = useState(() => loadInitialSessions(user?.uid));
+  const [, setSyncStatus] = useState("syncing"); // 'syncing' | 'synced' | 'migrating' | 'guest'
+  const [sessions, setSessions] = useState(() =>
+    loadInitialSessions(user?.uid),
+  );
   const [activeSessionId, setActiveSessionId] = useState(() => {
     const initial = loadInitialSessions(user?.uid);
     return loadInitialActiveId(user?.uid, initial);
@@ -420,15 +435,15 @@ export default function AIAssistant() {
 
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [isMobileHistoryOpen, setIsMobileHistoryOpen] = useState(false);
-  const [historySearch, setHistorySearch] = useState('');
+  const [historySearch, setHistorySearch] = useState("");
   const [editingSessionId, setEditingSessionId] = useState(null);
-  const [editingTitle, setEditingTitle] = useState('');
+  const [editingTitle, setEditingTitle] = useState("");
   const [deleteConfirmSession, setDeleteConfirmSession] = useState(null);
   const [showClearAllModal, setShowClearAllModal] = useState(false);
   const [showClearCurrentModal, setShowClearCurrentModal] = useState(false);
   const [activeMenuSessionId, setActiveMenuSessionId] = useState(null);
 
-  const [input, setInput] = useState('');
+  const [input, setInput] = useState("");
   const [attachments, setAttachments] = useState([]);
   const [isTyping, setIsTyping] = useState(false);
   const [cp, setCp] = useState(null);
@@ -451,17 +466,19 @@ export default function AIAssistant() {
     try {
       const normalized = normalizeProfileData(savedData, cp || {}, user);
       if (backend?.saveProfile) {
-        await backend.saveProfile(user.uid, normalized, { profileSavedAt: Date.now() });
+        await backend.saveProfile(user.uid, normalized, {
+          profileSavedAt: Date.now(),
+        });
         await backend.logEvent(user.uid, {
-          type: 'profile-saved',
-          title: 'Profile updated in AI Chat',
+          type: "profile-saved",
+          title: "Profile updated in AI Chat",
           body: `Citizen profile draft saved for ${normalized.basic.fullName}.`,
-          tone: 'green',
+          tone: "green",
         });
       }
       setCp(normalized);
     } catch (err) {
-      console.error('Error syncing inline profile save:', err);
+      console.error("Error syncing inline profile save:", err);
     }
   };
 
@@ -478,7 +495,7 @@ export default function AIAssistant() {
           setApps(list || []);
         }
       } catch (err) {
-        console.error('Failed to load context for AI assistant:', err);
+        console.error("Failed to load context for AI assistant:", err);
       }
     })();
     return () => {
@@ -491,7 +508,7 @@ export default function AIAssistant() {
       sessionId: activeSessionId,
       user: {
         ...user,
-        name: cp?.basic?.fullName || user?.name || 'Citizen',
+        name: cp?.basic?.fullName || user?.name || "Citizen",
         profile: cp,
       },
       applications: apps,
@@ -503,67 +520,74 @@ export default function AIAssistant() {
     if (!user?.uid) {
       const local = loadInitialSessions(null);
       setSessions(local);
-      setActiveSessionId(local[0]?.id || '');
-      setSyncStatus('guest');
+      setActiveSessionId(local[0]?.id || "");
+      setSyncStatus("guest");
       return;
     }
 
     let isSubscribed = true;
-    setSyncStatus('syncing');
+    setSyncStatus("syncing");
 
     // Subscribe to cloud chat sessions from the user's registered account in Firestore
-    const unsubscribe = backend.subscribeChatSessions(user.uid, async (cloudSessions) => {
-      if (!isSubscribed) return;
+    const unsubscribe = backend.subscribeChatSessions(
+      user.uid,
+      async (cloudSessions) => {
+        if (!isSubscribed) return;
 
-      if (cloudSessions && cloudSessions.length > 0) {
-        setSessions(cloudSessions);
-        setSyncStatus('synced');
-        setActiveSessionId((prevId) => {
-          if (prevId && cloudSessions.some((s) => s.id === prevId)) return prevId;
-          return cloudSessions[0]?.id || '';
-        });
-      } else {
-        // No cloud chats yet — check if there are legacy local chats to migrate to account
-        const legacyRaw = localStorage.getItem(getStorageKey(user.uid));
-        let legacySessions = [];
-        try {
-          legacySessions = legacyRaw ? JSON.parse(legacyRaw) : [];
-        } catch (e) {}
-
-        if (Array.isArray(legacySessions) && legacySessions.length > 0) {
-          setSyncStatus('migrating');
-          for (const s of legacySessions) {
-            await backend.saveChatSession(user.uid, s, user.email);
-          }
-          try {
-            localStorage.removeItem(getStorageKey(user.uid));
-            localStorage.removeItem(getActiveKey(user.uid));
-          } catch (e) {}
-          setSessions(legacySessions);
-          setActiveSessionId(legacySessions[0]?.id || '');
-          setSyncStatus('synced');
+        if (cloudSessions && cloudSessions.length > 0) {
+          setSessions(cloudSessions);
+          setSyncStatus("synced");
+          setActiveSessionId((prevId) => {
+            if (prevId && cloudSessions.some((s) => s.id === prevId))
+              return prevId;
+            return cloudSessions[0]?.id || "";
+          });
         } else {
-          // Initialize their first cloud chat session in their registered account
-          const fresh = createNewSession('New Conversation');
-          await backend.saveChatSession(user.uid, fresh, user.email);
-          await backend.setActiveChatSessionId(user.uid, fresh.id);
-          setSessions([fresh]);
-          setActiveSessionId(fresh.id);
-          setSyncStatus('synced');
+          // No cloud chats yet — check if there are legacy local chats to migrate to account
+          const legacyRaw = localStorage.getItem(getStorageKey(user.uid));
+          let legacySessions = [];
+          try {
+            legacySessions = legacyRaw ? JSON.parse(legacyRaw) : [];
+          } catch {}
+
+          if (Array.isArray(legacySessions) && legacySessions.length > 0) {
+            setSyncStatus("migrating");
+            for (const s of legacySessions) {
+              await backend.saveChatSession(user.uid, s, user.email);
+            }
+            try {
+              localStorage.removeItem(getStorageKey(user.uid));
+              localStorage.removeItem(getActiveKey(user.uid));
+            } catch {}
+            setSessions(legacySessions);
+            setActiveSessionId(legacySessions[0]?.id || "");
+            setSyncStatus("synced");
+          } else {
+            // Initialize their first cloud chat session in their registered account
+            const fresh = createNewSession("New Conversation");
+            await backend.saveChatSession(user.uid, fresh, user.email);
+            await backend.setActiveChatSessionId(user.uid, fresh.id);
+            setSessions([fresh]);
+            setActiveSessionId(fresh.id);
+            setSyncStatus("synced");
+          }
         }
-      }
-    });
+      },
+    );
 
     // Also load active session id if saved in account
-    backend.getActiveChatSessionId(user.uid).then((savedActiveId) => {
-      if (isSubscribed && savedActiveId) {
-        setActiveSessionId((prev) => prev || savedActiveId);
-      }
-    }).catch(() => {});
+    backend
+      .getActiveChatSessionId(user.uid)
+      .then((savedActiveId) => {
+        if (isSubscribed && savedActiveId) {
+          setActiveSessionId((prev) => prev || savedActiveId);
+        }
+      })
+      .catch(() => {});
 
     return () => {
       isSubscribed = false;
-      if (typeof unsubscribe === 'function') unsubscribe();
+      if (typeof unsubscribe === "function") unsubscribe();
     };
   }, [user?.uid, user?.email, backend]);
 
@@ -572,69 +596,85 @@ export default function AIAssistant() {
     if (!user?.uid && sessions && sessions.length > 0) {
       try {
         localStorage.setItem(getStorageKey(null), JSON.stringify(sessions));
-      } catch (err) {}
+      } catch {}
     }
   }, [sessions, user?.uid]);
 
   const activeSession = useMemo(() => {
-    return sessions.find((s) => s.id === activeSessionId) || sessions[0] || null;
+    return (
+      sessions.find((s) => s.id === activeSessionId) || sessions[0] || null
+    );
   }, [sessions, activeSessionId]);
 
   const messages = useMemo(() => {
     return activeSession?.messages || [];
   }, [activeSession]);
 
-  const updateSessionMessages = useCallback((targetSessionId, updater) => {
-    setSessions((prevSessions) => {
-      let targetSessionToSave = null;
-      const nextSessions = prevSessions.map((session) => {
-        if (session.id !== targetSessionId) return session;
-        const prevMsgs = session.messages || [];
-        const newMsgs = typeof updater === 'function' ? updater(prevMsgs) : updater;
+  const updateSessionMessages = useCallback(
+    (targetSessionId, updater) => {
+      setSessions((prevSessions) => {
+        let targetSessionToSave = null;
+        const nextSessions = prevSessions.map((session) => {
+          if (session.id !== targetSessionId) return session;
+          const prevMsgs = session.messages || [];
+          const newMsgs =
+            typeof updater === "function" ? updater(prevMsgs) : updater;
 
-        let newTitle = session.title;
-        if (session.title === 'New Conversation' || session.title === 'New Chat') {
-          const firstUserMsg = newMsgs.find((m) => m.role === 'user');
-          if (firstUserMsg && firstUserMsg.text) {
-            const cleanText = firstUserMsg.text.replace(/[\n\r]+/g, ' ').trim();
-            newTitle = cleanText.length > 34 ? cleanText.substring(0, 34) + '...' : cleanText;
+          let newTitle = session.title;
+          if (
+            session.title === "New Conversation" ||
+            session.title === "New Chat"
+          ) {
+            const firstUserMsg = newMsgs.find((m) => m.role === "user");
+            if (firstUserMsg && firstUserMsg.text) {
+              const cleanText = firstUserMsg.text
+                .replace(/[\n\r]+/g, " ")
+                .trim();
+              newTitle =
+                cleanText.length > 34
+                  ? cleanText.substring(0, 34) + "..."
+                  : cleanText;
+            }
           }
+
+          const updated = {
+            ...session,
+            title: newTitle,
+            messages: newMsgs,
+            updatedAt: new Date().toISOString(),
+          };
+          targetSessionToSave = updated;
+          return updated;
+        });
+
+        if (user?.uid && targetSessionToSave && backend?.saveChatSession) {
+          backend
+            .saveChatSession(user.uid, targetSessionToSave, user.email)
+            .catch((err) => {
+              console.error("Failed to sync chat to account:", err);
+            });
         }
 
-        const updated = {
-          ...session,
-          title: newTitle,
-          messages: newMsgs,
-          updatedAt: new Date().toISOString(),
-        };
-        targetSessionToSave = updated;
-        return updated;
+        return nextSessions;
       });
-
-      if (user?.uid && targetSessionToSave && backend?.saveChatSession) {
-        backend.saveChatSession(user.uid, targetSessionToSave, user.email).catch((err) => {
-          console.error('Failed to sync chat to account:', err);
-        });
-      }
-
-      return nextSessions;
-    });
-  }, [user?.uid, user?.email, backend]);
+    },
+    [user?.uid, user?.email, backend],
+  );
 
   const setMessages = useCallback(
     (updater) => {
       updateSessionMessages(activeSessionId, updater);
     },
-    [activeSessionId, updateSessionMessages]
+    [activeSessionId, updateSessionMessages],
   );
 
   const handleNewChat = () => {
-    const newSession = createNewSession('New Conversation');
+    const newSession = createNewSession("New Conversation");
     setSessions((prev) => [newSession, ...prev]);
     setActiveSessionId(newSession.id);
     setActiveFormMsgId(null);
     setAttachments([]);
-    setInput('');
+    setInput("");
     setIsMobileHistoryOpen(false);
 
     if (user?.uid && backend?.saveChatSession) {
@@ -647,7 +687,7 @@ export default function AIAssistant() {
     setActiveSessionId(sessionId);
     setActiveFormMsgId(null);
     setAttachments([]);
-    setInput('');
+    setInput("");
     setIsMobileHistoryOpen(false);
 
     if (user?.uid && backend?.setActiveChatSessionId) {
@@ -666,7 +706,7 @@ export default function AIAssistant() {
     setSessions((prev) => {
       const filtered = prev.filter((s) => s.id !== targetId);
       if (filtered.length === 0) {
-        const fresh = createNewSession('New Conversation');
+        const fresh = createNewSession("New Conversation");
         setActiveSessionId(fresh.id);
         if (user?.uid && backend?.saveChatSession) {
           backend.saveChatSession(user.uid, fresh, user.email);
@@ -704,12 +744,16 @@ export default function AIAssistant() {
       setSessions((prev) =>
         prev.map((s) => {
           if (s.id === editingSessionId) {
-            const updated = { ...s, title: trimmed, updatedAt: new Date().toISOString() };
+            const updated = {
+              ...s,
+              title: trimmed,
+              updatedAt: new Date().toISOString(),
+            };
             updatedToSave = updated;
             return updated;
           }
           return s;
-        })
+        }),
       );
       if (user?.uid && updatedToSave && backend?.saveChatSession) {
         backend.saveChatSession(user.uid, updatedToSave, user.email);
@@ -725,19 +769,23 @@ export default function AIAssistant() {
 
   const handleTogglePin = (session, e) => {
     if (e) {
-      if (typeof e.preventDefault === 'function') e.preventDefault();
-      if (typeof e.stopPropagation === 'function') e.stopPropagation();
+      if (typeof e.preventDefault === "function") e.preventDefault();
+      if (typeof e.stopPropagation === "function") e.stopPropagation();
     }
     let updatedToSave = null;
     setSessions((prev) =>
       prev.map((s) => {
         if (s.id === session.id) {
-          const updated = { ...s, isPinned: !s.isPinned, updatedAt: new Date().toISOString() };
+          const updated = {
+            ...s,
+            isPinned: !s.isPinned,
+            updatedAt: new Date().toISOString(),
+          };
           updatedToSave = updated;
           return updated;
         }
         return s;
-      })
+      }),
     );
     if (user?.uid && updatedToSave && backend?.saveChatSession) {
       backend.saveChatSession(user.uid, updatedToSave, user.email);
@@ -748,38 +796,44 @@ export default function AIAssistant() {
   useEffect(() => {
     if (!activeMenuSessionId) return;
     const handleOutsideClick = (e) => {
-      if (!e.target.closest('[data-chat-menu]')) {
+      if (!e.target.closest("[data-chat-menu]")) {
         setActiveMenuSessionId(null);
       }
     };
-    document.addEventListener('mousedown', handleOutsideClick);
-    document.addEventListener('touchstart', handleOutsideClick);
+    document.addEventListener("mousedown", handleOutsideClick);
+    document.addEventListener("touchstart", handleOutsideClick);
     return () => {
-      document.removeEventListener('mousedown', handleOutsideClick);
-      document.removeEventListener('touchstart', handleOutsideClick);
+      document.removeEventListener("mousedown", handleOutsideClick);
+      document.removeEventListener("touchstart", handleOutsideClick);
     };
   }, [activeMenuSessionId]);
 
-  const handleSpeak = useCallback((text, msgId) => {
-    if (speakingMsgId === msgId) {
-      stopSpeech();
-      setSpeakingMsgId(null);
-      return;
-    }
+  const handleSpeak = useCallback(
+    (text, msgId) => {
+      if (speakingMsgId === msgId) {
+        stopSpeech();
+        setSpeakingMsgId(null);
+        return;
+      }
 
-    setSpeakingMsgId(msgId);
-    const activeLang = getActiveSiteLanguage();
-    const targetLocale = activeLang && activeLang !== 'en' ? (LANGUAGE_LOCALES[activeLang] || `${activeLang}-IN`) : undefined;
+      setSpeakingMsgId(msgId);
+      const activeLang = getActiveSiteLanguage();
+      const targetLocale =
+        activeLang && activeLang !== "en"
+          ? LANGUAGE_LOCALES[activeLang] || `${activeLang}-IN`
+          : undefined;
 
-    speakMultilingual(text, {
-      lang: targetLocale,
-      onEnd: () => setSpeakingMsgId(null),
-      onError: () => setSpeakingMsgId(null),
-    });
-  }, [speakingMsgId]);
+      speakMultilingual(text, {
+        lang: targetLocale,
+        onEnd: () => setSpeakingMsgId(null),
+        onError: () => setSpeakingMsgId(null),
+      });
+    },
+    [speakingMsgId],
+  );
 
   const handleCopy = useCallback((text, msgId) => {
-    if (typeof navigator !== 'undefined' && navigator.clipboard) {
+    if (typeof navigator !== "undefined" && navigator.clipboard) {
       navigator.clipboard.writeText(text);
       setCopiedMsgId(msgId);
       setTimeout(() => setCopiedMsgId(null), 2000);
@@ -793,29 +847,32 @@ export default function AIAssistant() {
   }, []);
 
   const executeClearAllHistory = () => {
-    const fresh = createNewSession('New Conversation');
+    const fresh = createNewSession("New Conversation");
     setSessions([fresh]);
     setActiveSessionId(fresh.id);
     setShowClearAllModal(false);
     setActiveFormMsgId(null);
     setAttachments([]);
-    setInput('');
+    setInput("");
 
     if (user?.uid && backend?.clearAllChatSessions) {
-      backend.clearAllChatSessions(user.uid).then(() => {
-        backend.saveChatSession(user.uid, fresh, user.email);
-        backend.setActiveChatSessionId(user.uid, fresh.id);
-      }).catch((e) => console.error('Failed to clear cloud chat history:', e));
+      backend
+        .clearAllChatSessions(user.uid)
+        .then(() => {
+          backend.saveChatSession(user.uid, fresh, user.email);
+          backend.setActiveChatSessionId(user.uid, fresh.id);
+        })
+        .catch((e) => console.error("Failed to clear cloud chat history:", e));
 
       try {
         localStorage.removeItem(getStorageKey(user.uid));
         localStorage.removeItem(getActiveKey(user.uid));
-      } catch (e) {}
+      } catch {}
     } else {
       try {
         localStorage.setItem(getStorageKey(null), JSON.stringify([fresh]));
         localStorage.setItem(getActiveKey(null), fresh.id);
-      } catch (e) {}
+      } catch {}
     }
   };
 
@@ -827,7 +884,7 @@ export default function AIAssistant() {
         if (s.id === activeSessionId) {
           const updated = {
             ...s,
-            title: 'New Conversation',
+            title: "New Conversation",
             messages: [welcome],
             updatedAt: new Date().toISOString(),
           };
@@ -835,7 +892,7 @@ export default function AIAssistant() {
           return updated;
         }
         return s;
-      })
+      }),
     );
     if (user?.uid && updatedToSave && backend?.saveChatSession) {
       backend.saveChatSession(user.uid, updatedToSave, user.email);
@@ -850,7 +907,9 @@ export default function AIAssistant() {
     const q = historySearch.toLowerCase().trim();
     return sessions.filter((s) => {
       if (s.title && s.title.toLowerCase().includes(q)) return true;
-      return s.messages?.some((m) => m.text && m.text.toLowerCase().includes(q));
+      return s.messages?.some(
+        (m) => m.text && m.text.toLowerCase().includes(q),
+      );
     });
   }, [sessions, historySearch]);
 
@@ -871,7 +930,7 @@ export default function AIAssistant() {
   }, [sortedSessions]);
 
   const formatSessionTime = (isoString) => {
-    if (!isoString) return '';
+    if (!isoString) return "";
     try {
       const date = new Date(isoString);
       const now = new Date();
@@ -879,31 +938,38 @@ export default function AIAssistant() {
       const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
 
       if (diffDays === 0) {
-        return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        return date.toLocaleTimeString([], {
+          hour: "2-digit",
+          minute: "2-digit",
+        });
       }
       if (diffDays === 1) {
-        return 'Yesterday';
+        return "Yesterday";
       }
       if (diffDays < 7) {
-        return date.toLocaleDateString([], { weekday: 'short' });
+        return date.toLocaleDateString([], { weekday: "short" });
       }
-      return date.toLocaleDateString([], { month: 'short', day: 'numeric' });
-    } catch (e) {
-      return '';
+      return date.toLocaleDateString([], { month: "short", day: "numeric" });
+    } catch {
+      return "";
     }
   };
 
   const sessionGroups = useMemo(() => {
     const now = new Date();
-    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const today = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate(),
+    ).getTime();
     const yesterday = today - 86400000;
     const last7Days = today - 7 * 86400000;
 
     const groups = [
-      { id: 'today', label: 'Today', items: [] },
-      { id: 'yesterday', label: 'Yesterday', items: [] },
-      { id: 'last7Days', label: 'Previous 7 Days', items: [] },
-      { id: 'older', label: 'Older Conversations', items: [] },
+      { id: "today", label: "Today", items: [] },
+      { id: "yesterday", label: "Yesterday", items: [] },
+      { id: "last7Days", label: "Previous 7 Days", items: [] },
+      { id: "older", label: "Older Conversations", items: [] },
     ];
 
     unpinnedSessions.forEach((s) => {
@@ -926,7 +992,7 @@ export default function AIAssistant() {
     if (chatScrollRef.current) {
       chatScrollRef.current.scrollTo({
         top: chatScrollRef.current.scrollHeight,
-        behavior: smooth ? 'smooth' : 'auto',
+        behavior: smooth ? "smooth" : "auto",
       });
     }
   }, []);
@@ -953,41 +1019,43 @@ export default function AIAssistant() {
         maritalStatus: "Single",
         preferredLanguage: "English",
         mobile: "9876543210",
-        email: "skyie@example.com"
+        email: "skyie@example.com",
       },
       identity: {
         docType: "Aadhaar",
         docNumber: "548912345678",
-        verified: true
+        verified: true,
       },
       address: {
         line1: "Flat 402, Green Avenue, Senapati Bapat Road",
         village: "Shivajinagar",
         district: "Pune",
         state: "Maharashtra",
-        pincode: "411016"
+        pincode: "411016",
       },
       bank: {
         accountHolder: "Bhushan Kolte",
         bankName: "State Bank of India",
         accountNumber: "30987654321",
         ifsc: "SBIN0001234",
-        verified: true
+        verified: true,
       },
       family: {
         fatherName: "Ramesh Kolte",
         motherName: "Sunita Kolte",
-        guardianName: ""
+        guardianName: "",
       },
       education: {
         level: "Graduate",
         institution: "Pune University",
         passingYear: "2020",
-        occupation: "Software Engineer"
-      }
+        occupation: "Software Engineer",
+      },
     };
 
-    const blob = new Blob([JSON.stringify(templateData, null, 2)], { type: "application/json" });
+    const blob = new Blob([JSON.stringify(templateData, null, 2)], {
+      type: "application/json",
+    });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -999,68 +1067,85 @@ export default function AIAssistant() {
   };
 
   // Dedicated JSON upload handler for citizen profile update
-  const handleJsonUpload = async (file) => {
-    if (!file) return;
-    try {
-      setIsTyping(true);
-      const text = await file.text();
-      let parsed = {};
+  const handleJsonUpload = useCallback(
+    async (file) => {
+      if (!file) return;
       try {
-        parsed = JSON.parse(text);
-      } catch (err) {
-        throw new Error("Invalid JSON file format. Please check the JSON syntax and try again.");
-      }
-
-      // Merge and normalize profile
-      const merged = normalizeProfileData(parsed, cp || {}, user);
-
-      // Save to backend
-      if (user?.uid) {
-        await backend.saveProfile(user.uid, merged, { profileSavedAt: Date.now() });
-
-        if (db) {
-          try {
-            const encrypted = await encryptProfile(merged, user.uid);
-            await setDoc(doc(db, 'users', user.uid), { citizenProfile: { ...encrypted, savedAt: new Date().toISOString() } }, { merge: true });
-          } catch (e) {
-            console.warn('Direct Firestore save note:', e);
-          }
+        setIsTyping(true);
+        const text = await file.text();
+        let parsed = {};
+        try {
+          parsed = JSON.parse(text);
+        } catch {
+          throw new Error(
+            "Invalid JSON file format. Please check the JSON syntax and try again.",
+          );
         }
 
-        await backend.logEvent(user.uid, {
-          type: 'profile-saved',
-          title: 'Profile updated via JSON',
-          body: `Citizen personal profile updated for ${merged.basic.fullName}.`,
-          tone: 'green',
+        // Merge and normalize profile
+        const merged = normalizeProfileData(parsed, cp || {}, user);
+
+        // Save to backend
+        if (user?.uid) {
+          await backend.saveProfile(user.uid, merged, {
+            profileSavedAt: Date.now(),
+          });
+
+          if (db) {
+            try {
+              const encrypted = await encryptProfile(merged, user.uid);
+              await setDoc(
+                doc(db, "users", user.uid),
+                {
+                  citizenProfile: {
+                    ...encrypted,
+                    savedAt: new Date().toISOString(),
+                  },
+                },
+                { merge: true },
+              );
+            } catch (e) {
+              console.warn("Direct Firestore save note:", e);
+            }
+          }
+
+          await backend.logEvent(user.uid, {
+            type: "profile-saved",
+            title: "Profile updated via JSON",
+            body: `Citizen personal profile updated for ${merged.basic.fullName}.`,
+            tone: "green",
+          });
+        }
+
+        setCp(merged);
+
+        const timeStr = new Date().toLocaleTimeString([], {
+          hour: "2-digit",
+          minute: "2-digit",
         });
-      }
 
-      setCp(merged);
+        // User message showing file upload
+        const userMsg = {
+          id: `user-${Date.now()}`,
+          role: "user",
+          text: `Uploaded citizen profile data from ${file.name}`,
+          attachments: [
+            {
+              id: `att-${Date.now()}`,
+              name: file.name,
+              size: formatFileSize(file.size),
+              type: "json",
+            },
+          ],
+          timestamp: timeStr,
+        };
 
-      const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-
-      // User message showing file upload
-      const userMsg = {
-        id: `user-${Date.now()}`,
-        role: 'user',
-        text: `Uploaded citizen profile data from ${file.name}`,
-        attachments: [
-          {
-            id: `att-${Date.now()}`,
-            name: file.name,
-            size: formatFileSize(file.size),
-            type: 'json',
-          },
-        ],
-        timestamp: timeStr,
-      };
-
-      // AI response message confirming update
-      const aiMsg = {
-        id: `ai-${Date.now() + 1}`,
-        role: 'ai',
-        title: '✅ Citizen Profile Successfully Updated from JSON!',
-        text: `Your personal citizen profile has been validated, encrypted, and saved to your official account records.
+        // AI response message confirming update
+        const aiMsg = {
+          id: `ai-${Date.now() + 1}`,
+          role: "ai",
+          title: "✅ Citizen Profile Successfully Updated from JSON!",
+          text: `Your personal citizen profile has been validated, encrypted, and saved to your official account records.
 
 Here is a summary of your updated personal records:
 • **Full Legal Name:** ${merged.basic.fullName}
@@ -1075,36 +1160,41 @@ Here is a summary of your updated personal records:
 • **Education & Role:** ${merged.education.level} from ${merged.education.institution} (${merged.education.occupation})
 
 🔒 **Security Guarantee:** All sensitive identity and financial records are client-side encrypted with AES-256-GCM. Your updated profile is now live across your dashboard and verified for government services.`,
-        isProfileUpdated: true,
-        timestamp: timeStr,
-      };
-
-      setMessages((prev) => [...prev, userMsg, aiMsg]);
-    } catch (err) {
-      console.error('Failed to import profile JSON:', err);
-      const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `ai-err-${Date.now()}`,
-          role: 'ai',
-          title: '⚠️ Could not update profile from JSON',
-          text: `An error occurred while processing the profile JSON: ${err.message || 'Invalid format'}. Please ensure your JSON file is properly formatted or download our sample template below.`,
-          isProfileGuide: true,
+          isProfileUpdated: true,
           timestamp: timeStr,
-        },
-      ]);
-    } finally {
-      setIsTyping(false);
-    }
-  };
+        };
+
+        setMessages((prev) => [...prev, userMsg, aiMsg]);
+      } catch (err) {
+        console.error("Failed to import profile JSON:", err);
+        const timeStr = new Date().toLocaleTimeString([], {
+          hour: "2-digit",
+          minute: "2-digit",
+        });
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `ai-err-${Date.now()}`,
+            role: "ai",
+            title: "⚠️ Could not update profile from JSON",
+            text: `An error occurred while processing the profile JSON: ${err.message || "Invalid format"}. Please ensure your JSON file is properly formatted or download our sample template below.`,
+            isProfileGuide: true,
+            timestamp: timeStr,
+          },
+        ]);
+      } finally {
+        setIsTyping(false);
+      }
+    },
+    [cp, user, backend, setMessages],
+  );
 
   const handleJsonFileInput = (e) => {
     const file = e.target.files?.[0];
     if (file) {
       handleJsonUpload(file);
     }
-    e.target.value = '';
+    e.target.value = "";
   };
 
   const handleFileSelect = (e) => {
@@ -1117,11 +1207,13 @@ Here is a summary of your updated personal records:
       name: file.name,
       size: formatFileSize(file.size),
       type: getFileType(file.name, file.type),
-      previewUrl: file.type.startsWith('image/') ? URL.createObjectURL(file) : null,
+      previewUrl: file.type.startsWith("image/")
+        ? URL.createObjectURL(file)
+        : null,
     }));
 
     setAttachments((prev) => [...prev, ...newAttachments]);
-    e.target.value = '';
+    e.target.value = "";
   };
 
   const removeAttachment = (id) => {
@@ -1131,48 +1223,64 @@ Here is a summary of your updated personal records:
   const handleSend = useCallback(
     async (customText = null) => {
       const rawText = customText !== null ? customText : input;
-      const text = String(rawText || '').trim();
+      const text = String(rawText || "").trim();
       const currentAttachments = [...attachments];
 
       if ((!text && currentAttachments.length === 0) || isTyping) return;
 
       // Check if user uploaded a JSON file via attachment
-      const jsonAtt = currentAttachments.find((a) => a.type === 'json' && a.file);
+      const jsonAtt = currentAttachments.find(
+        (a) => a.type === "json" && a.file,
+      );
       if (jsonAtt) {
-        setInput('');
+        setInput("");
         setAttachments([]);
         await handleJsonUpload(jsonAtt.file);
         return;
       }
 
       // Check if user pasted a raw JSON string
-      if (text.startsWith('{') && text.endsWith('}')) {
+      if (text.startsWith("{") && text.endsWith("}")) {
         try {
           const parsed = JSON.parse(text);
-          if (parsed.basic || parsed.fullName || parsed.identity || parsed.address) {
-            setInput('');
+          if (
+            parsed.basic ||
+            parsed.fullName ||
+            parsed.identity ||
+            parsed.address
+          ) {
+            setInput("");
             setAttachments([]);
-            const blob = new Blob([text], { type: 'application/json' });
-            const virtualFile = new File([blob], 'profile-data.json', { type: 'application/json' });
+            const blob = new Blob([text], { type: "application/json" });
+            const virtualFile = new File([blob], "profile-data.json", {
+              type: "application/json",
+            });
             await handleJsonUpload(virtualFile);
             return;
           }
-        } catch (e) {
+        } catch {
           // continue as regular message
         }
       }
 
       const targetSessionId = activeSessionId;
       const now = new Date();
-      const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const timeStr = now.toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit",
+      });
 
-      setInput('');
+      setInput("");
       setAttachments([]);
 
       const userMsg = {
         id: `user-${Date.now()}`,
-        role: 'user',
-        text: text || (currentAttachments.length === 1 ? `Shared file: ${currentAttachments[0].name}` : `Shared ${currentAttachments.length} files`),
+        role: "user",
+        text:
+          text ||
+          (currentAttachments.length === 1
+            ? `Shared file: ${currentAttachments[0].name}`
+            : `Shared ${currentAttachments.length} files`),
         attachments: currentAttachments,
         timestamp: timeStr,
       };
@@ -1189,26 +1297,29 @@ Here is a summary of your updated personal records:
           let replyText = reply?.text || "I've received your inquiry.";
           const isManualFormRequest =
             !!reply?.showInlineForm ||
-            /\b(manual|manually|10-step|10 step|open form|show form|profile form|fill form|update manually|edit manually|open profile form)\b/i.test(text);
-
-          const isProfileGuide =
-            !isManualFormRequest && (
-              !!reply?.isProfileGuide ||
-              /\b(profile|my profile|update profile|update my profile|edit profile|personal profile|citizen profile|how do i update my profile|how do i update profile|personal details)\b/i.test(text)
+            /\b(manual|manually|10-step|10 step|open form|show form|profile form|fill form|update manually|edit manually|open profile form)\b/i.test(
+              text,
             );
 
+          const isProfileGuide =
+            !isManualFormRequest &&
+            (!!reply?.isProfileGuide ||
+              /\b(profile|my profile|update profile|update my profile|edit profile|personal profile|citizen profile|how do i update my profile|how do i update profile|personal details)\b/i.test(
+                text,
+              ));
+
           if (currentAttachments.length > 0) {
-            const fileNames = currentAttachments.map((a) => a.name).join(', ');
+            const fileNames = currentAttachments.map((a) => a.name).join(", ");
             const types = currentAttachments.map((a) => a.type);
 
-            let docContext = '';
-            if (types.includes('image')) {
+            let docContext = "";
+            if (types.includes("image")) {
               docContext = `I have received your image (${fileNames}). I can inspect this image for identity proof verification, Aadhaar specifications, or income certificate compliance for government schemes.`;
-            } else if (types.includes('pdf')) {
+            } else if (types.includes("pdf")) {
               docContext = `I have received your PDF document (${fileNames}). I can help review this against scheme eligibility criteria and required attestation checklists.`;
-            } else if (types.includes('docx')) {
+            } else if (types.includes("docx")) {
               docContext = `I have received your Word document (${fileNames}). The document has been logged for eligibility and application verification.`;
-            } else if (types.includes('zip')) {
+            } else if (types.includes("zip")) {
               docContext = `I have received your ZIP archive (${fileNames}). It contains bundled application documents ready for batch validation and portal submission.`;
             } else {
               docContext = `I have received your file (${fileNames}) for verification.`;
@@ -1225,14 +1336,14 @@ Here is a summary of your updated personal records:
             !reply?.actionBtn &&
             !isProfileGuide &&
             !isManualFormRequest &&
-            (text.toLowerCase().includes('eligib') ||
-              text.toLowerCase().includes('scheme') ||
-              text.toLowerCase().includes('योजना') ||
+            (text.toLowerCase().includes("eligib") ||
+              text.toLowerCase().includes("scheme") ||
+              text.toLowerCase().includes("योजना") ||
               currentAttachments.length > 0);
 
           const aiMsg = {
             id: `ai-${Date.now()}`,
-            role: 'ai',
+            role: "ai",
             text: replyText,
             isProfileGuide,
             showInlineForm: isManualFormRequest,
@@ -1244,7 +1355,10 @@ Here is a summary of your updated personal records:
                     to: "/schemes",
                   }
                 : undefined),
-            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+            timestamp: new Date().toLocaleTimeString([], {
+              hour: "2-digit",
+              minute: "2-digit",
+            }),
           };
 
           if (isManualFormRequest) {
@@ -1253,13 +1367,21 @@ Here is a summary of your updated personal records:
 
           updateSessionMessages(targetSessionId, (prev) => [...prev, aiMsg]);
         } catch (err) {
-          console.error('AI error:', err);
+          console.error("AI error:", err);
         } finally {
           setIsTyping(false);
         }
       }, 500);
     },
-    [input, attachments, isTyping, chatContext, cp, user, backend, activeSessionId, updateSessionMessages]
+    [
+      input,
+      attachments,
+      isTyping,
+      chatContext,
+      activeSessionId,
+      updateSessionMessages,
+      handleJsonUpload,
+    ],
   );
 
   const handleClearChat = () => {
@@ -1267,7 +1389,7 @@ Here is a summary of your updated personal records:
   };
 
   const handleKeyDown = (e) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
+    if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       handleSend();
     }
@@ -1275,36 +1397,36 @@ Here is a summary of your updated personal records:
 
   const TOPIC_CARDS = [
     {
-      key: 'schemes',
-      icon: 'grid',
-      toneCls: 'bg-[#eafaf1] text-[#10b981]',
-      title: 'Find eligible schemes',
-      desc: 'Discover government schemes based on your profile and needs.',
-      query: 'Which schemes am I eligible for?',
+      key: "schemes",
+      icon: "grid",
+      toneCls: "bg-[#eafaf1] text-[#10b981]",
+      title: "Find eligible schemes",
+      desc: "Discover government schemes based on your profile and needs.",
+      query: "Which schemes am I eligible for?",
     },
     {
-      key: 'track',
-      icon: 'search',
-      toneCls: 'bg-[#eff6ff] text-[#3b82f6]',
-      title: 'Track an application',
-      desc: 'Get real-time status and next steps for your applications.',
-      query: 'What is the status of my application?',
+      key: "track",
+      icon: "search",
+      toneCls: "bg-[#eff6ff] text-[#3b82f6]",
+      title: "Track an application",
+      desc: "Get real-time status and next steps for your applications.",
+      query: "What is the status of my application?",
     },
     {
-      key: 'docs',
-      icon: 'doc',
-      toneCls: 'bg-[#f5f3ff] text-[#8b5cf6]',
-      title: 'Understand required documents',
-      desc: 'Know which documents are needed for a scheme or service.',
-      query: 'What documents are needed for government schemes?',
+      key: "docs",
+      icon: "doc",
+      toneCls: "bg-[#f5f3ff] text-[#8b5cf6]",
+      title: "Understand required documents",
+      desc: "Know which documents are needed for a scheme or service.",
+      query: "What documents are needed for government schemes?",
     },
     {
-      key: 'profile',
-      icon: 'user',
-      toneCls: 'bg-[#fffbeb] text-[#f59e0b]',
-      title: 'Update my profile',
-      desc: 'Learn how to update your personal and family information.',
-      query: 'Update my profile',
+      key: "profile",
+      icon: "user",
+      toneCls: "bg-[#fffbeb] text-[#f59e0b]",
+      title: "Update my profile",
+      desc: "Learn how to update your personal and family information.",
+      query: "Update my profile",
     },
   ];
 
@@ -1324,8 +1446,8 @@ Here is a summary of your updated personal records:
             value={editingTitle}
             onChange={(e) => setEditingTitle(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') handleSaveRename(e);
-              if (e.key === 'Escape') handleCancelRename(e);
+              if (e.key === "Enter") handleSaveRename(e);
+              if (e.key === "Escape") handleCancelRename(e);
             }}
             autoFocus
             className="w-full text-[12.5px] bg-transparent text-ink-900 dark:text-white focus:outline-none"
@@ -1358,17 +1480,17 @@ Here is a summary of your updated personal records:
         onClick={() => handleSelectSession(s.id)}
         className={`group relative flex items-start gap-2.5 rounded-xl p-2.5 transition-all text-left cursor-pointer border ${
           isActive
-            ? 'bg-blue-50/90 dark:bg-blue-950/40 border-blue-200 dark:border-blue-900/60 shadow-2xs'
-            : 'border-transparent hover:bg-white dark:hover:bg-white/5 hover:border-ink-100 dark:hover:border-white/10'
+            ? "bg-blue-50/90 dark:bg-blue-950/40 border-blue-200 dark:border-blue-900/60 shadow-2xs"
+            : "border-transparent hover:bg-white dark:hover:bg-white/5 hover:border-ink-100 dark:hover:border-white/10"
         }`}
       >
         <div
           className={`mt-0.5 shrink-0 ${
             s.isPinned
-              ? 'text-blue-600 dark:text-blue-400'
+              ? "text-blue-600 dark:text-blue-400"
               : isActive
-              ? 'text-blue-600 dark:text-blue-400'
-              : 'text-ink-400 group-hover:text-ink-600 dark:group-hover:text-ink-300'
+                ? "text-blue-600 dark:text-blue-400"
+                : "text-ink-400 group-hover:text-ink-600 dark:group-hover:text-ink-300"
           }`}
         >
           <Icon name={s.isPinned ? "pin" : "message"} className="h-4 w-4" />
@@ -1379,14 +1501,17 @@ Here is a summary of your updated personal records:
             <p
               className={`text-[12.5px] truncate leading-snug break-words ${
                 isActive
-                  ? 'font-bold text-ink-900 dark:text-white'
-                  : 'font-medium text-ink-700 dark:text-ink-300 group-hover:text-ink-900 dark:group-hover:text-white'
+                  ? "font-bold text-ink-900 dark:text-white"
+                  : "font-medium text-ink-700 dark:text-ink-300 group-hover:text-ink-900 dark:group-hover:text-white"
               }`}
             >
               {s.title}
             </p>
             {s.isPinned && (
-              <span className="shrink-0 text-blue-600 dark:text-blue-400" title="Pinned chat">
+              <span
+                className="shrink-0 text-blue-600 dark:text-blue-400"
+                title="Pinned chat"
+              >
                 <Icon name="pin" className="h-2.5 w-2.5" />
               </span>
             )}
@@ -1404,8 +1529,8 @@ Here is a summary of your updated personal records:
           data-chat-menu="true"
           className={`absolute right-1.5 top-2 z-30 transition-opacity ${
             isMenuOpen || isActive
-              ? 'opacity-100'
-              : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100'
+              ? "opacity-100"
+              : "opacity-0 group-hover:opacity-100 focus-within:opacity-100"
           }`}
           onClick={(e) => e.stopPropagation()}
         >
@@ -1417,8 +1542,8 @@ Here is a summary of your updated personal records:
             }}
             className={`flex h-6.5 w-6.5 items-center justify-center rounded-lg border transition-all cursor-pointer ${
               isMenuOpen
-                ? 'bg-ink-100 dark:bg-white/15 border-ink-200 dark:border-white/20 text-ink-900 dark:text-white shadow-2xs'
-                : 'border-transparent text-ink-400 hover:text-ink-700 dark:hover:text-ink-200 hover:bg-white dark:hover:bg-white/10 hover:border-ink-200/60 dark:hover:border-white/10'
+                ? "bg-ink-100 dark:bg-white/15 border-ink-200 dark:border-white/20 text-ink-900 dark:text-white shadow-2xs"
+                : "border-transparent text-ink-400 hover:text-ink-700 dark:hover:text-ink-200 hover:bg-white dark:hover:bg-white/10 hover:border-ink-200/60 dark:hover:border-white/10"
             }`}
             title="Options"
           >
@@ -1437,8 +1562,11 @@ Here is a summary of your updated personal records:
                 onClick={(e) => handleTogglePin(s, e)}
                 className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-[12px] font-medium text-ink-700 dark:text-ink-200 hover:bg-blue-50 dark:hover:bg-blue-950/40 hover:text-blue-600 dark:hover:text-blue-400 transition-colors cursor-pointer text-left"
               >
-                <Icon name={s.isPinned ? "pinOff" : "pin"} className="h-3.5 w-3.5 text-blue-500 shrink-0" />
-                <span>{s.isPinned ? 'Unpin chat' : 'Pin chat'}</span>
+                <Icon
+                  name={s.isPinned ? "pinOff" : "pin"}
+                  className="h-3.5 w-3.5 text-blue-500 shrink-0"
+                />
+                <span>{s.isPinned ? "Unpin chat" : "Pin chat"}</span>
               </button>
 
               {/* Rename */}
@@ -1450,7 +1578,10 @@ Here is a summary of your updated personal records:
                 }}
                 className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-[12px] font-medium text-ink-700 dark:text-ink-200 hover:bg-ink-100 dark:hover:bg-white/10 transition-colors cursor-pointer text-left"
               >
-                <Icon name="edit" className="h-3.5 w-3.5 text-ink-500 dark:text-ink-400 shrink-0" />
+                <Icon
+                  name="edit"
+                  className="h-3.5 w-3.5 text-ink-500 dark:text-ink-400 shrink-0"
+                />
                 <span>Rename</span>
               </button>
 
@@ -1466,7 +1597,10 @@ Here is a summary of your updated personal records:
                 }}
                 className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-[12px] font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors cursor-pointer text-left"
               >
-                <Icon name="trash" className="h-3.5 w-3.5 text-red-500 shrink-0" />
+                <Icon
+                  name="trash"
+                  className="h-3.5 w-3.5 text-red-500 shrink-0"
+                />
                 <span>Delete</span>
               </button>
             </div>
@@ -1502,15 +1636,24 @@ Here is a summary of your updated personal records:
       {/* Breadcrumb & Page Heading */}
       <div className="mb-5">
         <div className="flex items-center gap-2 text-[13px] font-medium text-ink-400 dark:text-ink-500 mb-1.5">
-          <Link to="/dashboard" className="hover:text-ink-700 dark:hover:text-ink-300 transition-colors">
+          <Link
+            to="/dashboard"
+            className="hover:text-ink-700 dark:hover:text-ink-300 transition-colors"
+          >
             Dashboard
           </Link>
           <span className="text-ink-300 dark:text-ink-600">›</span>
-          <span className="text-ink-600 dark:text-ink-300 font-semibold">Praaman AI</span>
+          <span className="text-ink-600 dark:text-ink-300 font-semibold">
+            Praaman AI
+          </span>
         </div>
         <div className="flex items-center gap-3">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white dark:bg-white/10 shadow-xs border border-ink-100 dark:border-white/10 p-1.5">
-            <img src={praamanIcon} alt="Praaman AI" className="h-full w-full object-contain" />
+            <img
+              src={praamanIcon}
+              alt="Praaman AI"
+              className="h-full w-full object-contain"
+            />
           </div>
           <div>
             <h1 className="text-[26px] sm:text-[28px] font-bold tracking-tight text-ink-900 dark:text-white leading-tight">
@@ -1542,8 +1685,8 @@ Here is a summary of your updated personal records:
             border-r border-ink-100 dark:border-white/10
             flex flex-col h-full
             transition-all duration-200 ease-in-out
-            ${isMobileHistoryOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full lg:translate-x-0'}
-            ${isSidebarOpen ? 'lg:flex' : 'lg:hidden'}
+            ${isMobileHistoryOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full lg:translate-x-0"}
+            ${isSidebarOpen ? "lg:flex" : "lg:hidden"}
           `}
         >
           {/* Sidebar Top: Header, Count & New Chat Button */}
@@ -1558,7 +1701,9 @@ Here is a summary of your updated personal records:
                     Chat History
                   </h2>
                   <p className="text-[10.5px] text-ink-400 dark:text-ink-500">
-                    {sessions.length} {sessions.length === 1 ? 'conversation' : 'conversations'} • {user?.email ? 'Account synced' : 'Guest mode'}
+                    {sessions.length}{" "}
+                    {sessions.length === 1 ? "conversation" : "conversations"} •{" "}
+                    {user?.email ? "Account synced" : "Guest mode"}
                   </p>
                 </div>
               </div>
@@ -1577,8 +1722,14 @@ Here is a summary of your updated personal records:
             {/* Account Synced Badge */}
             {user?.email && (
               <div className="mb-2.5 flex items-center gap-1.5 rounded-lg bg-blue-50/80 dark:bg-blue-950/40 px-2 py-1 text-[11px] font-medium text-blue-700 dark:text-blue-300 border border-blue-200/70 dark:border-blue-900/50">
-                <Icon name="cloudCheck" className="h-3.5 w-3.5 shrink-0 text-blue-600 dark:text-blue-400" />
-                <span className="truncate" title={`AI chats are securely saved to your account: ${user.email}`}>
+                <Icon
+                  name="cloudCheck"
+                  className="h-3.5 w-3.5 shrink-0 text-blue-600 dark:text-blue-400"
+                />
+                <span
+                  className="truncate"
+                  title={`AI chats are securely saved to your account: ${user.email}`}
+                >
                   Saved to: {user.email}
                 </span>
               </div>
@@ -1596,7 +1747,10 @@ Here is a summary of your updated personal records:
 
             {/* Search input */}
             <div className="relative mt-2.5">
-              <Icon name="search" className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-ink-400" />
+              <Icon
+                name="search"
+                className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-ink-400"
+              />
               <input
                 type="text"
                 value={historySearch}
@@ -1607,7 +1761,7 @@ Here is a summary of your updated personal records:
               {historySearch && (
                 <button
                   type="button"
-                  onClick={() => setHistorySearch('')}
+                  onClick={() => setHistorySearch("")}
                   className="absolute right-2.5 top-1/2 -translate-y-1/2 text-ink-400 hover:text-ink-700 dark:hover:text-ink-200 cursor-pointer"
                   title="Clear search"
                 >
@@ -1619,17 +1773,20 @@ Here is a summary of your updated personal records:
 
           {/* Sidebar Middle: Scrollable Conversations List */}
           <div className="flex-1 overflow-y-auto p-2.5 space-y-3.5 min-h-0">
-
             {filteredSessions.length === 0 ? (
               <div className="py-12 text-center px-4">
                 <div className="flex h-10 w-10 items-center justify-center rounded-full bg-ink-100 dark:bg-white/10 text-ink-400 mx-auto mb-2.5">
                   <Icon name="message" className="h-5 w-5" />
                 </div>
                 <p className="text-[12.5px] font-semibold text-ink-700 dark:text-ink-300">
-                  {historySearch ? 'No chats match search' : 'No chat history yet'}
+                  {historySearch
+                    ? "No chats match search"
+                    : "No chat history yet"}
                 </p>
                 <p className="text-[11px] text-ink-400 dark:text-ink-500 mt-1">
-                  {historySearch ? 'Try different keywords' : 'Start a new conversation above.'}
+                  {historySearch
+                    ? "Try different keywords"
+                    : "Start a new conversation above."}
                 </p>
               </div>
             ) : (
@@ -1694,7 +1851,9 @@ Here is a summary of your updated personal records:
                   setIsMobileHistoryOpen(!isMobileHistoryOpen);
                 }}
                 className="flex h-8.5 w-8.5 items-center justify-center rounded-lg border border-ink-200 dark:border-white/20 bg-white dark:bg-white/5 text-ink-700 dark:text-ink-300 hover:text-ink-900 dark:hover:text-white hover:bg-ink-50 dark:hover:bg-white/10 hover:border-ink-300 transition-all cursor-pointer shadow-2xs"
-                title={isSidebarOpen ? "Hide chat history" : "Show chat history"}
+                title={
+                  isSidebarOpen ? "Hide chat history" : "Show chat history"
+                }
                 aria-label="Toggle chat history"
               >
                 <Icon name="menu" className="h-4.5 w-4.5" />
@@ -1704,11 +1863,15 @@ Here is a summary of your updated personal records:
 
               <div className="flex items-center gap-2.5 min-w-0">
                 <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-50 dark:bg-emerald-950/50 p-1">
-                  <img src={praamanIcon} alt="Praaman Logo" className="h-full w-full object-contain" />
+                  <img
+                    src={praamanIcon}
+                    alt="Praaman Logo"
+                    className="h-full w-full object-contain"
+                  />
                 </div>
                 <div className="min-w-0">
                   <p className="text-[13px] font-bold text-ink-900 dark:text-white leading-tight truncate">
-                    {activeSession?.title || 'Praaman AI Assistant'}
+                    {activeSession?.title || "Praaman AI Assistant"}
                   </p>
                   <div className="flex items-center gap-2 text-[11px] font-medium flex-wrap">
                     <div className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400">
@@ -1717,7 +1880,10 @@ Here is a summary of your updated personal records:
                     </div>
                     <span className="text-ink-300 dark:text-white/20">•</span>
                     {user?.email ? (
-                      <div className="flex items-center gap-1 text-blue-600 dark:text-blue-400" title={`All conversations are stored in your registered cloud account (${user.email})`}>
+                      <div
+                        className="flex items-center gap-1 text-blue-600 dark:text-blue-400"
+                        title={`All conversations are stored in your registered cloud account (${user.email})`}
+                      >
                         <Icon name="cloudCheck" className="h-3 w-3" />
                         <span>Saved to account ({user.email})</span>
                       </div>
@@ -1754,144 +1920,257 @@ Here is a summary of your updated personal records:
             </div>
           </div>
 
-        {/* Scrollable Messages Area */}
-        <div ref={chatScrollRef} className="flex-1 overflow-y-auto p-6 md:p-8 space-y-6 bg-white dark:bg-[#0c0c0c]">
-          {messages.map((msg, index) => {
-            const isAi = msg.role === 'ai';
+          {/* Scrollable Messages Area */}
+          <div
+            ref={chatScrollRef}
+            className="flex-1 overflow-y-auto p-6 md:p-8 space-y-6 bg-white dark:bg-[#0c0c0c]"
+          >
+            {messages.map((msg, index) => {
+              const isAi = msg.role === "ai";
 
-            return (
-              <div key={msg.id} className="space-y-4">
-                <div className={`flex gap-3.5 ${isAi ? 'items-start' : 'items-start flex-row-reverse'}`}>
-                  {/* Avatar */}
-                  {isAi ? (
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white dark:bg-white/10 shadow-xs border border-ink-100 dark:border-white/10 p-1.5 mt-0.5">
-                      <img src={praamanIcon} alt="Praaman AI Logo" className="h-full w-full object-contain" />
-                    </div>
-                  ) : (
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-ink-200 dark:border-white/20 bg-blue-50 text-blue-600 mt-0.5">
-                      <Icon name="user" className="h-4 w-4" />
-                    </div>
-                  )}
+              return (
+                <div key={msg.id} className="space-y-4">
+                  <div
+                    className={`flex gap-3.5 ${isAi ? "items-start" : "items-start flex-row-reverse"}`}
+                  >
+                    {/* Avatar */}
+                    {isAi ? (
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white dark:bg-white/10 shadow-xs border border-ink-100 dark:border-white/10 p-1.5 mt-0.5">
+                        <img
+                          src={praamanIcon}
+                          alt="Praaman AI Logo"
+                          className="h-full w-full object-contain"
+                        />
+                      </div>
+                    ) : (
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-ink-200 dark:border-white/20 bg-blue-50 text-blue-600 mt-0.5">
+                        <Icon name="user" className="h-4 w-4" />
+                      </div>
+                    )}
 
-                  {/* Message Bubble + Attachments + Timestamp */}
-                  {(() => {
-                    const hasOpenForm =
-                      (msg.isProfileGuide && activeFormMsgId === msg.id) ||
-                      (msg.showInlineForm && activeFormMsgId === msg.id) ||
-                      msg.showInlineForm ||
-                      (msg.isProfileUpdated && activeFormMsgId === msg.id);
+                    {/* Message Bubble + Attachments + Timestamp */}
+                    {(() => {
+                      const hasOpenForm =
+                        (msg.isProfileGuide && activeFormMsgId === msg.id) ||
+                        (msg.showInlineForm && activeFormMsgId === msg.id) ||
+                        msg.showInlineForm ||
+                        (msg.isProfileUpdated && activeFormMsgId === msg.id);
 
-                    return (
-                      <div className={`w-full ${hasOpenForm ? 'max-w-full' : 'max-w-[85%] md:max-w-2xl'} flex flex-col ${isAi ? 'items-start' : 'items-end'}`}>
+                      return (
                         <div
-                          className={`w-full rounded-2xl ${hasOpenForm ? 'p-3.5 sm:p-5 md:p-6' : 'p-4 md:p-5'} text-[14px] leading-relaxed shadow-2xs ${
-                            isAi
-                              ? 'bg-[#f4f6fa] dark:bg-[#161616] text-ink-900 dark:text-ink-100 rounded-tl-sm'
-                              : 'bg-[#e0edff] dark:bg-blue-950/70 text-ink-900 dark:text-white rounded-tr-sm font-medium'
-                          }`}
+                          className={`w-full ${hasOpenForm ? "max-w-full" : "max-w-[85%] md:max-w-2xl"} flex flex-col ${isAi ? "items-start" : "items-end"}`}
                         >
-                          {/* Attached Files inside User Bubble */}
-                          {msg.attachments && msg.attachments.length > 0 && (
-                            <div className="flex flex-wrap gap-2 mb-3">
-                              {msg.attachments.map((att) => (
-                                <div
-                                  key={att.id}
-                                  className="flex items-center gap-2 rounded-xl bg-white/95 dark:bg-black/50 border border-blue-200/80 dark:border-white/15 p-2 text-xs shadow-2xs"
-                                >
-                                  {att.type === 'image' && att.previewUrl ? (
-                                    <img src={att.previewUrl} alt={att.name} className="h-9 w-9 rounded-lg object-cover border border-blue-100" />
-                                  ) : (
-                                    <div className={`flex h-8 w-8 items-center justify-center rounded-lg font-bold text-[10px] ${
-                                      att.type === 'pdf' ? 'bg-red-50 text-red-600 border border-red-200' :
-                                      att.type === 'docx' ? 'bg-blue-50 text-blue-600 border border-blue-200' :
-                                      att.type === 'json' ? 'bg-amber-50 text-amber-600 border border-amber-200' :
-                                      att.type === 'zip' ? 'bg-purple-50 text-purple-600 border border-purple-200' :
-                                      'bg-gray-50 text-gray-600'
-                                    }`}>
-                                      {att.type.toUpperCase()}
+                          <div
+                            className={`w-full rounded-2xl ${hasOpenForm ? "p-3.5 sm:p-5 md:p-6" : "p-4 md:p-5"} text-[14px] leading-relaxed shadow-2xs ${
+                              isAi
+                                ? "bg-[#f4f6fa] dark:bg-[#161616] text-ink-900 dark:text-ink-100 rounded-tl-sm"
+                                : "bg-[#e0edff] dark:bg-blue-950/70 text-ink-900 dark:text-white rounded-tr-sm font-medium"
+                            }`}
+                          >
+                            {/* Attached Files inside User Bubble */}
+                            {msg.attachments && msg.attachments.length > 0 && (
+                              <div className="flex flex-wrap gap-2 mb-3">
+                                {msg.attachments.map((att) => (
+                                  <div
+                                    key={att.id}
+                                    className="flex items-center gap-2 rounded-xl bg-white/95 dark:bg-black/50 border border-blue-200/80 dark:border-white/15 p-2 text-xs shadow-2xs"
+                                  >
+                                    {att.type === "image" && att.previewUrl ? (
+                                      <img
+                                        src={att.previewUrl}
+                                        alt={att.name}
+                                        className="h-9 w-9 rounded-lg object-cover border border-blue-100"
+                                      />
+                                    ) : (
+                                      <div
+                                        className={`flex h-8 w-8 items-center justify-center rounded-lg font-bold text-[10px] ${
+                                          att.type === "pdf"
+                                            ? "bg-red-50 text-red-600 border border-red-200"
+                                            : att.type === "docx"
+                                              ? "bg-blue-50 text-blue-600 border border-blue-200"
+                                              : att.type === "json"
+                                                ? "bg-amber-50 text-amber-600 border border-amber-200"
+                                                : att.type === "zip"
+                                                  ? "bg-purple-50 text-purple-600 border border-purple-200"
+                                                  : "bg-gray-50 text-gray-600"
+                                        }`}
+                                      >
+                                        {att.type.toUpperCase()}
+                                      </div>
+                                    )}
+                                    <div className="text-left">
+                                      <p className="font-semibold text-ink-900 dark:text-white truncate max-w-[140px] text-[12px]">
+                                        {att.name}
+                                      </p>
+                                      <p className="text-[10px] text-ink-400">
+                                        {att.size}
+                                      </p>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+
+                            {msg.title && (
+                              <p className="font-bold text-ink-900 dark:text-white mb-2 text-[15px] flex items-center gap-2">
+                                {msg.title}
+                              </p>
+                            )}
+                            <p className="whitespace-pre-line text-ink-800 dark:text-ink-200">
+                              {msg.text}
+                            </p>
+
+                            {/* Direct Fitted Form (triggered via 'Update manually' / 'open form') */}
+                            {msg.showInlineForm && (
+                              <div className="mt-4 pt-4 border-t border-ink-200/80 dark:border-white/10 w-full animate-fade">
+                                <CitizenProfile
+                                  isInline={true}
+                                  onClose={() => {
+                                    setMessages((prev) =>
+                                      prev.map((m) =>
+                                        m.id === msg.id
+                                          ? { ...m, showInlineForm: false }
+                                          : m,
+                                      ),
+                                    );
+                                    if (activeFormMsgId === msg.id)
+                                      setActiveFormMsgId(null);
+                                  }}
+                                  onSaveComplete={handleInlineFormSave}
+                                  userOverride={user}
+                                />
+                              </div>
+                            )}
+
+                            {/* Interactive Prompt & Options for Profile Guidance */}
+                            {msg.isProfileGuide && (
+                              <div className="mt-4 pt-3.5 border-t border-ink-200/80 dark:border-white/10">
+                                <div className="rounded-xl border border-blue-200 dark:border-blue-900/60 bg-blue-50/60 dark:bg-blue-950/30 p-3.5 shadow-2xs">
+                                  <p className="text-[13px] font-bold text-ink-900 dark:text-white mb-1.5 flex items-center gap-1.5">
+                                    <Icon
+                                      name="sparkles"
+                                      className="h-4 w-4 text-blue-600 dark:text-blue-400"
+                                    />
+                                    <span>
+                                      Would you like me to update your profile?
+                                    </span>
+                                  </p>
+                                  <p className="text-[12px] text-ink-600 dark:text-ink-300 mb-3">
+                                    Choose your preferred method below to update
+                                    your personal details:
+                                  </p>
+                                  <div className="flex flex-wrap items-center gap-2.5">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        jsonInputRef.current?.click()
+                                      }
+                                      className="inline-flex items-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-2 text-[12.5px] font-semibold transition-colors shadow-xs cursor-pointer"
+                                    >
+                                      <Icon name="code" className="h-4 w-4" />
+                                      <span>Upload JSON</span>
+                                    </button>
+
+                                    <button
+                                      type="button"
+                                      onClick={() => toggleInlineForm(msg.id)}
+                                      className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-[12.5px] font-semibold transition-all shadow-2xs cursor-pointer ${
+                                        activeFormMsgId === msg.id
+                                          ? "bg-blue-600 text-white border-blue-600 shadow-xs"
+                                          : "bg-white dark:bg-white/10 border-ink-200 dark:border-white/20 hover:bg-ink-50 dark:hover:bg-white/15 text-ink-800 dark:text-ink-200"
+                                      }`}
+                                    >
+                                      <Icon
+                                        name="edit"
+                                        className={`h-4 w-4 ${activeFormMsgId === msg.id ? "text-white" : "text-ink-500"}`}
+                                      />
+                                      <span>
+                                        {activeFormMsgId === msg.id
+                                          ? "Minimize Form"
+                                          : "Update Manually (10-Step Form)"}
+                                      </span>
+                                    </button>
+
+                                    <Link
+                                      to="/dashboard/profile"
+                                      className="inline-flex items-center gap-2 rounded-xl bg-white dark:bg-white/10 border border-ink-200 dark:border-white/20 hover:bg-ink-50 dark:hover:bg-white/15 text-ink-800 dark:text-ink-200 px-3.5 py-2 text-[12.5px] font-semibold transition-colors shadow-2xs"
+                                    >
+                                      <Icon
+                                        name="user"
+                                        className="h-4 w-4 text-ink-500"
+                                      />
+                                      <span>View My Profile</span>
+                                    </Link>
+                                  </div>
+
+                                  {/* Fitted 10-Step Form directly inside AI Chat */}
+                                  {activeFormMsgId === msg.id && (
+                                    <div className="mt-4 pt-4 border-t border-blue-200/80 dark:border-white/15 w-full animate-fade">
+                                      <CitizenProfile
+                                        isInline={true}
+                                        onClose={() => setActiveFormMsgId(null)}
+                                        onSaveComplete={handleInlineFormSave}
+                                        userOverride={user}
+                                      />
                                     </div>
                                   )}
-                                  <div className="text-left">
-                                    <p className="font-semibold text-ink-900 dark:text-white truncate max-w-[140px] text-[12px]">{att.name}</p>
-                                    <p className="text-[10px] text-ink-400">{att.size}</p>
+
+                                  <div className="mt-3 pt-2.5 border-t border-blue-200/60 dark:border-white/10 flex items-center justify-between">
+                                    <span className="text-[11px] text-ink-500 dark:text-ink-400">
+                                      Need a profile JSON template?
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={handleDownloadTemplate}
+                                      className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                                    >
+                                      <Icon
+                                        name="download"
+                                        className="h-3.5 w-3.5"
+                                      />
+                                      <span>Download sample JSON template</span>
+                                    </button>
                                   </div>
                                 </div>
-                              ))}
-                            </div>
-                          )}
+                              </div>
+                            )}
 
-                          {msg.title && (
-                            <p className="font-bold text-ink-900 dark:text-white mb-2 text-[15px] flex items-center gap-2">
-                              {msg.title}
-                            </p>
-                          )}
-                          <p className="whitespace-pre-line text-ink-800 dark:text-ink-200">
-                            {msg.text}
-                          </p>
-
-                          {/* Direct Fitted Form (triggered via 'Update manually' / 'open form') */}
-                          {msg.showInlineForm && (
-                            <div className="mt-4 pt-4 border-t border-ink-200/80 dark:border-white/10 w-full animate-fade">
-                              <CitizenProfile
-                                isInline={true}
-                                onClose={() => {
-                                  setMessages((prev) =>
-                                    prev.map((m) => (m.id === msg.id ? { ...m, showInlineForm: false } : m))
-                                  );
-                                  if (activeFormMsgId === msg.id) setActiveFormMsgId(null);
-                                }}
-                                onSaveComplete={handleInlineFormSave}
-                                userOverride={user}
-                              />
-                            </div>
-                          )}
-
-                          {/* Interactive Prompt & Options for Profile Guidance */}
-                          {msg.isProfileGuide && (
-                            <div className="mt-4 pt-3.5 border-t border-ink-200/80 dark:border-white/10">
-                              <div className="rounded-xl border border-blue-200 dark:border-blue-900/60 bg-blue-50/60 dark:bg-blue-950/30 p-3.5 shadow-2xs">
-                                <p className="text-[13px] font-bold text-ink-900 dark:text-white mb-1.5 flex items-center gap-1.5">
-                                  <Icon name="sparkles" className="h-4 w-4 text-blue-600 dark:text-blue-400" />
-                                  <span>Would you like me to update your profile?</span>
-                                </p>
-                                <p className="text-[12px] text-ink-600 dark:text-ink-300 mb-3">
-                                  Choose your preferred method below to update your personal details:
-                                </p>
+                            {/* Interactive Actions for Profile Update Confirmation */}
+                            {msg.isProfileUpdated && (
+                              <div className="mt-4 pt-3.5 border-t border-ink-200/80 dark:border-white/10">
                                 <div className="flex flex-wrap items-center gap-2.5">
-                                  <button
-                                    type="button"
-                                    onClick={() => jsonInputRef.current?.click()}
-                                    className="inline-flex items-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-2 text-[12.5px] font-semibold transition-colors shadow-xs cursor-pointer"
+                                  <Link
+                                    to="/dashboard/profile"
+                                    className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 text-[12.5px] font-semibold transition-colors shadow-xs"
                                   >
-                                    <Icon name="code" className="h-4 w-4" />
-                                    <span>Upload JSON</span>
-                                  </button>
+                                    <Icon name="user" className="h-4 w-4" />
+                                    <span>View Updated Profile</span>
+                                  </Link>
 
                                   <button
                                     type="button"
                                     onClick={() => toggleInlineForm(msg.id)}
-                                    className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-[12.5px] font-semibold transition-all shadow-2xs cursor-pointer ${
+                                    className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-[12.5px] font-semibold transition-colors shadow-2xs cursor-pointer ${
                                       activeFormMsgId === msg.id
-                                        ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
-                                        : 'bg-white dark:bg-white/10 border-ink-200 dark:border-white/20 hover:bg-ink-50 dark:hover:bg-white/15 text-ink-800 dark:text-ink-200'
+                                        ? "bg-blue-600 text-white border-blue-600 shadow-xs"
+                                        : "bg-white dark:bg-white/10 border-ink-200 dark:border-white/20 hover:bg-ink-50 dark:hover:bg-white/15 text-ink-800 dark:text-ink-200"
                                     }`}
                                   >
-                                    <Icon name="edit" className={`h-4 w-4 ${activeFormMsgId === msg.id ? 'text-white' : 'text-ink-500'}`} />
-                                    <span>{activeFormMsgId === msg.id ? 'Minimize Form' : 'Update Manually (10-Step Form)'}</span>
+                                    <Icon
+                                      name="edit"
+                                      className={`h-4 w-4 ${activeFormMsgId === msg.id ? "text-white" : "text-ink-500"}`}
+                                    />
+                                    <span>
+                                      {activeFormMsgId === msg.id
+                                        ? "Minimize Form"
+                                        : "Review 10-Step Form in Chat"}
+                                    </span>
                                   </button>
-
-                                  <Link
-                                    to="/dashboard/profile"
-                                    className="inline-flex items-center gap-2 rounded-xl bg-white dark:bg-white/10 border border-ink-200 dark:border-white/20 hover:bg-ink-50 dark:hover:bg-white/15 text-ink-800 dark:text-ink-200 px-3.5 py-2 text-[12.5px] font-semibold transition-colors shadow-2xs"
-                                  >
-                                    <Icon name="user" className="h-4 w-4 text-ink-500" />
-                                    <span>View My Profile</span>
-                                  </Link>
                                 </div>
 
-                                {/* Fitted 10-Step Form directly inside AI Chat */}
+                                {/* Fitted 10-Step Form in Confirmation */}
                                 {activeFormMsgId === msg.id && (
-                                  <div className="mt-4 pt-4 border-t border-blue-200/80 dark:border-white/15 w-full animate-fade">
+                                  <div className="mt-4 pt-4 border-t border-ink-200/80 dark:border-white/10 w-full animate-fade">
                                     <CitizenProfile
                                       isInline={true}
                                       onClose={() => setActiveFormMsgId(null)}
@@ -1900,252 +2179,268 @@ Here is a summary of your updated personal records:
                                     />
                                   </div>
                                 )}
-
-                                <div className="mt-3 pt-2.5 border-t border-blue-200/60 dark:border-white/10 flex items-center justify-between">
-                                  <span className="text-[11px] text-ink-500 dark:text-ink-400">Need a profile JSON template?</span>
-                                  <button
-                                    type="button"
-                                    onClick={handleDownloadTemplate}
-                                    className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
-                                  >
-                                    <Icon name="download" className="h-3.5 w-3.5" />
-                                    <span>Download sample JSON template</span>
-                                  </button>
-                                </div>
                               </div>
+                            )}
+
+                            {/* Action Button inside AI Bubble */}
+                            {msg.actionBtn && (
+                              <Link
+                                to={msg.actionBtn.to}
+                                className="inline-flex items-center gap-2 rounded-lg bg-[#1d4ed8] hover:bg-blue-700 text-white px-4 py-2 text-[12.5px] font-semibold transition-colors mt-3.5 w-fit shadow-xs"
+                              >
+                                <Icon name="external" className="h-3.5 w-3.5" />
+                                <span>{msg.actionBtn.label}</span>
+                              </Link>
+                            )}
+                          </div>
+
+                          {/* Message Toolbar: TTS Listen & Copy */}
+                          {isAi ? (
+                            <div className="flex items-center gap-1.5 mt-1.5 px-1">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  const container =
+                                    e.currentTarget.closest(
+                                      ".max-w-\\[82\\%\\]",
+                                    ) ||
+                                    e.currentTarget.parentElement
+                                      ?.previousElementSibling;
+                                  const renderedP = container?.querySelector(
+                                    "p.whitespace-pre-line",
+                                  );
+                                  const renderedText = (
+                                    renderedP?.innerText ||
+                                    renderedP?.textContent ||
+                                    ""
+                                  ).trim();
+                                  handleSpeak(
+                                    renderedText || msg.text,
+                                    msg.id || index,
+                                  );
+                                }}
+                                className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11.5px] font-medium transition-colors cursor-pointer ${
+                                  speakingMsgId === (msg.id || index)
+                                    ? "bg-blue-100 dark:bg-blue-900/60 text-blue-700 dark:text-blue-300 font-semibold"
+                                    : "text-ink-500 hover:text-ink-800 dark:text-ink-400 dark:hover:text-ink-200 hover:bg-ink-100 dark:hover:bg-white/10"
+                                }`}
+                                title={
+                                  speakingMsgId === (msg.id || index)
+                                    ? "Stop listening"
+                                    : "Listen (Text to Speech)"
+                                }
+                              >
+                                <Icon
+                                  name="speaker"
+                                  className={`h-3.5 w-3.5 ${speakingMsgId === (msg.id || index) ? "animate-pulse text-blue-600 dark:text-blue-400" : ""}`}
+                                />
+                                <span>
+                                  {speakingMsgId === (msg.id || index)
+                                    ? "Stop"
+                                    : "Listen"}
+                                </span>
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleCopy(msg.text, msg.id || index)
+                                }
+                                className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11.5px] font-medium text-ink-500 hover:text-ink-800 dark:text-ink-400 dark:hover:text-ink-200 hover:bg-ink-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                                title="Copy message"
+                              >
+                                <Icon
+                                  name={
+                                    copiedMsgId === (msg.id || index)
+                                      ? "check"
+                                      : "copy"
+                                  }
+                                  className="h-3.5 w-3.5"
+                                />
+                                <span>
+                                  {copiedMsgId === (msg.id || index)
+                                    ? "Copied"
+                                    : "Copy"}
+                                </span>
+                              </button>
+
+                              <span className="nums ml-auto text-[11px] text-ink-400 dark:text-ink-500">
+                                {msg.timestamp}
+                              </span>
                             </div>
-                          )}
-
-                          {/* Interactive Actions for Profile Update Confirmation */}
-                          {msg.isProfileUpdated && (
-                            <div className="mt-4 pt-3.5 border-t border-ink-200/80 dark:border-white/10">
-                              <div className="flex flex-wrap items-center gap-2.5">
-                                <Link
-                                  to="/dashboard/profile"
-                                  className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 text-[12.5px] font-semibold transition-colors shadow-xs"
-                                >
-                                  <Icon name="user" className="h-4 w-4" />
-                                  <span>View Updated Profile</span>
-                                </Link>
-
-                                <button
-                                  type="button"
-                                  onClick={() => toggleInlineForm(msg.id)}
-                                  className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-[12.5px] font-semibold transition-colors shadow-2xs cursor-pointer ${
-                                    activeFormMsgId === msg.id
-                                      ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
-                                      : 'bg-white dark:bg-white/10 border-ink-200 dark:border-white/20 hover:bg-ink-50 dark:hover:bg-white/15 text-ink-800 dark:text-ink-200'
-                                  }`}
-                                >
-                                  <Icon name="edit" className={`h-4 w-4 ${activeFormMsgId === msg.id ? 'text-white' : 'text-ink-500'}`} />
-                                  <span>{activeFormMsgId === msg.id ? 'Minimize Form' : 'Review 10-Step Form in Chat'}</span>
-                                </button>
-                              </div>
-
-                              {/* Fitted 10-Step Form in Confirmation */}
-                              {activeFormMsgId === msg.id && (
-                                <div className="mt-4 pt-4 border-t border-ink-200/80 dark:border-white/10 w-full animate-fade">
-                                  <CitizenProfile
-                                    isInline={true}
-                                    onClose={() => setActiveFormMsgId(null)}
-                                    onSaveComplete={handleInlineFormSave}
-                                    userOverride={user}
-                                  />
-                                </div>
-                              )}
-                            </div>
-                          )}
-
-                          {/* Action Button inside AI Bubble */}
-                          {msg.actionBtn && (
-                            <Link
-                              to={msg.actionBtn.to}
-                              className="inline-flex items-center gap-2 rounded-lg bg-[#1d4ed8] hover:bg-blue-700 text-white px-4 py-2 text-[12.5px] font-semibold transition-colors mt-3.5 w-fit shadow-xs"
-                            >
-                              <Icon name="external" className="h-3.5 w-3.5" />
-                              <span>{msg.actionBtn.label}</span>
-                            </Link>
-                          )}
-                        </div>
-
-                        {/* Message Toolbar: TTS Listen & Copy */}
-                        {isAi ? (
-                          <div className="flex items-center gap-1.5 mt-1.5 px-1">
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                const container = e.currentTarget.closest('.max-w-\\[82\\%\\]') || e.currentTarget.parentElement?.previousElementSibling;
-                                const renderedP = container?.querySelector('p.whitespace-pre-line');
-                                const renderedText = (renderedP?.innerText || renderedP?.textContent || '').trim();
-                                handleSpeak(renderedText || msg.text, msg.id || index);
-                              }}
-                              className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11.5px] font-medium transition-colors cursor-pointer ${
-                                speakingMsgId === (msg.id || index)
-                                  ? 'bg-blue-100 dark:bg-blue-900/60 text-blue-700 dark:text-blue-300 font-semibold'
-                                  : 'text-ink-500 hover:text-ink-800 dark:text-ink-400 dark:hover:text-ink-200 hover:bg-ink-100 dark:hover:bg-white/10'
-                              }`}
-                              title={speakingMsgId === (msg.id || index) ? "Stop listening" : "Listen (Text to Speech)"}
-                            >
-                              <Icon name="speaker" className={`h-3.5 w-3.5 ${speakingMsgId === (msg.id || index) ? "animate-pulse text-blue-600 dark:text-blue-400" : ""}`} />
-                              <span>{speakingMsgId === (msg.id || index) ? "Stop" : "Listen"}</span>
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => handleCopy(msg.text, msg.id || index)}
-                              className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11.5px] font-medium text-ink-500 hover:text-ink-800 dark:text-ink-400 dark:hover:text-ink-200 hover:bg-ink-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
-                              title="Copy message"
-                            >
-                              <Icon name={copiedMsgId === (msg.id || index) ? "check" : "copy"} className="h-3.5 w-3.5" />
-                              <span>{copiedMsgId === (msg.id || index) ? "Copied" : "Copy"}</span>
-                            </button>
-
-                            <span className="nums ml-auto text-[11px] text-ink-400 dark:text-ink-500">
+                          ) : (
+                            <span className="nums mt-1 px-1 text-[11px] text-ink-400 dark:text-ink-500">
                               {msg.timestamp}
                             </span>
-                          </div>
-                        ) : (
-                          <span className="nums mt-1 px-1 text-[11px] text-ink-400 dark:text-ink-500">
-                            {msg.timestamp}
-                          </span>
-                        )}
-                      </div>
-                    );
-                  })()}
-                </div>
-
-                {/* Option cards placed below the welcome chat message as requested */}
-                {index === 0 && isAi && (
-                  <div className="ml-12 md:ml-12 max-w-2xl pt-1">
-                    <p className="text-[13px] font-bold text-ink-900 dark:text-white mb-3">
-                      Try asking about
-                    </p>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      {TOPIC_CARDS.map((card) => (
-                        <button
-                          key={card.key}
-                          onClick={() => handleSend(card.query)}
-                          className="group flex items-center gap-3.5 rounded-2xl border border-ink-100 dark:border-white/10 p-3.5 text-left transition-all hover:border-blue-300 hover:shadow-xs bg-[#fbfcfd] dark:bg-white/[0.02] cursor-pointer"
-                        >
-                          <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${card.toneCls}`}>
-                            <Icon name={card.icon} className="h-5 w-5" />
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <p className="text-[13px] font-bold text-ink-900 dark:text-white">
-                              {card.title}
-                            </p>
-                            <p className="mt-0.5 text-[11.5px] leading-snug text-ink-400 dark:text-ink-500 line-clamp-2">
-                              {card.desc}
-                            </p>
-                          </div>
-                          <Icon
-                            name="chevron"
-                            className="ml-auto h-4 w-4 shrink-0 text-ink-300 transition-transform group-hover:translate-x-0.5 group-hover:text-blue-600"
-                          />
-                        </button>
-                      ))}
-                    </div>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </div>
-                )}
-              </div>
-            );
-          })}
 
-          {isTyping && (
-            <div className="flex items-start gap-3.5">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white dark:bg-white/10 shadow-xs border border-ink-100 dark:border-white/10 p-1.5">
-                <img src={praamanIcon} alt="Praaman AI Logo" className="h-full w-full object-contain animate-pulse" />
-              </div>
-              <div className="rounded-2xl rounded-tl-sm bg-[#f4f6fa] dark:bg-[#161616] px-4 py-3 text-[13px] text-ink-500 flex items-center gap-2">
-                <span className="h-1.5 w-1.5 rounded-full bg-blue-600 animate-bounce" />
-                <span className="h-1.5 w-1.5 rounded-full bg-blue-600 animate-bounce [animation-delay:0.2s]" />
-                <span className="h-1.5 w-1.5 rounded-full bg-blue-600 animate-bounce [animation-delay:0.4s]" />
-                <span className="ml-1 text-[12px]">Praaman AI is thinking...</span>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Bottom Input Area */}
-        <div className="border-t border-ink-100 dark:border-white/10 p-4 md:p-5 bg-white dark:bg-[#0c0c0c]">
-          {/* Staged Attachments Preview Row */}
-          {attachments.length > 0 && (
-            <div className="mb-3 flex flex-wrap gap-2 animate-fade">
-              {attachments.map((att) => (
-                <div
-                  key={att.id}
-                  className="flex items-center gap-2 rounded-xl border border-blue-200 dark:border-blue-900/60 bg-blue-50/70 dark:bg-blue-950/40 px-3 py-1.5 text-xs text-ink-800 dark:text-ink-100 shadow-2xs"
-                >
-                  {att.type === 'image' && att.previewUrl ? (
-                    <img src={att.previewUrl} alt={att.name} className="h-6 w-6 rounded-md object-cover border border-blue-200" />
-                  ) : (
-                    <span className={`flex h-6 w-6 items-center justify-center rounded-md font-bold text-[9px] ${
-                      att.type === 'pdf' ? 'bg-red-100 text-red-700 dark:bg-red-950/70 dark:text-red-300' :
-                      att.type === 'docx' ? 'bg-blue-100 text-blue-700 dark:bg-blue-950/70 dark:text-blue-300' :
-                      att.type === 'json' ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/70 dark:text-amber-300' :
-                      att.type === 'zip' ? 'bg-purple-100 text-purple-700 dark:bg-purple-950/70 dark:text-purple-300' :
-                      'bg-gray-100 text-gray-700'
-                    }`}>
-                      {att.type.toUpperCase()}
-                    </span>
+                  {/* Option cards placed below the welcome chat message as requested */}
+                  {index === 0 && isAi && (
+                    <div className="ml-12 md:ml-12 max-w-2xl pt-1">
+                      <p className="text-[13px] font-bold text-ink-900 dark:text-white mb-3">
+                        Try asking about
+                      </p>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        {TOPIC_CARDS.map((card) => (
+                          <button
+                            key={card.key}
+                            onClick={() => handleSend(card.query)}
+                            className="group flex items-center gap-3.5 rounded-2xl border border-ink-100 dark:border-white/10 p-3.5 text-left transition-all hover:border-blue-300 hover:shadow-xs bg-[#fbfcfd] dark:bg-white/[0.02] cursor-pointer"
+                          >
+                            <div
+                              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${card.toneCls}`}
+                            >
+                              <Icon name={card.icon} className="h-5 w-5" />
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <p className="text-[13px] font-bold text-ink-900 dark:text-white">
+                                {card.title}
+                              </p>
+                              <p className="mt-0.5 text-[11.5px] leading-snug text-ink-400 dark:text-ink-500 line-clamp-2">
+                                {card.desc}
+                              </p>
+                            </div>
+                            <Icon
+                              name="chevron"
+                              className="ml-auto h-4 w-4 shrink-0 text-ink-300 transition-transform group-hover:translate-x-0.5 group-hover:text-blue-600"
+                            />
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                   )}
-                  <span className="font-semibold max-w-[150px] truncate">{att.name}</span>
-                  <span className="text-[11px] text-ink-400">({att.size})</span>
-                  <button
-                    type="button"
-                    onClick={() => removeAttachment(att.id)}
-                    className="ml-1 text-ink-400 hover:text-red-500 transition-colors p-0.5 rounded cursor-pointer"
-                    title="Remove file"
-                  >
-                    <Icon name="x" className="h-3.5 w-3.5" />
-                  </button>
                 </div>
-              ))}
-            </div>
-          )}
+              );
+            })}
 
-          <div className="flex items-center gap-3 rounded-full border border-ink-200 dark:border-white/20 bg-white dark:bg-[#141414] px-4 py-2.5 focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-500/20 transition-all">
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="text-ink-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors p-1 rounded-lg hover:bg-blue-50 dark:hover:bg-white/10 cursor-pointer"
-              title="Attach images, JSON, ZIP, PDF, or DOCX"
-            >
-              <Icon name="paperclip" className="h-4 w-4 -rotate-45" />
-            </button>
-
-            <input
-              ref={inputRef}
-              type="text"
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={handleKeyDown}
-              placeholder={attachments.length > 0 ? "Add a message about your attached files..." : "Ask about updating profile, schemes or services..."}
-              className="flex-1 bg-transparent text-[13.5px] text-ink-900 dark:text-white placeholder:text-ink-400 dark:placeholder:text-ink-500 focus:outline-none"
-            />
-
-            <button
-              onClick={() => handleSend()}
-              disabled={(!input.trim() && attachments.length === 0) || isTyping}
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#1d4ed8] text-white hover:bg-blue-700 disabled:opacity-40 disabled:hover:bg-[#1d4ed8] transition-all cursor-pointer shadow-xs active:scale-95"
-              title="Send message"
-            >
-              <Icon name="send" className="h-4 w-4" />
-            </button>
+            {isTyping && (
+              <div className="flex items-start gap-3.5">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white dark:bg-white/10 shadow-xs border border-ink-100 dark:border-white/10 p-1.5">
+                  <img
+                    src={praamanIcon}
+                    alt="Praaman AI Logo"
+                    className="h-full w-full object-contain animate-pulse"
+                  />
+                </div>
+                <div className="rounded-2xl rounded-tl-sm bg-[#f4f6fa] dark:bg-[#161616] px-4 py-3 text-[13px] text-ink-500 flex items-center gap-2">
+                  <span className="h-1.5 w-1.5 rounded-full bg-blue-600 animate-bounce" />
+                  <span className="h-1.5 w-1.5 rounded-full bg-blue-600 animate-bounce [animation-delay:0.2s]" />
+                  <span className="h-1.5 w-1.5 rounded-full bg-blue-600 animate-bounce [animation-delay:0.4s]" />
+                  <span className="ml-1 text-[12px]">
+                    Praaman AI is thinking...
+                  </span>
+                </div>
+              </div>
+            )}
           </div>
 
-          <div className="mt-2.5 flex items-center justify-between px-1 text-[11.5px] text-ink-400 dark:text-ink-500">
-            <div className="flex items-center gap-1.5">
-              <Icon name="info" className="h-3.5 w-3.5 shrink-0" />
-              <span>AI guidance may need verification against official scheme rules.</span>
+          {/* Bottom Input Area */}
+          <div className="border-t border-ink-100 dark:border-white/10 p-4 md:p-5 bg-white dark:bg-[#0c0c0c]">
+            {/* Staged Attachments Preview Row */}
+            {attachments.length > 0 && (
+              <div className="mb-3 flex flex-wrap gap-2 animate-fade">
+                {attachments.map((att) => (
+                  <div
+                    key={att.id}
+                    className="flex items-center gap-2 rounded-xl border border-blue-200 dark:border-blue-900/60 bg-blue-50/70 dark:bg-blue-950/40 px-3 py-1.5 text-xs text-ink-800 dark:text-ink-100 shadow-2xs"
+                  >
+                    {att.type === "image" && att.previewUrl ? (
+                      <img
+                        src={att.previewUrl}
+                        alt={att.name}
+                        className="h-6 w-6 rounded-md object-cover border border-blue-200"
+                      />
+                    ) : (
+                      <span
+                        className={`flex h-6 w-6 items-center justify-center rounded-md font-bold text-[9px] ${
+                          att.type === "pdf"
+                            ? "bg-red-100 text-red-700 dark:bg-red-950/70 dark:text-red-300"
+                            : att.type === "docx"
+                              ? "bg-blue-100 text-blue-700 dark:bg-blue-950/70 dark:text-blue-300"
+                              : att.type === "json"
+                                ? "bg-amber-100 text-amber-700 dark:bg-amber-950/70 dark:text-amber-300"
+                                : att.type === "zip"
+                                  ? "bg-purple-100 text-purple-700 dark:bg-purple-950/70 dark:text-purple-300"
+                                  : "bg-gray-100 text-gray-700"
+                        }`}
+                      >
+                        {att.type.toUpperCase()}
+                      </span>
+                    )}
+                    <span className="font-semibold max-w-[150px] truncate">
+                      {att.name}
+                    </span>
+                    <span className="text-[11px] text-ink-400">
+                      ({att.size})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => removeAttachment(att.id)}
+                      className="ml-1 text-ink-400 hover:text-red-500 transition-colors p-0.5 rounded cursor-pointer"
+                      title="Remove file"
+                    >
+                      <Icon name="x" className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="flex items-center gap-3 rounded-full border border-ink-200 dark:border-white/20 bg-white dark:bg-[#141414] px-4 py-2.5 focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-500/20 transition-all">
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="text-ink-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors p-1 rounded-lg hover:bg-blue-50 dark:hover:bg-white/10 cursor-pointer"
+                title="Attach images, JSON, ZIP, PDF, or DOCX"
+              >
+                <Icon name="paperclip" className="h-4 w-4 -rotate-45" />
+              </button>
+
+              <input
+                ref={inputRef}
+                type="text"
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                onKeyDown={handleKeyDown}
+                placeholder={
+                  attachments.length > 0
+                    ? "Add a message about your attached files..."
+                    : "Ask about updating profile, schemes or services..."
+                }
+                className="flex-1 bg-transparent text-[13.5px] text-ink-900 dark:text-white placeholder:text-ink-400 dark:placeholder:text-ink-500 focus:outline-none"
+              />
+
+              <button
+                onClick={() => handleSend()}
+                disabled={
+                  (!input.trim() && attachments.length === 0) || isTyping
+                }
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#1d4ed8] text-white hover:bg-blue-700 disabled:opacity-40 disabled:hover:bg-[#1d4ed8] transition-all cursor-pointer shadow-xs active:scale-95"
+                title="Send message"
+              >
+                <Icon name="send" className="h-4 w-4" />
+              </button>
             </div>
-            <span className="hidden sm:inline-block text-[11px] text-ink-400 dark:text-ink-500">
-              Supports: Images, PDF, DOCX, JSON, ZIP
-            </span>
+
+            <div className="mt-2.5 flex items-center justify-between px-1 text-[11.5px] text-ink-400 dark:text-ink-500">
+              <div className="flex items-center gap-1.5">
+                <Icon name="info" className="h-3.5 w-3.5 shrink-0" />
+                <span>
+                  AI guidance may need verification against official scheme
+                  rules.
+                </span>
+              </div>
+              <span className="hidden sm:inline-block text-[11px] text-ink-400 dark:text-ink-500">
+                Supports: Images, PDF, DOCX, JSON, ZIP
+              </span>
+            </div>
           </div>
         </div>
       </div>
-    </div>
 
       {/* Delete Conversation Confirmation Modal */}
       {deleteConfirmSession && (
@@ -2156,12 +2451,20 @@ Here is a summary of your updated personal records:
                 <Icon name="trash" className="h-5 w-5" />
               </div>
               <div>
-                <h3 className="text-[15px] font-bold text-ink-900 dark:text-white">Delete Conversation?</h3>
-                <p className="text-[11.5px] text-ink-500 dark:text-ink-400">This action cannot be undone.</p>
+                <h3 className="text-[15px] font-bold text-ink-900 dark:text-white">
+                  Delete Conversation?
+                </h3>
+                <p className="text-[11.5px] text-ink-500 dark:text-ink-400">
+                  This action cannot be undone.
+                </p>
               </div>
             </div>
             <p className="text-[13px] text-ink-600 dark:text-ink-300 mb-4 leading-relaxed">
-              Are you sure you want to permanently delete <span className="font-semibold text-ink-900 dark:text-white">"{deleteConfirmSession.title}"</span>?
+              Are you sure you want to permanently delete{" "}
+              <span className="font-semibold text-ink-900 dark:text-white">
+                "{deleteConfirmSession.title}"
+              </span>
+              ?
             </p>
             <div className="flex items-center justify-end gap-2.5">
               <button
@@ -2192,12 +2495,20 @@ Here is a summary of your updated personal records:
                 <Icon name="alert" className="h-5 w-5" />
               </div>
               <div>
-                <h3 className="text-[15px] font-bold text-ink-900 dark:text-white">Clear All Chat History?</h3>
-                <p className="text-[11.5px] text-ink-500 dark:text-ink-400">Permanently delete all conversations</p>
+                <h3 className="text-[15px] font-bold text-ink-900 dark:text-white">
+                  Clear All Chat History?
+                </h3>
+                <p className="text-[11.5px] text-ink-500 dark:text-ink-400">
+                  Permanently delete all conversations
+                </p>
               </div>
             </div>
             <p className="text-[13px] text-ink-600 dark:text-ink-300 mb-4 leading-relaxed">
-              Are you sure you want to delete all <span className="font-semibold text-ink-900 dark:text-white">{sessions.length} saved conversations</span> from your device? This cannot be recovered.
+              Are you sure you want to delete all{" "}
+              <span className="font-semibold text-ink-900 dark:text-white">
+                {sessions.length} saved conversations
+              </span>{" "}
+              from your device? This cannot be recovered.
             </p>
             <div className="flex items-center justify-end gap-2.5">
               <button
@@ -2228,12 +2539,20 @@ Here is a summary of your updated personal records:
                 <Icon name="trash" className="h-5 w-5" />
               </div>
               <div>
-                <h3 className="text-[15px] font-bold text-ink-900 dark:text-white">Clear Current Chat?</h3>
-                <p className="text-[11.5px] text-ink-500 dark:text-ink-400">Reset messages in this conversation</p>
+                <h3 className="text-[15px] font-bold text-ink-900 dark:text-white">
+                  Clear Current Chat?
+                </h3>
+                <p className="text-[11.5px] text-ink-500 dark:text-ink-400">
+                  Reset messages in this conversation
+                </p>
               </div>
             </div>
             <p className="text-[13px] text-ink-600 dark:text-ink-300 mb-4 leading-relaxed">
-              This will clear messages in <span className="font-semibold text-ink-900 dark:text-white">"{activeSession?.title}"</span>. Your other chat history will remain safe.
+              This will clear messages in{" "}
+              <span className="font-semibold text-ink-900 dark:text-white">
+                "{activeSession?.title}"
+              </span>
+              . Your other chat history will remain safe.
             </p>
             <div className="flex items-center justify-end gap-2.5">
               <button

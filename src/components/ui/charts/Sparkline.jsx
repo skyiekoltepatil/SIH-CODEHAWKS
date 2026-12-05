@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   area as d3Area,
   line as d3Line,
@@ -6,12 +13,12 @@ import {
   curveMonotoneX,
   curveNatural,
   curveStepAfter,
-} from 'd3-shape';
+} from "d3-shape";
 
 function getCurveFactory(curve) {
-  if (curve === 'linear') return curveLinear;
-  if (curve === 'natural') return curveNatural;
-  if (curve === 'step') return curveStepAfter;
+  if (curve === "linear") return curveLinear;
+  if (curve === "natural") return curveNatural;
+  if (curve === "step") return curveStepAfter;
   return curveMonotoneX;
 }
 
@@ -38,7 +45,8 @@ function useContainerWidth(fixedWidth) {
   const [measuredWidth, setMeasuredWidth] = useState(fixedWidth || 160);
 
   useEffect(() => {
-    if (fixedWidth || !ref.current || typeof ResizeObserver === 'undefined') return;
+    if (fixedWidth || !ref.current || typeof ResizeObserver === "undefined")
+      return;
     const ro = new ResizeObserver((entries) => {
       const w = entries[0]?.contentRect?.width;
       if (w && w > 0) setMeasuredWidth(w);
@@ -52,17 +60,24 @@ function useContainerWidth(fixedWidth) {
 
 function resolveNumericSeries(data, dataKey, yDomain) {
   const values = data.map((d, i) =>
-    typeof dataKey === 'function' ? Number(dataKey(d, i)) || 0 : Number(d?.[dataKey]) || 0
+    typeof dataKey === "function"
+      ? Number(dataKey(d, i)) || 0
+      : Number(d?.[dataKey]) || 0,
   );
   const rawMin = values.length ? Math.min(...values) : 0;
   const rawMax = values.length ? Math.max(...values) : 1;
   const minVal = yDomain?.[0] !== undefined ? yDomain[0] : rawMin;
-  const maxVal = yDomain?.[1] !== undefined ? yDomain[1] : rawMax === minVal ? minVal + 1 : rawMax;
+  const maxVal =
+    yDomain?.[1] !== undefined
+      ? yDomain[1]
+      : rawMax === minVal
+        ? minVal + 1
+        : rawMax;
   return { values, minVal, maxVal };
 }
 
 function resolvePadding(padding) {
-  if (typeof padding === 'number') {
+  if (typeof padding === "number") {
     return { top: padding, right: padding, bottom: padding, left: padding };
   }
   return {
@@ -75,7 +90,7 @@ function resolvePadding(padding) {
 
 function parseSparkFadeEdges(fadeEdges) {
   if (fadeEdges === true) return { left: 14, right: 14 };
-  if (typeof fadeEdges === 'object' && fadeEdges !== null) {
+  if (typeof fadeEdges === "object" && fadeEdges !== null) {
     return {
       left: Math.max(0, Number(fadeEdges.left) || 0),
       right: Math.max(0, Number(fadeEdges.right) || 0),
@@ -86,33 +101,34 @@ function parseSparkFadeEdges(fadeEdges) {
 
 function SparklineXYBase({
   data = [],
-  dataKey = 'value',
+  dataKey = "value",
   width: fixedWidth,
   height = 32,
-  color = 'var(--chart-line-primary, #2563eb)',
+  color = "var(--chart-line-primary, #2563eb)",
   strokeWidth = 1.6,
-  curve = 'monotone',
+  curve = "monotone",
   endDot = false,
   showHighlight = true,
   inactiveOpacity = 0.55,
   padding = 4,
   yDomain,
-  crosshair = 'dashed',
+  crosshair = "dashed",
   dot = true,
   interactive = true,
   hoverIndex: controlledHoverIndex,
   onHoverChange,
   isArea = false,
-  fill = 'gradient',
+  fill = "gradient",
   fillOpacity = 0.28,
   fadeEdges = false,
   ariaLabel,
 }) {
-  const uid = useId().replace(/:/g, '');
+  const uid = useId().replace(/:/g, "");
   const { ref, width } = useContainerWidth(fixedWidth);
   const [internalHover, setInternalHover] = useState(null);
   const [hoverRatio, setHoverRatio] = useState(null);
-  const hoverIdx = controlledHoverIndex !== undefined ? controlledHoverIndex : internalHover;
+  const hoverIdx =
+    controlledHoverIndex !== undefined ? controlledHoverIndex : internalHover;
 
   const pad = resolvePadding(padding);
   const innerW = Math.max(20, width - pad.left - pad.right);
@@ -120,21 +136,23 @@ function SparklineXYBase({
 
   const { values, minVal, maxVal } = useMemo(
     () => resolveNumericSeries(data, dataKey, yDomain),
-    [data, dataKey, yDomain]
+    [data, dataKey, yDomain],
   );
 
   const points = useMemo(() => {
     if (values.length === 0) return [];
     const span = Math.max(1e-6, maxVal - minVal);
     return values.map((v, i) => ({
-      x: pad.left + (values.length === 1 ? innerW / 2 : (i / (values.length - 1)) * innerW),
+      x:
+        pad.left +
+        (values.length === 1 ? innerW / 2 : (i / (values.length - 1)) * innerW),
       y: pad.top + (1 - (v - minVal) / span) * innerH,
       value: v,
     }));
   }, [values, minVal, maxVal, pad.left, pad.top, innerW, innerH]);
 
   const { linePath, areaPath } = useMemo(() => {
-    if (points.length === 0) return { linePath: '', areaPath: '' };
+    if (points.length === 0) return { linePath: "", areaPath: "" };
     const curveFn = getCurveFactory(curve);
     const lGen = d3Line()
       .x((p) => p.x)
@@ -147,8 +165,8 @@ function SparklineXYBase({
       .curve(curveFn);
 
     return {
-      linePath: lGen(points) || '',
-      areaPath: isArea ? aGen(points) || '' : '',
+      linePath: lGen(points) || "",
+      areaPath: isArea ? aGen(points) || "" : "",
     };
   }, [points, curve, pad.top, innerH, isArea]);
 
@@ -156,7 +174,8 @@ function SparklineXYBase({
     if (!interactive) return;
     if (controlledHoverIndex === undefined) setInternalHover(idx);
     setHoverRatio(idx !== null ? ratio : null);
-    if (onHoverChange) onHoverChange(idx, idx !== null ? data[idx] ?? null : null);
+    if (onHoverChange)
+      onHoverChange(idx, idx !== null ? (data[idx] ?? null) : null);
   };
 
   const handleMouseMove = (e) => {
@@ -210,7 +229,11 @@ function SparklineXYBase({
   }, [hoverX, points, pad.left, innerW]);
 
   return (
-    <div ref={ref} style={{ width: fixedWidth || '100%', height }} className="relative select-none">
+    <div
+      ref={ref}
+      style={{ width: fixedWidth || "100%", height }}
+      className="relative select-none"
+    >
       <svg
         width={width}
         height={height}
@@ -218,11 +241,11 @@ function SparklineXYBase({
         onMouseMove={handleMouseMove}
         onMouseLeave={() => setHovered(null, null)}
         role="img"
-        aria-label={ariaLabel || 'Sparkline trend chart'}
-        className={interactive ? 'cursor-crosshair' : ''}
+        aria-label={ariaLabel || "Sparkline trend chart"}
+        className={interactive ? "cursor-crosshair" : ""}
       >
         <defs>
-          {isArea && fill === 'gradient' && (
+          {isArea && fill === "gradient" && (
             <linearGradient
               id={gradId}
               gradientUnits="userSpaceOnUse"
@@ -246,10 +269,30 @@ function SparklineXYBase({
                 x2={pad.left + innerW}
                 y2={0}
               >
-                <stop offset="0%" stopColor="#ffffff" stopOpacity={edgePct.left > 0 ? 0.04 : 1} />
-                {edgePct.left > 0 && <stop offset={`${edgePct.left}%`} stopColor="#ffffff" stopOpacity="1" />}
-                {edgePct.right > 0 && <stop offset={`${100 - edgePct.right}%`} stopColor="#ffffff" stopOpacity="1" />}
-                <stop offset="100%" stopColor="#ffffff" stopOpacity={edgePct.right > 0 ? 0.04 : 1} />
+                <stop
+                  offset="0%"
+                  stopColor="#ffffff"
+                  stopOpacity={edgePct.left > 0 ? 0.04 : 1}
+                />
+                {edgePct.left > 0 && (
+                  <stop
+                    offset={`${edgePct.left}%`}
+                    stopColor="#ffffff"
+                    stopOpacity="1"
+                  />
+                )}
+                {edgePct.right > 0 && (
+                  <stop
+                    offset={`${100 - edgePct.right}%`}
+                    stopColor="#ffffff"
+                    stopOpacity="1"
+                  />
+                )}
+                <stop
+                  offset="100%"
+                  stopColor="#ffffff"
+                  stopOpacity={edgePct.right > 0 ? 0.04 : 1}
+                />
               </linearGradient>
               <mask
                 id={edgeMaskId}
@@ -259,7 +302,13 @@ function SparklineXYBase({
                 width={width}
                 height={height}
               >
-                <rect x={0} y={0} width={width} height={height} fill={`url(#${edgeGradId})`} />
+                <rect
+                  x={0}
+                  y={0}
+                  width={width}
+                  height={height}
+                  fill={`url(#${edgeGradId})`}
+                />
               </mask>
             </>
           )}
@@ -286,9 +335,13 @@ function SparklineXYBase({
           {isArea && areaPath && (
             <path
               d={areaPath}
-              fill={fill === 'gradient' ? `url(#${gradId})` : color}
-              fillOpacity={fill === 'solid' ? fillOpacity : 1}
-              opacity={hoverIdx !== null && showHighlight ? Math.max(0.55, inactiveOpacity) : 1}
+              fill={fill === "gradient" ? `url(#${gradId})` : color}
+              fillOpacity={fill === "solid" ? fillOpacity : 1}
+              opacity={
+                hoverIdx !== null && showHighlight
+                  ? Math.max(0.55, inactiveOpacity)
+                  : 1
+              }
             />
           )}
 
@@ -300,7 +353,7 @@ function SparklineXYBase({
               strokeWidth={strokeWidth}
               strokeLinecap="round"
               opacity={hoverIdx !== null && showHighlight ? inactiveOpacity : 1}
-              style={{ transition: 'opacity 0.15s ease' }}
+              style={{ transition: "opacity 0.15s ease" }}
             />
           )}
         </g>
@@ -324,12 +377,19 @@ function SparklineXYBase({
             stroke={color}
             strokeOpacity="0.45"
             strokeWidth="1"
-            strokeDasharray={crosshair === 'dashed' ? '2 2' : undefined}
+            strokeDasharray={crosshair === "dashed" ? "2 2" : undefined}
           />
         )}
 
         {hoverX !== null && interpY !== null && dot && (
-          <circle cx={hoverX} cy={interpY} r="3" fill="#ffffff" stroke={color} strokeWidth="2" />
+          <circle
+            cx={hoverX}
+            cy={interpY}
+            r="3"
+            fill="#ffffff"
+            stroke={color}
+            strokeWidth="2"
+          />
         )}
 
         {!activePoint && endDot && lastPoint && (
@@ -344,16 +404,27 @@ export function LineSparkline(props) {
   return <SparklineXYBase {...props} isArea={false} />;
 }
 
-export function AreaSparkline({ fadeEdges = true, curve = 'natural', ...props }) {
-  return <SparklineXYBase fadeEdges={fadeEdges} curve={curve} {...props} isArea={true} />;
+export function AreaSparkline({
+  fadeEdges = true,
+  curve = "natural",
+  ...props
+}) {
+  return (
+    <SparklineXYBase
+      fadeEdges={fadeEdges}
+      curve={curve}
+      {...props}
+      isArea={true}
+    />
+  );
 }
 
 export function BarSparkline({
   data = [],
-  dataKey = 'value',
+  dataKey = "value",
   width: fixedWidth,
   height = 32,
-  color = 'var(--chart-line-primary, #2563eb)',
+  color = "var(--chart-line-primary, #2563eb)",
   barGap = 2,
   barRadius = 1.5,
   inactiveOpacity = 0.4,
@@ -362,19 +433,21 @@ export function BarSparkline({
   interactive = true,
   hoverIndex: controlledHoverIndex,
   onHoverChange,
-  'aria-label': ariaLabel,
+  "aria-label": ariaLabel,
 }) {
   const { ref, width } = useContainerWidth(fixedWidth);
   const [internalHover, setInternalHover] = useState(null);
-  const hoverIdx = controlledHoverIndex !== undefined ? controlledHoverIndex : internalHover;
+  const hoverIdx =
+    controlledHoverIndex !== undefined ? controlledHoverIndex : internalHover;
 
   const pad = resolvePadding(padding);
   const innerW = Math.max(20, width - pad.left - pad.right);
   const innerH = Math.max(10, height - pad.top - pad.bottom);
 
   const { values, minVal, maxVal } = useMemo(
-    () => resolveNumericSeries(data, dataKey, [yDomain?.[0] ?? 0, yDomain?.[1]]),
-    [data, dataKey, yDomain]
+    () =>
+      resolveNumericSeries(data, dataKey, [yDomain?.[0] ?? 0, yDomain?.[1]]),
+    [data, dataKey, yDomain],
   );
 
   const count = Math.max(1, values.length);
@@ -384,18 +457,23 @@ export function BarSparkline({
   const setHovered = (idx) => {
     if (!interactive) return;
     if (controlledHoverIndex === undefined) setInternalHover(idx);
-    if (onHoverChange) onHoverChange(idx, idx !== null ? data[idx] ?? null : null);
+    if (onHoverChange)
+      onHoverChange(idx, idx !== null ? (data[idx] ?? null) : null);
   };
 
   return (
-    <div ref={ref} style={{ width: fixedWidth || '100%', height }} className="relative select-none">
+    <div
+      ref={ref}
+      style={{ width: fixedWidth || "100%", height }}
+      className="relative select-none"
+    >
       <svg
         width={width}
         height={height}
         viewBox={`0 0 ${width} ${height}`}
         onMouseLeave={() => setHovered(null)}
         role="img"
-        aria-label={ariaLabel || 'Bar sparkline chart'}
+        aria-label={ariaLabel || "Bar sparkline chart"}
       >
         {values.map((v, i) => {
           const h = Math.max(2, (Math.abs(v) / span) * innerH);
@@ -412,7 +490,7 @@ export function BarSparkline({
               rx={barRadius}
               fill={color}
               opacity={faded ? inactiveOpacity : 1}
-              className={interactive ? 'cursor-pointer transition-opacity' : ''}
+              className={interactive ? "cursor-pointer transition-opacity" : ""}
               onMouseEnter={() => setHovered(i)}
             />
           );

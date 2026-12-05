@@ -1,5 +1,5 @@
-import React from 'react';
-import { usePieChart } from './PieChartContext';
+import React from "react";
+import { usePieChart } from "./PieChartContext";
 
 export function PieSlice({
   index,
@@ -7,7 +7,7 @@ export function PieSlice({
   fill,
   animate = true,
   showGlow = true,
-  hoverEffect = 'translate',
+  hoverEffect = "translate",
   hoverOffset = 10,
   arcs,
   path,
@@ -21,7 +21,7 @@ export function PieSlice({
   if (!arc) return null;
 
   const item = data[index];
-  const itemColor = color || item.color || '#cbd5e1';
+  const itemColor = color || item.color || "#cbd5e1";
   const itemFill = fill || item.fill || itemColor;
 
   const isHovered = hoveredIndex === index;
@@ -35,9 +35,11 @@ export function PieSlice({
   const normalizedX = length ? x / length : 0;
   const normalizedY = length ? y / length : 0;
 
-  const hoverX = isHovered && hoverEffect === 'translate' ? normalizedX * hoverOffset : 0;
-  const hoverY = isHovered && hoverEffect === 'translate' ? normalizedY * hoverOffset : 0;
-  const hoverScale = isHovered && hoverEffect === 'grow' ? 1.05 : 1;
+  const hoverX =
+    isHovered && hoverEffect === "translate" ? normalizedX * hoverOffset : 0;
+  const hoverY =
+    isHovered && hoverEffect === "translate" ? normalizedY * hoverOffset : 0;
+  const hoverScale = isHovered && hoverEffect === "grow" ? 1.05 : 1;
 
   const pathD = path(arc);
 
@@ -53,19 +55,24 @@ export function PieSlice({
       }}
       onClick={(e) => onClick && onClick(item, e)}
       style={{
-        cursor: 'pointer',
+        cursor: "pointer",
         opacity: isOtherHovered ? 0.3 : 1,
         transform: `translate(${hoverX}px, ${hoverY}px) scale(${hoverScale})`,
-        transformOrigin: 'center',
-        transition: animate ? 'opacity 0.3s ease, transform 0.3s ease' : undefined,
+        transformOrigin: "center",
+        transition: animate
+          ? "opacity 0.3s ease, transform 0.3s ease"
+          : undefined,
       }}
     >
       <path
         d={pathD}
         fill={isHovered ? itemColor : itemFill}
         style={{
-          filter: isHovered && showGlow ? `drop-shadow(0 0 10px ${itemColor})` : 'none',
-          transition: 'filter 0.3s ease',
+          filter:
+            isHovered && showGlow
+              ? `drop-shadow(0 0 10px ${itemColor})`
+              : "none",
+          transition: "filter 0.3s ease",
         }}
       />
     </g>

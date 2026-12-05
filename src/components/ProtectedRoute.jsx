@@ -1,12 +1,19 @@
-import { useContext, useEffect, useState } from 'react';
-import { Navigate, useLocation } from 'react-router-dom';
-import { ShieldCheck, Lock, KeyRound, Mail, RefreshCw, LogOut } from 'lucide-react';
-import { AuthContext } from '../context/AuthContext';
-import { usePortalOps } from '../context/PortalOpsContext';
+import { useContext, useEffect, useState } from "react";
+import { Navigate, useLocation } from "react-router-dom";
+import {
+  ShieldCheck,
+  Lock,
+  KeyRound,
+  Mail,
+  RefreshCw,
+  LogOut,
+} from "lucide-react";
+import { AuthContext } from "../context/AuthContext";
+import { usePortalOps } from "../context/PortalOpsContext";
 
-const LAST_ACTIVE_KEY = 'praaman_last_active_at';
+const LAST_ACTIVE_KEY = "praaman_last_active_at";
 
-function parseTimeoutMs(label = '30 minutes') {
+function parseTimeoutMs(label = "30 minutes") {
   const num = parseInt(String(label), 10);
   if (Number.isNaN(num) || num <= 0) return 30 * 60 * 1000;
   return num * 60 * 1000;
@@ -19,31 +26,34 @@ function generateSecureOtp() {
 }
 
 function PrivilegedSecurityGate({ user, role, onVerified, onLogout }) {
-  const [step, setStep] = useState('prompt'); // 'prompt' | 'verify'
-  const [otpInput, setOtpInput] = useState('');
-  const [expectedOtp, setExpectedOtp] = useState('');
+  const [step, setStep] = useState("prompt"); // 'prompt' | 'verify'
+  const [otpInput, setOtpInput] = useState("");
+  const [expectedOtp, setExpectedOtp] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [statusMsg, setStatusMsg] = useState('');
+  const [error, setError] = useState("");
+  const [statusMsg, setStatusMsg] = useState("");
 
   const sendTwoFactorOtp = async () => {
-    setError('');
-    setStatusMsg('');
+    setError("");
+    setStatusMsg("");
     const targetEmail = user?.email;
     const serviceId = import.meta.env.VITE_EMAILJS_SERVICE_ID;
     const templateId = import.meta.env.VITE_EMAILJS_TEMPLATE_ID;
     const publicKey = import.meta.env.VITE_EMAILJS_PUBLIC_KEY;
 
     if (!targetEmail || !serviceId || !templateId || !publicKey) {
-      setError('2FA Email OTP service or official email is unavailable.');
+      setError("2FA Email OTP service or official email is unavailable.");
       return;
     }
 
     setBusy(true);
     try {
-      const { default: emailjs } = await import('@emailjs/browser');
+      const { default: emailjs } = await import("@emailjs/browser");
       const code = generateSecureOtp();
-      const roleLabel = role === 'admin' ? 'Root Admin Control Plane' : 'Department Officer Workbench';
+      const roleLabel =
+        role === "admin"
+          ? "Root Admin Control Plane"
+          : "Department Officer Workbench";
       await emailjs.send(
         serviceId,
         templateId,
@@ -56,16 +66,20 @@ function PrivilegedSecurityGate({ user, role, onVerified, onLogout }) {
           otp: code,
           type: `${roleLabel} 2FA Verification`,
           verification_type: `${roleLabel} 2FA`,
-          doc_type: 'Department 2FA Security Code',
+          doc_type: "Department 2FA Security Code",
           message: `Your PRAAMAN ${roleLabel} 2FA security code is ${code}. Valid for this session.`,
         },
-        publicKey
+        publicKey,
       );
       setExpectedOtp(code);
-      setStep('verify');
-      setStatusMsg(`Real-time 2FA verification code dispatched to ${targetEmail}.`);
+      setStep("verify");
+      setStatusMsg(
+        `Real-time 2FA verification code dispatched to ${targetEmail}.`,
+      );
     } catch (ex) {
-      setError(`Failed to send 2FA code: ${ex?.text || ex?.message || 'Network error'}`);
+      setError(
+        `Failed to send 2FA code: ${ex?.text || ex?.message || "Network error"}`,
+      );
     } finally {
       setBusy(false);
     }
@@ -73,10 +87,12 @@ function PrivilegedSecurityGate({ user, role, onVerified, onLogout }) {
 
   const verifyCode = (e) => {
     e.preventDefault();
-    setError('');
-    const cleaned = otpInput.replace(/\D/g, '');
+    setError("");
+    const cleaned = otpInput.replace(/\D/g, "");
     if (cleaned.length !== 6 || cleaned !== expectedOtp) {
-      setError('Invalid 6-digit 2FA security code. Please check your official email.');
+      setError(
+        "Invalid 6-digit 2FA security code. Please check your official email.",
+      );
       return;
     }
     onVerified();
@@ -94,7 +110,9 @@ function PrivilegedSecurityGate({ user, role, onVerified, onLogout }) {
               Zero-Trust Department Gate
             </p>
             <h1 className="text-[18px] font-bold text-slate-900 dark:text-white">
-              {role === 'admin' ? 'Admin 2FA Verification' : 'Officer 2FA Verification'}
+              {role === "admin"
+                ? "Admin 2FA Verification"
+                : "Officer 2FA Verification"}
             </h1>
           </div>
         </div>
@@ -106,7 +124,8 @@ function PrivilegedSecurityGate({ user, role, onVerified, onLogout }) {
               Signed in as: <span className="font-mono">{user?.email}</span>
             </p>
             <p className="mt-1">
-              Department security policy requires two-factor OTP verification before accessing citizen records or control actions.
+              Department security policy requires two-factor OTP verification
+              before accessing citizen records or control actions.
             </p>
           </div>
 
@@ -117,12 +136,15 @@ function PrivilegedSecurityGate({ user, role, onVerified, onLogout }) {
           )}
 
           {error && (
-            <p className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-[12.5px] font-medium text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300" role="alert">
+            <p
+              className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-[12.5px] font-medium text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300"
+              role="alert"
+            >
               {error}
             </p>
           )}
 
-          {step === 'prompt' ? (
+          {step === "prompt" ? (
             <button
               type="button"
               disabled={busy}
@@ -130,12 +152,17 @@ function PrivilegedSecurityGate({ user, role, onVerified, onLogout }) {
               className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#0b2247] px-4 py-3 text-[13.5px] font-semibold text-white hover:bg-[#152e5c] disabled:opacity-60 dark:bg-blue-600 cursor-pointer"
             >
               <Mail className="h-4 w-4" />
-              {busy ? 'Dispatching 2FA OTP…' : 'Send 2FA Security Code to Official Email'}
+              {busy
+                ? "Dispatching 2FA OTP…"
+                : "Send 2FA Security Code to Official Email"}
             </button>
           ) : (
             <form onSubmit={verifyCode} className="space-y-3.5">
               <div>
-                <label htmlFor="dept-2fa-otp" className="mb-1.5 block text-[12.5px] font-semibold text-slate-700 dark:text-slate-300">
+                <label
+                  htmlFor="dept-2fa-otp"
+                  className="mb-1.5 block text-[12.5px] font-semibold text-slate-700 dark:text-slate-300"
+                >
                   Enter 6-Digit Security Code
                 </label>
                 <div className="flex gap-2">
@@ -147,8 +174,10 @@ function PrivilegedSecurityGate({ user, role, onVerified, onLogout }) {
                     required
                     value={otpInput}
                     onChange={(e) => {
-                      setOtpInput(e.target.value.replace(/\D/g, '').slice(0, 6));
-                      setError('');
+                      setOtpInput(
+                        e.target.value.replace(/\D/g, "").slice(0, 6),
+                      );
+                      setError("");
                     }}
                     placeholder="••••••"
                     className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-center font-mono text-[18px] font-bold tracking-[0.45em] text-slate-900 outline-none focus:border-blue-600 dark:border-white/15 dark:bg-white/5 dark:text-white"
@@ -167,7 +196,8 @@ function PrivilegedSecurityGate({ user, role, onVerified, onLogout }) {
                 type="submit"
                 className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-[13.5px] font-semibold text-white hover:bg-emerald-500 cursor-pointer"
               >
-                <KeyRound className="h-4 w-4" /> Unlock {role === 'admin' ? 'Admin Console' : 'Officer Desk'}
+                <KeyRound className="h-4 w-4" /> Unlock{" "}
+                {role === "admin" ? "Admin Console" : "Officer Desk"}
               </button>
             </form>
           )}
@@ -187,7 +217,11 @@ function PrivilegedSecurityGate({ user, role, onVerified, onLogout }) {
   );
 }
 
-export default function ProtectedRoute({ children, allowedRoles = null, requiredRole = null }) {
+export default function ProtectedRoute({
+  children,
+  allowedRoles = null,
+  requiredRole = null,
+}) {
   const {
     isLoggedIn,
     user,
@@ -203,14 +237,15 @@ export default function ProtectedRoute({ children, allowedRoles = null, required
   const [sessionExpired, setSessionExpired] = useState(false);
 
   const isPrivilegedRoute =
-    location.pathname.startsWith('/admin') || location.pathname.startsWith('/officer');
+    location.pathname.startsWith("/admin") ||
+    location.pathname.startsWith("/officer");
 
   // Enforce in-session idle timeout only when user did NOT choose Remember Me
   useEffect(() => {
     if (!isLoggedIn || !isPrivilegedRoute) return;
     let shouldRemember = true;
     try {
-      shouldRemember = localStorage.getItem('praaman_remember_me') !== 'false';
+      shouldRemember = localStorage.getItem("praaman_remember_me") !== "false";
     } catch {}
     if (shouldRemember) return;
 
@@ -223,16 +258,23 @@ export default function ProtectedRoute({ children, allowedRoles = null, required
     };
     touch();
 
-    const events = ['mousedown', 'keydown', 'scroll', 'touchstart'];
-    events.forEach((ev) => window.addEventListener(ev, touch, { passive: true }));
+    const events = ["mousedown", "keydown", "scroll", "touchstart"];
+    events.forEach((ev) =>
+      window.addEventListener(ev, touch, { passive: true }),
+    );
 
     const timer = setInterval(() => {
       try {
-        const last = Number(localStorage.getItem(LAST_ACTIVE_KEY) || Date.now());
+        const last = Number(
+          localStorage.getItem(LAST_ACTIVE_KEY) || Date.now(),
+        );
         if (Date.now() - last > timeoutMs) {
           clearPrivilegedMfa();
           setSessionExpired(true);
-          notify?.('Department session timed out due to inactivity. Re-verify to continue.', 'amber');
+          notify?.(
+            "Department session timed out due to inactivity. Re-verify to continue.",
+            "amber",
+          );
         }
       } catch {}
     }, 30000);
@@ -241,7 +283,13 @@ export default function ProtectedRoute({ children, allowedRoles = null, required
       events.forEach((ev) => window.removeEventListener(ev, touch));
       clearInterval(timer);
     };
-  }, [isLoggedIn, isPrivilegedRoute, ops?.settings?.sessionTimeout, clearPrivilegedMfa, notify]);
+  }, [
+    isLoggedIn,
+    isPrivilegedRoute,
+    ops?.settings?.sessionTimeout,
+    clearPrivilegedMfa,
+    notify,
+  ]);
 
   if (loading) {
     return (
@@ -256,12 +304,18 @@ export default function ProtectedRoute({ children, allowedRoles = null, required
     const inferredRole =
       requiredRole ||
       allowedRoles?.[0] ||
-      (location.pathname.startsWith('/admin')
-        ? 'admin'
-        : location.pathname.startsWith('/officer')
-        ? 'officer'
-        : 'citizen');
-    return <Navigate to="/login" state={{ from: location, suggestedRole: inferredRole }} replace />;
+      (location.pathname.startsWith("/admin")
+        ? "admin"
+        : location.pathname.startsWith("/officer")
+          ? "officer"
+          : "citizen");
+    return (
+      <Navigate
+        to="/login"
+        state={{ from: location, suggestedRole: inferredRole }}
+        replace
+      />
+    );
   }
 
   // Anonymous sessions may never enter privileged portals
@@ -270,14 +324,27 @@ export default function ProtectedRoute({ children, allowedRoles = null, required
   }
 
   const permitted = allowedRoles || (requiredRole ? [requiredRole] : null);
-  if (Array.isArray(permitted) && permitted.length > 0 && !permitted.includes(role)) {
-    const homeByRole = role === 'admin' ? '/admin' : role === 'officer' ? '/officer' : '/dashboard';
+  if (
+    Array.isArray(permitted) &&
+    permitted.length > 0 &&
+    !permitted.includes(role)
+  ) {
+    const homeByRole =
+      role === "admin"
+        ? "/admin"
+        : role === "officer"
+          ? "/officer"
+          : "/dashboard";
     return <Navigate to={homeByRole} replace />;
   }
 
   // Enforce 2FA gate on Officer & Admin workspaces when enabled in security policies
   const require2FA = Boolean(ops?.policies?.hardwareMfaAdmins);
-  if (isPrivilegedRoute && require2FA && (!isPrivilegedMfaVerified || sessionExpired)) {
+  if (
+    isPrivilegedRoute &&
+    require2FA &&
+    (!isPrivilegedMfaVerified || sessionExpired)
+  ) {
     return (
       <PrivilegedSecurityGate
         user={user}

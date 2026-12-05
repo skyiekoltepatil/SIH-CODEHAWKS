@@ -487,16 +487,16 @@
   text-transform: uppercase;
 }
 
-[data-theme='dark'] .status-badge.success {
+[data-theme="dark"] .status-badge.success {
   background: rgba(34, 197, 94, 0.2);
   color: #4ade80;
 }
 
-[data-theme='dark'] .doc-card-preview {
+[data-theme="dark"] .doc-card-preview {
   background: var(--card-bg);
 }
 
-[data-theme='dark'] .file-upload-wrapper {
+[data-theme="dark"] .file-upload-wrapper {
   background: var(--card-bg);
   border-color: var(--border-color);
 }
@@ -506,62 +506,62 @@
    ========================================= */
 
 /* Override all inline hardcoded light backgrounds in Profile.jsx */
-[data-theme='dark'] .profile-form-wrapper [style*="background: '#f8fafc'"],
-[data-theme='dark'] .profile-form-wrapper [style*='background: "#f8fafc"'],
-[data-theme='dark'] .profile-form-wrapper div[style] {
+[data-theme="dark"] .profile-form-wrapper [style*="background: '#f8fafc'"],
+[data-theme="dark"] .profile-form-wrapper [style*='background: "#f8fafc"'],
+[data-theme="dark"] .profile-form-wrapper div[style] {
   /* Can't override inline styles directly — use specificity trick below */
 }
 
 /* OTP / Verification sections with light gray backgrounds */
-[data-theme='dark'] .ui-input-group[style*="f8fafc"],
-[data-theme='dark'] .ui-input-group[style*="f1f5f9"] {
+[data-theme="dark"] .ui-input-group[style*="f8fafc"],
+[data-theme="dark"] .ui-input-group[style*="f1f5f9"] {
   background: var(--card-bg) !important;
   border-color: var(--border-color) !important;
 }
 
 /* Verified badge green backgrounds */
-[data-theme='dark'] div[style*="dcfce7"] {
+[data-theme="dark"] div[style*="dcfce7"] {
   background: rgba(34, 197, 94, 0.15) !important;
   color: #4ade80 !important;
 }
 
 /* Warning / Lock modal yellow backgrounds */
-[data-theme='dark'] div[style*="fef3c7"] {
+[data-theme="dark"] div[style*="fef3c7"] {
   background: rgba(217, 119, 6, 0.15) !important;
   color: #fbbf24 !important;
 }
 
 /* Success / Unlock modal green backgrounds */
-[data-theme='dark'] div[style*="d1fae5"] {
+[data-theme="dark"] div[style*="d1fae5"] {
   background: rgba(5, 150, 105, 0.15) !important;
   color: #34d399 !important;
 }
 
 /* Light info sections */
-[data-theme='dark'] div[style*="eff6ff"] {
+[data-theme="dark"] div[style*="eff6ff"] {
   background: rgba(59, 130, 246, 0.1) !important;
 }
 
 /* Modal backgrounds (white) */
-[data-theme='dark'] div[style*="background: '#fff'"] {
+[data-theme="dark"] div[style*="background: '#fff'"] {
   background: var(--card-bg) !important;
 }
 
 /* Gray button backgrounds */
-[data-theme='dark'] button[style*="f1f5f9"] {
+[data-theme="dark"] button[style*="f1f5f9"] {
   background: var(--card-bg) !important;
   color: var(--text-main) !important;
   border-color: var(--border-color) !important;
 }
 
 /* General: any div inside profile with hardcoded light gray bg */
-[data-theme='dark'] .profile-form-wrapper > div[style*="f8fafc"],
-[data-theme='dark'] .profile-form-wrapper > div[style*="f1f5f9"] {
+[data-theme="dark"] .profile-form-wrapper > div[style*="f8fafc"],
+[data-theme="dark"] .profile-form-wrapper > div[style*="f1f5f9"] {
   background: var(--card-bg) !important;
 }
 
 /* Ensure text remains readable in dark mode for all profile sub-sections */
-[data-theme='dark'] .profile-form-wrapper small[style*="64748b"] {
+[data-theme="dark"] .profile-form-wrapper small[style*="64748b"] {
   color: var(--text-muted) !important;
 }
 

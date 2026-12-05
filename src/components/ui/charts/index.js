@@ -1,7 +1,7 @@
-export { PieChart } from './PieChart';
-export { PieSlice } from './PieSlice';
-export { PieCenter } from './PieCenter';
-export { PieChartProvider, usePieChart } from './PieChartContext';
+export { PieChart } from "./PieChart";
+export { PieSlice } from "./PieSlice";
+export { PieCenter } from "./PieCenter";
+export { PieChartProvider, usePieChart } from "./PieChartContext";
 
 export {
   RadarChart,
@@ -11,7 +11,7 @@ export {
   RadarArea,
   useRadar,
   defaultRadarColors,
-} from './RadarChart';
+} from "./RadarChart";
 
 export {
   Legend,
@@ -22,7 +22,7 @@ export {
   LegendValue,
   useLegend,
   useLegendItem,
-} from './Legend';
+} from "./Legend";
 
 export {
   BarChart,
@@ -31,14 +31,14 @@ export {
   BarYAxis,
   Grid,
   ChartTooltip,
-} from './BarChart';
+} from "./BarChart";
 
 export {
   LineSparkline,
   AreaSparkline,
   BarSparkline,
   useSparklineHover,
-} from './Sparkline';
+} from "./Sparkline";
 
 export {
   AreaChart,
@@ -46,15 +46,11 @@ export {
   XAxis,
   ChartBrush,
   ChartBrushLayout,
-} from './AreaChartBrush';
+} from "./AreaChartBrush";
 
-export {
-  LineChart,
-  Line,
-  LineXAxis,
-} from './LineChart';
+export { LineChart, Line, LineXAxis } from "./LineChart";
 
-export { IndiaStateMap } from './IndiaStateMap';
+export { IndiaStateMap } from "./IndiaStateMap";
 
 export {
   RingChart,
@@ -63,4 +59,4 @@ export {
   RingGrid,
   RingLabels,
   useRing,
-} from './RingChart';
+} from "./RingChart";

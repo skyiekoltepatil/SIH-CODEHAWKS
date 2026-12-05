@@ -1,5 +1,5 @@
-import { useContext, useEffect, useMemo, useState } from 'react';
-import CustomSelect from '../../components/CustomSelect';
+import { useContext, useEffect, useMemo, useState } from "react";
+import CustomSelect from "../../components/CustomSelect";
 import {
   ArrowLeftRight,
   ShieldCheck,
@@ -27,23 +27,49 @@ import {
   ShieldAlert,
   Cpu,
   Ban,
-} from 'lucide-react';
-import { AuthContext } from '../../context/AuthContext';
-import { usePortalOps } from '../../context/PortalOpsContext';
-import { LINKED_DEPARTMENTS, MIDDLEWARE_SCOPES } from '../../services/middlewareApi';
-import { AreaSparkline, useSparklineHover } from '../../components/ui/charts';
-import praamanIcon from '../../assets/praaman-icon.png';
-import indiaEmblem from '../../assets/emblem-of-india.svg';
+} from "lucide-react";
+import { AuthContext } from "../../context/AuthContext";
+import { usePortalOps } from "../../context/PortalOpsContext";
+import {
+  LINKED_DEPARTMENTS,
+  MIDDLEWARE_SCOPES,
+} from "../../services/middlewareApi";
+import { AreaSparkline, useSparklineHover } from "../../components/ui/charts";
+import praamanIcon from "../../assets/praaman-icon.png";
+import indiaEmblem from "../../assets/emblem-of-india.svg";
 
-function AadhaarSvgIcon({ className = 'h-6 w-7' }) {
+function AadhaarSvgIcon({ className = "h-6 w-7" }) {
   return (
-    <svg viewBox="0 0 42 30" className={className} fill="none" aria-hidden="true">
+    <svg
+      viewBox="0 0 42 30"
+      className={className}
+      fill="none"
+      aria-hidden="true"
+    >
       <g stroke="#f59e0b" strokeWidth="1.6" strokeLinecap="round">
-        <path d="M9 17c0-6.6 5.4-12 12-12s12 5.4 12 12" strokeDasharray="1.8 2.2" />
+        <path
+          d="M9 17c0-6.6 5.4-12 12-12s12 5.4 12 12"
+          strokeDasharray="1.8 2.2"
+        />
       </g>
-      <path d="M12.5 17a8.5 8.5 0 0 1 17 0" stroke="#dc2626" strokeWidth="1.9" strokeLinecap="round" />
-      <path d="M15.3 17a5.7 5.7 0 0 1 11.4 0" stroke="#dc2626" strokeWidth="1.75" strokeLinecap="round" />
-      <path d="M18 17a3 3 0 0 1 6 0" stroke="#ea580c" strokeWidth="1.7" strokeLinecap="round" />
+      <path
+        d="M12.5 17a8.5 8.5 0 0 1 17 0"
+        stroke="#dc2626"
+        strokeWidth="1.9"
+        strokeLinecap="round"
+      />
+      <path
+        d="M15.3 17a5.7 5.7 0 0 1 11.4 0"
+        stroke="#dc2626"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+      />
+      <path
+        d="M18 17a3 3 0 0 1 6 0"
+        stroke="#ea580c"
+        strokeWidth="1.7"
+        strokeLinecap="round"
+      />
       <circle cx="21" cy="17" r="1.4" fill="#dc2626" />
       <text
         x="21"
@@ -61,9 +87,14 @@ function AadhaarSvgIcon({ className = 'h-6 w-7' }) {
   );
 }
 
-function MoHFWHeartSvgIcon({ className = 'h-5 w-5' }) {
+function MoHFWHeartSvgIcon({ className = "h-5 w-5" }) {
   return (
-    <svg viewBox="0 0 28 28" className={className} fill="none" aria-hidden="true">
+    <svg
+      viewBox="0 0 28 28"
+      className={className}
+      fill="none"
+      aria-hidden="true"
+    >
       <path
         d="M14 23.2s-8.2-5-8.2-11.1c0-3.1 2.4-5.5 5.4-5.5 1.7 0 3.2.8 4 2 .8-1.2 2.3-2 4-2 3 0 5.4 2.4 5.4 5.5 0 6.1-8.2 11.1-8.2 11.1h-2.4z"
         stroke="#0284c7"
@@ -82,10 +113,22 @@ function MoHFWHeartSvgIcon({ className = 'h-5 w-5' }) {
   );
 }
 
-function MoSPWelfareSvgIcon({ className = 'h-5 w-5' }) {
+function MoSPWelfareSvgIcon({ className = "h-5 w-5" }) {
   return (
-    <svg viewBox="0 0 28 28" className={className} fill="none" aria-hidden="true">
-      <circle cx="14" cy="9.5" r="2.7" stroke="#d97706" strokeWidth="1.8" fill="#fef3c7" />
+    <svg
+      viewBox="0 0 28 28"
+      className={className}
+      fill="none"
+      aria-hidden="true"
+    >
+      <circle
+        cx="14"
+        cy="9.5"
+        r="2.7"
+        stroke="#d97706"
+        strokeWidth="1.8"
+        fill="#fef3c7"
+      />
       <circle cx="7.8" cy="12" r="2.1" stroke="#f59e0b" strokeWidth="1.6" />
       <circle cx="20.2" cy="12" r="2.1" stroke="#f59e0b" strokeWidth="1.6" />
       <path
@@ -104,39 +147,61 @@ function MoSPWelfareSvgIcon({ className = 'h-5 w-5' }) {
   );
 }
 
-function DepartmentLogo({ targetName, boxClassName = 'h-9 w-9', iconScale = 'md' }) {
-  const lower = String(targetName || '').toLowerCase();
-  const sz = iconScale === 'lg' ? 'h-10 w-10' : iconScale === 'sm' ? 'h-4.5 w-4.5' : 'h-5 w-5';
-  const uidaiSz = iconScale === 'lg' ? 'h-9 w-11' : iconScale === 'sm' ? 'h-4.5 w-5.5' : 'h-5 w-6';
+function DepartmentLogo({
+  targetName,
+  boxClassName = "h-9 w-9",
+  iconScale = "md",
+}) {
+  const lower = String(targetName || "").toLowerCase();
+  const sz =
+    iconScale === "lg"
+      ? "h-10 w-10"
+      : iconScale === "sm"
+        ? "h-4.5 w-4.5"
+        : "h-5 w-5";
+  const uidaiSz =
+    iconScale === "lg"
+      ? "h-9 w-11"
+      : iconScale === "sm"
+        ? "h-4.5 w-5.5"
+        : "h-5 w-6";
 
-  if (lower.includes('uidai') || lower.includes('aadhaar')) {
+  if (lower.includes("uidai") || lower.includes("aadhaar")) {
     return (
-      <span className={`inline-flex shrink-0 items-center justify-center rounded-xl border border-amber-200/80 bg-amber-50/80 dark:border-amber-500/30 dark:bg-amber-500/10 ${boxClassName}`}>
+      <span
+        className={`inline-flex shrink-0 items-center justify-center rounded-xl border border-amber-200/80 bg-amber-50/80 dark:border-amber-500/30 dark:bg-amber-500/10 ${boxClassName}`}
+      >
         <AadhaarSvgIcon className={uidaiSz} />
       </span>
     );
   }
-  if (lower.includes('mohfw') || lower.includes('health')) {
+  if (lower.includes("mohfw") || lower.includes("health")) {
     return (
-      <span className={`inline-flex shrink-0 items-center justify-center rounded-xl border border-sky-200/80 bg-sky-50/85 dark:border-sky-500/30 dark:bg-sky-500/10 ${boxClassName}`}>
+      <span
+        className={`inline-flex shrink-0 items-center justify-center rounded-xl border border-sky-200/80 bg-sky-50/85 dark:border-sky-500/30 dark:bg-sky-500/10 ${boxClassName}`}
+      >
         <MoHFWHeartSvgIcon className={sz} />
       </span>
     );
   }
-  if (lower.includes('mosp') || lower.includes('welfare')) {
+  if (lower.includes("mosp") || lower.includes("welfare")) {
     return (
-      <span className={`inline-flex shrink-0 items-center justify-center rounded-xl border border-amber-200/80 bg-amber-50/85 dark:border-amber-500/30 dark:bg-amber-500/10 ${boxClassName}`}>
+      <span
+        className={`inline-flex shrink-0 items-center justify-center rounded-xl border border-amber-200/80 bg-amber-50/85 dark:border-amber-500/30 dark:bg-amber-500/10 ${boxClassName}`}
+      >
         <MoSPWelfareSvgIcon className={sz} />
       </span>
     );
   }
   return (
-    <span className={`inline-flex shrink-0 items-center justify-center rounded-xl border border-slate-200/80 bg-slate-50 dark:border-white/15 dark:bg-white/10 ${boxClassName}`}>
+    <span
+      className={`inline-flex shrink-0 items-center justify-center rounded-xl border border-slate-200/80 bg-slate-50 dark:border-white/15 dark:bg-white/10 ${boxClassName}`}
+    >
       <img
         src={indiaEmblem}
         alt=""
         aria-hidden="true"
-        className={`${iconScale === 'lg' ? 'h-10 w-10' : 'h-5 w-5'} object-contain opacity-85 grayscale contrast-125 dark:invert`}
+        className={`${iconScale === "lg" ? "h-10 w-10" : "h-5 w-5"} object-contain opacity-85 grayscale contrast-125 dark:invert`}
       />
     </span>
   );
@@ -151,7 +216,7 @@ function SignalBars({ latencyMs = 30 }) {
           key={lvl}
           style={{ height: `${lvl * 3 + 2}px` }}
           className={`w-[2.5px] rounded-full transition-colors ${
-            lvl <= bars ? 'bg-emerald-500' : 'bg-slate-200 dark:bg-white/15'
+            lvl <= bars ? "bg-emerald-500" : "bg-slate-200 dark:bg-white/15"
           }`}
         />
       ))}
@@ -159,52 +224,55 @@ function SignalBars({ latencyMs = 30 }) {
   );
 }
 
-function getDeptShortCode(name = '') {
+function getDeptShortCode(name = "") {
   const lower = name.toLowerCase();
-  if (lower.includes('uidai')) return 'UIDAI';
-  if (lower.includes('mohfw')) return 'MoHFW';
-  if (lower.includes('mosp')) return 'MoSP';
-  if (lower.includes('state db') || lower.includes('mahaonline')) return 'MH-DB';
-  return 'GOV-API';
+  if (lower.includes("uidai")) return "UIDAI";
+  if (lower.includes("mohfw")) return "MoHFW";
+  if (lower.includes("mosp")) return "MoSP";
+  if (lower.includes("state db") || lower.includes("mahaonline"))
+    return "MH-DB";
+  return "GOV-API";
 }
 
-function getInitials(name = '') {
+function getInitials(name = "") {
   return name
     .trim()
     .split(/\s+/)
     .slice(0, 2)
-    .map((p) => p[0]?.toUpperCase() || '')
-    .join('');
+    .map((p) => p[0]?.toUpperCase() || "")
+    .join("");
 }
 
 const AVATAR_TONES = [
-  'bg-indigo-100 text-indigo-700 ring-1 ring-indigo-200/70 dark:bg-indigo-500/20 dark:text-indigo-300 dark:ring-indigo-500/30',
-  'bg-rose-100 text-rose-700 ring-1 ring-rose-200/70 dark:bg-rose-500/20 dark:text-rose-300 dark:ring-rose-500/30',
-  'bg-sky-100 text-sky-700 ring-1 ring-sky-200/70 dark:bg-sky-500/20 dark:text-sky-300 dark:ring-sky-500/30',
-  'bg-emerald-100 text-emerald-700 ring-1 ring-emerald-200/70 dark:bg-emerald-500/20 dark:text-emerald-300 dark:ring-emerald-500/30',
-  'bg-amber-100 text-amber-700 ring-1 ring-amber-200/70 dark:bg-amber-500/20 dark:text-amber-300 dark:ring-amber-500/30',
+  "bg-indigo-100 text-indigo-700 ring-1 ring-indigo-200/70 dark:bg-indigo-500/20 dark:text-indigo-300 dark:ring-indigo-500/30",
+  "bg-rose-100 text-rose-700 ring-1 ring-rose-200/70 dark:bg-rose-500/20 dark:text-rose-300 dark:ring-rose-500/30",
+  "bg-sky-100 text-sky-700 ring-1 ring-sky-200/70 dark:bg-sky-500/20 dark:text-sky-300 dark:ring-sky-500/30",
+  "bg-emerald-100 text-emerald-700 ring-1 ring-emerald-200/70 dark:bg-emerald-500/20 dark:text-emerald-300 dark:ring-emerald-500/30",
+  "bg-amber-100 text-amber-700 ring-1 ring-amber-200/70 dark:bg-amber-500/20 dark:text-amber-300 dark:ring-amber-500/30",
 ];
 
 function CitizenInitialBadge({ name, index }) {
   const tone = AVATAR_TONES[index % AVATAR_TONES.length];
   return (
-    <span className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[11.5px] font-bold ${tone}`}>
+    <span
+      className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[11.5px] font-bold ${tone}`}
+    >
       {getInitials(name)}
     </span>
   );
 }
 
 function TransferStatusBadge({ status }) {
-  const normalized = status === 'Active' ? 'Completed' : status;
+  const normalized = status === "Active" ? "Completed" : status;
 
-  if (normalized === 'Completed') {
+  if (normalized === "Completed") {
     return (
       <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200/80 bg-emerald-50 px-2.5 py-0.5 text-[11.5px] font-semibold text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300">
         <CheckCircle2 className="h-3.5 w-3.5" /> Completed
       </span>
     );
   }
-  if (normalized === 'In Progress') {
+  if (normalized === "In Progress") {
     return (
       <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200/80 bg-amber-50 px-2.5 py-0.5 text-[11.5px] font-semibold text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300">
         <span className="relative flex h-2 w-2">
@@ -217,54 +285,58 @@ function TransferStatusBadge({ status }) {
   }
   return (
     <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-200/80 bg-rose-50 px-2.5 py-0.5 text-[11.5px] font-semibold text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300">
-      {normalized === 'Revoked' ? <ShieldOff className="h-3.5 w-3.5" /> : <AlertTriangle className="h-3.5 w-3.5" />}
+      {normalized === "Revoked" ? (
+        <ShieldOff className="h-3.5 w-3.5" />
+      ) : (
+        <AlertTriangle className="h-3.5 w-3.5" />
+      )}
       {normalized}
     </span>
   );
 }
 
 const SPARK_TOTAL = [
-  { day: 'Nov 20', value: 132, display: '132', unit: 'transfers' },
-  { day: 'Nov 21', value: 146, display: '146', unit: 'transfers' },
-  { day: 'Nov 22', value: 158, display: '158', unit: 'transfers' },
-  { day: 'Nov 23', value: 151, display: '151', unit: 'transfers' },
-  { day: 'Nov 24', value: 179, display: '179', unit: 'transfers' },
-  { day: 'Nov 25', value: 192, display: '192', unit: 'transfers' },
-  { day: 'Nov 26', value: 204, display: '204', unit: 'transfers' },
-  { day: 'Nov 27', value: 196, display: '196', unit: 'transfers' },
+  { day: "Nov 20", value: 132, display: "132", unit: "transfers" },
+  { day: "Nov 21", value: 146, display: "146", unit: "transfers" },
+  { day: "Nov 22", value: 158, display: "158", unit: "transfers" },
+  { day: "Nov 23", value: 151, display: "151", unit: "transfers" },
+  { day: "Nov 24", value: 179, display: "179", unit: "transfers" },
+  { day: "Nov 25", value: 192, display: "192", unit: "transfers" },
+  { day: "Nov 26", value: 204, display: "204", unit: "transfers" },
+  { day: "Nov 27", value: 196, display: "196", unit: "transfers" },
 ];
 
 const SPARK_SUCCESS = [
-  { day: 'Nov 20', value: 126, display: '126', unit: 'verified' },
-  { day: 'Nov 21', value: 139, display: '139', unit: 'verified' },
-  { day: 'Nov 22', value: 152, display: '152', unit: 'verified' },
-  { day: 'Nov 23', value: 146, display: '146', unit: 'verified' },
-  { day: 'Nov 24', value: 174, display: '174', unit: 'verified' },
-  { day: 'Nov 25', value: 187, display: '187', unit: 'verified' },
-  { day: 'Nov 26', value: 199, display: '199', unit: 'verified' },
-  { day: 'Nov 27', value: 191, display: '191', unit: 'verified' },
+  { day: "Nov 20", value: 126, display: "126", unit: "verified" },
+  { day: "Nov 21", value: 139, display: "139", unit: "verified" },
+  { day: "Nov 22", value: 152, display: "152", unit: "verified" },
+  { day: "Nov 23", value: 146, display: "146", unit: "verified" },
+  { day: "Nov 24", value: 174, display: "174", unit: "verified" },
+  { day: "Nov 25", value: 187, display: "187", unit: "verified" },
+  { day: "Nov 26", value: 199, display: "199", unit: "verified" },
+  { day: "Nov 27", value: 191, display: "191", unit: "verified" },
 ];
 
 const SPARK_FAILED = [
-  { day: 'Nov 20', value: 6, display: '6', unit: 'blocked' },
-  { day: 'Nov 21', value: 4.5, display: '5', unit: 'blocked' },
-  { day: 'Nov 22', value: 5.2, display: '5', unit: 'blocked' },
-  { day: 'Nov 23', value: 3.4, display: '3', unit: 'blocked' },
-  { day: 'Nov 24', value: 4.8, display: '5', unit: 'blocked' },
-  { day: 'Nov 25', value: 3.9, display: '4', unit: 'blocked' },
-  { day: 'Nov 26', value: 4.6, display: '5', unit: 'blocked' },
-  { day: 'Nov 27', value: 4.1, display: '4', unit: 'blocked' },
+  { day: "Nov 20", value: 6, display: "6", unit: "blocked" },
+  { day: "Nov 21", value: 4.5, display: "5", unit: "blocked" },
+  { day: "Nov 22", value: 5.2, display: "5", unit: "blocked" },
+  { day: "Nov 23", value: 3.4, display: "3", unit: "blocked" },
+  { day: "Nov 24", value: 4.8, display: "5", unit: "blocked" },
+  { day: "Nov 25", value: 3.9, display: "4", unit: "blocked" },
+  { day: "Nov 26", value: 4.6, display: "5", unit: "blocked" },
+  { day: "Nov 27", value: 4.1, display: "4", unit: "blocked" },
 ];
 
 const SPARK_LATENCY = [
-  { day: 'Nov 20', value: 17.4, display: '17.4 s', unit: '' },
-  { day: 'Nov 21', value: 16.9, display: '16.9 s', unit: '' },
-  { day: 'Nov 22', value: 16.2, display: '16.2 s', unit: '' },
-  { day: 'Nov 23', value: 15.6, display: '15.6 s', unit: '' },
-  { day: 'Nov 24', value: 15.0, display: '15.0 s', unit: '' },
-  { day: 'Nov 25', value: 14.4, display: '14.4 s', unit: '' },
-  { day: 'Nov 26', value: 14.0, display: '14.0 s', unit: '' },
-  { day: 'Nov 27', value: 13.8, display: '13.8 s', unit: '' },
+  { day: "Nov 20", value: 17.4, display: "17.4 s", unit: "" },
+  { day: "Nov 21", value: 16.9, display: "16.9 s", unit: "" },
+  { day: "Nov 22", value: 16.2, display: "16.2 s", unit: "" },
+  { day: "Nov 23", value: 15.6, display: "15.6 s", unit: "" },
+  { day: "Nov 24", value: 15.0, display: "15.0 s", unit: "" },
+  { day: "Nov 25", value: 14.4, display: "14.4 s", unit: "" },
+  { day: "Nov 26", value: 14.0, display: "14.0 s", unit: "" },
+  { day: "Nov 27", value: 13.8, display: "13.8 s", unit: "" },
 ];
 
 function TransferKpiCard({
@@ -286,7 +358,9 @@ function TransferKpiCard({
     >
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-3">
-          <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-transform duration-200 group-hover:scale-105 ${iconClass}`}>
+          <span
+            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-transform duration-200 group-hover:scale-105 ${iconClass}`}
+          >
             <CardIcon className="h-5 w-5" />
           </span>
           <div>
@@ -307,8 +381,8 @@ function TransferKpiCard({
         <span
           className={`inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${
             deltaPositive
-              ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400'
-              : 'bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-400'
+              ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400"
+              : "bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-400"
           }`}
         >
           {delta}
@@ -335,32 +409,62 @@ function TransferKpiCard({
 }
 
 const VAULT_SOURCE_SHARDS = [
-  { id: 'shard-id', label: 'Identity Vault', sample: 'fullName · dob', y: 21, blocked: false, color: '#38bdf8' },
-  { id: 'shard-kyc', label: 'e-KYC Token', sample: 'aadhaarLast4', y: 63, blocked: false, color: '#60a5fa' },
-  { id: 'shard-fam', label: 'Family Graph', sample: 'familyTree · age', y: 107, blocked: false, color: '#2dd4bf' },
-  { id: 'shard-pii', label: 'Restricted PII', sample: 'bank · biometric', y: 150, blocked: true, color: '#fb7185' },
+  {
+    id: "shard-id",
+    label: "Identity Vault",
+    sample: "fullName · dob",
+    y: 21,
+    blocked: false,
+    color: "#38bdf8",
+  },
+  {
+    id: "shard-kyc",
+    label: "e-KYC Token",
+    sample: "aadhaarLast4",
+    y: 63,
+    blocked: false,
+    color: "#60a5fa",
+  },
+  {
+    id: "shard-fam",
+    label: "Family Graph",
+    sample: "familyTree · age",
+    y: 107,
+    blocked: false,
+    color: "#2dd4bf",
+  },
+  {
+    id: "shard-pii",
+    label: "Restricted PII",
+    sample: "bank · biometric",
+    y: 150,
+    blocked: true,
+    color: "#fb7185",
+  },
 ];
 
 const MINISTRY_PAYLOAD_PREVIEWS = {
-  'DEPT-01': {
-    code: 'UIDAI',
-    scope: '{ "name": "R. Patil", "aadhaarLast4": "3921", "dob": "1958-04-12" }',
-    masked: 'bankAccount · biometric · irisScan',
+  "DEPT-01": {
+    code: "UIDAI",
+    scope:
+      '{ "name": "R. Patil", "aadhaarLast4": "3921", "dob": "1958-04-12" }',
+    masked: "bankAccount · biometric · irisScan",
   },
-  'DEPT-02': {
-    code: 'MoHFW',
+  "DEPT-02": {
+    code: "MoHFW",
     scope: '{ "name": "S. Deshmukh", "bplCategory": "AAY", "familyTree": 4 }',
-    masked: 'income · bankAccount · education',
+    masked: "income · bankAccount · education",
   },
-  'DEPT-03': {
-    code: 'MoSP',
-    scope: '{ "name": "V. Kulkarni", "ageProof": true, "ifscMasked": "SBIN••041" }',
-    masked: 'medicalHistory · casteCertificate',
+  "DEPT-03": {
+    code: "MoSP",
+    scope:
+      '{ "name": "V. Kulkarni", "ageProof": true, "ifscMasked": "SBIN••041" }',
+    masked: "medicalHistory · casteCertificate",
   },
-  'DEPT-04': {
-    code: 'MH-DB',
+  "DEPT-04": {
+    code: "MH-DB",
     scope: '{ "name": "N. More", "district": "Pune", "rationTier": "PHH" }',
-    masked: 'bankAccount · biometric · aadhaarFull',
+    masked: "bankAccount · biometric · aadhaarFull",
   },
 };
 
@@ -374,21 +478,24 @@ function CrypMeshVisualizer({
   notify,
 }) {
   const [attackPulse, setAttackPulse] = useState(false);
-  const [cipherTag, setCipherTag] = useState('0x9f4a·cbb1·c320');
+  const [cipherTag, setCipherTag] = useState("0x9f4a·cbb1·c320");
   const [blockedCount, setBlockedCount] = useState(32);
 
   const activeDept = useMemo(
     () => departments.find((d) => d.id === selectedDeptId) || departments[0],
-    [departments, selectedDeptId]
+    [departments, selectedDeptId],
   );
 
-  const triggerCipherScramble = (seedLabel = 'sig') => {
-    const alphabet = '0123456789abcdef';
+  const triggerCipherScramble = (seedLabel = "sig") => {
+    const alphabet = "0123456789abcdef";
     let ticks = 0;
     const timer = setInterval(() => {
       ticks += 1;
       const hex = () =>
-        Array.from({ length: 4 }, (_, k) => alphabet[(ticks * 7 + k * 3 + seedLabel.length) % 16]).join('');
+        Array.from(
+          { length: 4 },
+          (_, k) => alphabet[(ticks * 7 + k * 3 + seedLabel.length) % 16],
+        ).join("");
       setCipherTag(`0x${hex()}·${hex()}·${hex()}`);
       if (ticks >= 7) {
         clearInterval(timer);
@@ -399,31 +506,34 @@ function CrypMeshVisualizer({
   const handleLeakDefenseTest = () => {
     setAttackPulse(true);
     setBlockedCount((c) => c + 1);
-    triggerCipherScramble('deflect');
-    notify('Zero-Leakage Firewall deflected unconsented bankAccount & biometric probe (0 bytes leaked)', 'emerald');
+    triggerCipherScramble("deflect");
+    notify(
+      "Zero-Leakage Firewall deflected unconsented bankAccount & biometric probe (0 bytes leaked)",
+      "emerald",
+    );
     setTimeout(() => setAttackPulse(false), 1200);
   };
 
-  const activePreview = MINISTRY_PAYLOAD_PREVIEWS[activeDept?.id] || MINISTRY_PAYLOAD_PREVIEWS['DEPT-01'];
+  const activePreview =
+    MINISTRY_PAYLOAD_PREVIEWS[activeDept?.id] ||
+    MINISTRY_PAYLOAD_PREVIEWS["DEPT-01"];
 
   return (
-    <section
-      className="relative flex min-h-[304px] flex-col justify-between overflow-hidden rounded-2xl border border-[#1a2b52] bg-[radial-gradient(ellipse_at_center,#102657_0%,#08142e_56%,#040917_100%)] p-5 text-white shadow-[0_20px_48px_-16px_rgba(6,16,42,0.55)] lg:col-span-7"
-    >
+    <section className="relative flex min-h-[304px] flex-col justify-between overflow-hidden rounded-2xl border border-[#1a2b52] bg-[radial-gradient(ellipse_at_center,#102657_0%,#08142e_56%,#040917_100%)] p-5 text-white shadow-[0_20px_48px_-16px_rgba(6,16,42,0.55)] lg:col-span-7">
       {/* Subtle Blueprint Grid + Ambient Aurora */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 opacity-[0.22]"
         style={{
           backgroundImage:
-            'linear-gradient(to right, rgba(56,189,248,0.16) 1px, transparent 1px), linear-gradient(to bottom, rgba(56,189,248,0.16) 1px, transparent 1px)',
-          backgroundSize: '28px 28px',
+            "linear-gradient(to right, rgba(56,189,248,0.16) 1px, transparent 1px), linear-gradient(to bottom, rgba(56,189,248,0.16) 1px, transparent 1px)",
+          backgroundSize: "28px 28px",
         }}
       />
       <div
         aria-hidden="true"
         className={`pointer-events-none absolute top-1/2 left-1/2 h-52 w-52 -translate-x-1/2 -translate-y-1/2 rounded-full blur-3xl transition-colors duration-500 ${
-          attackPulse ? 'bg-rose-500/30' : 'bg-emerald-500/20'
+          attackPulse ? "bg-rose-500/30" : "bg-emerald-500/20"
         }`}
       />
 
@@ -439,7 +549,8 @@ function CrypMeshVisualizer({
           </span>
 
           <span className="hidden items-center gap-1 rounded-full border border-white/10 bg-white/5 px-2.5 py-1 font-mono text-[10.5px] text-sky-200/80 sm:inline-flex">
-            <Cpu className="h-3 w-3 text-sky-400" /> {blockedCount} Probes Neutralized
+            <Cpu className="h-3 w-3 text-sky-400" /> {blockedCount} Probes
+            Neutralized
           </span>
         </div>
 
@@ -456,7 +567,7 @@ function CrypMeshVisualizer({
           <button
             type="button"
             onClick={() => {
-              triggerCipherScramble('tx');
+              triggerCipherScramble("tx");
               onOpenNewTransfer();
             }}
             className="inline-flex items-center gap-1.5 rounded-full border border-sky-400/40 bg-sky-500/20 px-2.5 py-1 text-[11px] font-semibold text-sky-200 transition hover:bg-sky-500/30 cursor-pointer"
@@ -477,14 +588,18 @@ function CrypMeshVisualizer({
               className={`flex items-center justify-between gap-1.5 rounded-xl border px-2.5 py-1.5 backdrop-blur-md transition ${
                 shard.blocked
                   ? attackPulse
-                    ? 'border-rose-400/80 bg-rose-950/60 shadow-[0_0_16px_rgba(244,63,94,0.45)]'
-                    : 'border-rose-500/30 bg-rose-950/35'
-                  : 'border-white/12 bg-white/[0.06] hover:border-sky-400/45'
+                    ? "border-rose-400/80 bg-rose-950/60 shadow-[0_0_16px_rgba(244,63,94,0.45)]"
+                    : "border-rose-500/30 bg-rose-950/35"
+                  : "border-white/12 bg-white/[0.06] hover:border-sky-400/45"
               }`}
             >
               <div className="min-w-0">
-                <p className="truncate text-[10.5px] font-bold text-white/95">{shard.label}</p>
-                <p className={`truncate font-mono text-[9.5px] ${shard.blocked ? 'text-rose-300 line-through' : 'text-sky-200/75'}`}>
+                <p className="truncate text-[10.5px] font-bold text-white/95">
+                  {shard.label}
+                </p>
+                <p
+                  className={`truncate font-mono text-[9.5px] ${shard.blocked ? "text-rose-300 line-through" : "text-sky-200/75"}`}
+                >
                   {shard.sample}
                 </p>
               </div>
@@ -498,7 +613,10 @@ function CrypMeshVisualizer({
         </div>
 
         {/* Center Multi-Path Curved Bezier Laser SVG + Rotating PRAAMAN Core */}
-        <div className="relative hidden flex-1 items-center justify-center sm:flex" style={{ height: '176px' }}>
+        <div
+          className="relative hidden flex-1 items-center justify-center sm:flex"
+          style={{ height: "176px" }}
+        >
           <svg
             viewBox="0 0 360 172"
             preserveAspectRatio="none"
@@ -511,11 +629,23 @@ function CrypMeshVisualizer({
                 <stop offset="55%" stopColor="#60a5fa" stopOpacity="0.7" />
                 <stop offset="100%" stopColor="#34d399" stopOpacity="0.95" />
               </linearGradient>
-              <linearGradient id="cm-beam-out" x1="0%" y1="0%" x2="100%" y2="0%">
+              <linearGradient
+                id="cm-beam-out"
+                x1="0%"
+                y1="0%"
+                x2="100%"
+                y2="0%"
+              >
                 <stop offset="0%" stopColor="#34d399" stopOpacity="0.95" />
                 <stop offset="100%" stopColor="#38bdf8" stopOpacity="0.7" />
               </linearGradient>
-              <linearGradient id="cm-beam-block" x1="0%" y1="0%" x2="100%" y2="0%">
+              <linearGradient
+                id="cm-beam-block"
+                x1="0%"
+                y1="0%"
+                x2="100%"
+                y2="0%"
+              >
                 <stop offset="0%" stopColor="#fb7185" stopOpacity="0.7" />
                 <stop offset="100%" stopColor="#f43f5e" stopOpacity="0.15" />
               </linearGradient>
@@ -533,9 +663,11 @@ function CrypMeshVisualizer({
                     id={pathId}
                     d={d}
                     fill="none"
-                    stroke={shard.blocked ? 'url(#cm-beam-block)' : 'url(#cm-beam-in)'}
+                    stroke={
+                      shard.blocked ? "url(#cm-beam-block)" : "url(#cm-beam-in)"
+                    }
                     strokeWidth={shard.blocked ? 1.5 : 1.75}
-                    strokeDasharray={shard.blocked ? '4 4' : undefined}
+                    strokeDasharray={shard.blocked ? "4 4" : undefined}
                   />
                   {!shard.blocked && (
                     <circle r="2.7" fill={shard.color} opacity="0.95">
@@ -556,12 +688,24 @@ function CrypMeshVisualizer({
                           fill="#4c0519"
                           stroke="#fb7185"
                           strokeWidth="1.5"
-                          style={{ transition: 'all 0.2s ease' }}
+                          style={{ transition: "all 0.2s ease" }}
                         />
-                        <path d="M-2.5 -2.5 L2.5 2.5 M2.5 -2.5 L-2.5 2.5" stroke="#fda4af" strokeWidth="1.5" strokeLinecap="round" />
+                        <path
+                          d="M-2.5 -2.5 L2.5 2.5 M2.5 -2.5 L-2.5 2.5"
+                          stroke="#fda4af"
+                          strokeWidth="1.5"
+                          strokeLinecap="round"
+                        />
                       </g>
-                      <circle r={attackPulse ? '3.4' : '2.2'} fill="#fb7185" opacity={attackPulse ? '1' : '0.65'}>
-                        <animateMotion dur={attackPulse ? '0.65s' : '2.6s'} repeatCount="indefinite">
+                      <circle
+                        r={attackPulse ? "3.4" : "2.2"}
+                        fill="#fb7185"
+                        opacity={attackPulse ? "1" : "0.65"}
+                      >
+                        <animateMotion
+                          dur={attackPulse ? "0.65s" : "2.6s"}
+                          repeatCount="indefinite"
+                        >
                           <mpath href={`#${pathId}`} />
                         </animateMotion>
                       </circle>
@@ -586,15 +730,15 @@ function CrypMeshVisualizer({
                     stroke="url(#cm-beam-out)"
                     strokeWidth={isSelected ? 2.6 : 1.3}
                     strokeOpacity={isSelected ? 1 : 0.32}
-                    style={{ transition: 'all 0.25s ease' }}
+                    style={{ transition: "all 0.25s ease" }}
                   />
                   <circle
-                    r={isSelected ? '3.2' : '2'}
-                    fill={isSelected ? '#34d399' : '#7dd3fc'}
+                    r={isSelected ? "3.2" : "2"}
+                    fill={isSelected ? "#34d399" : "#7dd3fc"}
                     opacity={isSelected ? 1 : 0.45}
                   >
                     <animateMotion
-                      dur={isSelected ? '1.35s' : `${2.3 + idx * 0.25}s`}
+                      dur={isSelected ? "1.35s" : `${2.3 + idx * 0.25}s`}
                       repeatCount="indefinite"
                       begin={`${idx * 0.25}s`}
                     >
@@ -618,11 +762,15 @@ function CrypMeshVisualizer({
               <div
                 className={`relative flex h-13 w-13 flex-col items-center justify-center rounded-2xl border shadow-xl transition-transform duration-300 ${
                   attackPulse
-                    ? 'scale-110 border-rose-400 bg-rose-950/90 shadow-rose-500/40'
-                    : 'border-emerald-400/50 bg-[#0b1f3b] shadow-emerald-500/25'
+                    ? "scale-110 border-rose-400 bg-rose-950/90 shadow-rose-500/40"
+                    : "border-emerald-400/50 bg-[#0b1f3b] shadow-emerald-500/25"
                 }`}
               >
-                <img src={praamanIcon} alt="PRAAMAN Core" className="h-7 w-7 object-contain" />
+                <img
+                  src={praamanIcon}
+                  alt="PRAAMAN Core"
+                  className="h-7 w-7 object-contain"
+                />
                 <span className="mt-0.5 font-mono text-[7px] font-extrabold tracking-widest text-emerald-300">
                   AES-256
                 </span>
@@ -649,20 +797,30 @@ function CrypMeshVisualizer({
                 }}
                 className={`flex items-center justify-between gap-2 rounded-xl border px-2.5 py-1.5 text-left transition-all duration-150 cursor-pointer ${
                   isSelected
-                    ? 'border-emerald-400/80 bg-emerald-500/18 shadow-[0_0_16px_rgba(16,185,129,0.28)]'
-                    : 'border-white/12 bg-white/[0.06] hover:border-sky-400/45 hover:bg-white/[0.1]'
+                    ? "border-emerald-400/80 bg-emerald-500/18 shadow-[0_0_16px_rgba(16,185,129,0.28)]"
+                    : "border-white/12 bg-white/[0.06] hover:border-sky-400/45 hover:bg-white/[0.1]"
                 }`}
               >
                 <div className="flex min-w-0 items-center gap-2">
-                  <DepartmentLogo targetName={d.name} boxClassName="h-6 w-6 rounded-lg bg-white" iconScale="sm" />
+                  <DepartmentLogo
+                    targetName={d.name}
+                    boxClassName="h-6 w-6 rounded-lg bg-white"
+                    iconScale="sm"
+                  />
                   <div className="min-w-0">
-                    <p className="truncate text-[11px] font-bold text-white">{getDeptShortCode(d.name)}</p>
-                    <p className="font-mono text-[9.5px] text-emerald-300/90">{d.latencyMs} ms</p>
+                    <p className="truncate text-[11px] font-bold text-white">
+                      {getDeptShortCode(d.name)}
+                    </p>
+                    <p className="font-mono text-[9.5px] text-emerald-300/90">
+                      {d.latencyMs} ms
+                    </p>
                   </div>
                 </div>
                 <span
                   className={`h-1.5 w-1.5 shrink-0 rounded-full transition ${
-                    isSelected ? 'bg-emerald-400 shadow-[0_0_8px_#34d399]' : 'bg-white/30'
+                    isSelected
+                      ? "bg-emerald-400 shadow-[0_0_8px_#34d399]"
+                      : "bg-white/30"
                   }`}
                 />
               </button>
@@ -677,14 +835,18 @@ function CrypMeshVisualizer({
           <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 font-bold text-emerald-300">
             TO {activePreview.code}
           </span>
-          <span className="truncate text-sky-200/90">{activePreview.scope}</span>
+          <span className="truncate text-sky-200/90">
+            {activePreview.scope}
+          </span>
         </div>
 
         <div className="flex shrink-0 items-center gap-2 font-mono text-[10px]">
           <span className="hidden rounded bg-rose-500/20 px-1.5 py-0.5 text-rose-300 md:inline">
             MASKED: {activePreview.masked}
           </span>
-          <span className="rounded bg-white/10 px-1.5 py-0.5 text-slate-300">{cipherTag}</span>
+          <span className="rounded bg-white/10 px-1.5 py-0.5 text-slate-300">
+            {cipherTag}
+          </span>
         </div>
       </div>
     </section>
@@ -693,31 +855,26 @@ function CrypMeshVisualizer({
 
 const SEEDED_EXTRA_TRANSFERS = [];
 
-const PERMITTED_FIELD_OPTIONS = [
-  'fullName',
-  'dob',
-  'aadhaarLast4',
-  'address',
-  'ageProof',
-  'bplCategory',
-  'familyTree',
-  'ifscMasked',
+const ALL_SENSITIVE_FIELDS = [
+  "bankAccount",
+  "biometric",
+  "medicalHistory",
+  "income",
+  "casteCertificate",
 ];
 
-const ALL_SENSITIVE_FIELDS = ['bankAccount', 'biometric', 'medicalHistory', 'income', 'casteCertificate'];
-
-function splitTimestamp(ts = '') {
+function splitTimestamp(ts = "") {
   const parts = String(ts)
     .split(/·|,/)
     .map((p) => p.trim())
     .filter(Boolean);
   return {
     datePart: parts[0] || ts,
-    timePart: parts[1] || '',
+    timePart: parts[1] || "",
   };
 }
 
-export default function PortalDataTransferPage({ roleLabel = 'Admin' }) {
+export default function PortalDataTransferPage({ roleLabel = "Admin" }) {
   const { user } = useContext(AuthContext);
   const {
     ops,
@@ -732,14 +889,14 @@ export default function PortalDataTransferPage({ roleLabel = 'Admin' }) {
   } = usePortalOps();
 
   const [copiedId, setCopiedId] = useState(null);
-  const [periodFilter, setPeriodFilter] = useState('Last 7 Days');
-  const [deptFilter, setDeptFilter] = useState('All Departments');
-  const [searchQuery, setSearchQuery] = useState('');
+  const [periodFilter, setPeriodFilter] = useState("Last 7 Days");
+  const [deptFilter, setDeptFilter] = useState("All Departments");
+  const [searchQuery, setSearchQuery] = useState("");
   const [page, setPage] = useState(1);
   const [openMenuId, setOpenMenuId] = useState(null);
   const [inspectRow, setInspectRow] = useState(null);
   const [inspectDept, setInspectDept] = useState(null);
-  const [selectedBridgeDeptId, setSelectedBridgeDeptId] = useState('DEPT-01');
+  const [selectedBridgeDeptId, setSelectedBridgeDeptId] = useState("DEPT-01");
   const [pingingDeptId, setPingingDeptId] = useState(null);
 
   const [extraStatusOverrides, setExtraStatusOverrides] = useState({});
@@ -747,22 +904,22 @@ export default function PortalDataTransferPage({ roleLabel = 'Admin' }) {
   const [apiKeyModalOpen, setApiKeyModalOpen] = useState(false);
   const [issuedRawSecret, setIssuedRawSecret] = useState(null);
   const [keyDraft, setKeyDraft] = useState({
-    name: 'Health Dept Pull Key',
-    departmentId: 'health',
-    scopes: ['basic', 'address', 'family'],
+    name: "Health Dept Pull Key",
+    departmentId: "health",
+    scopes: ["basic", "address", "family"],
   });
   const [draftTransfer, setDraftTransfer] = useState({
-    citizenName: '',
-    citizenUid: '',
-    targetPortal: 'uidai',
-    rawApiKey: '',
-    allowedFields: ['basic', 'identity', 'address'],
+    citizenName: "",
+    citizenUid: "",
+    targetPortal: "uidai",
+    rawApiKey: "",
+    allowedFields: ["basic", "identity", "address"],
   });
 
   useEffect(() => {
     const closeMenu = () => setOpenMenuId(null);
-    window.addEventListener('click', closeMenu);
-    return () => window.removeEventListener('click', closeMenu);
+    window.addEventListener("click", closeMenu);
+    return () => window.removeEventListener("click", closeMenu);
   }, []);
 
   const pageSize = 5;
@@ -771,14 +928,18 @@ export default function PortalDataTransferPage({ roleLabel = 'Admin' }) {
     const opsIds = new Set(ops.transfers.map((t) => t.id));
     const mwRows = (middlewareTransfers || []).map((t) => ({
       ...t,
-      periodBucket: '7d',
+      periodBucket: "7d",
       isFresh: true,
     }));
     const mwIds = new Set(mwRows.map((t) => t.id));
     return [
       ...mwRows,
-      ...ops.transfers.filter((t) => !mwIds.has(t.id)).map((t) => ({ ...t, periodBucket: '7d', fromLiveOps: true })),
-      ...SEEDED_EXTRA_TRANSFERS.filter((t) => !opsIds.has(t.id) && !mwIds.has(t.id)).map((t) => ({
+      ...ops.transfers
+        .filter((t) => !mwIds.has(t.id))
+        .map((t) => ({ ...t, periodBucket: "7d", fromLiveOps: true })),
+      ...SEEDED_EXTRA_TRANSFERS.filter(
+        (t) => !opsIds.has(t.id) && !mwIds.has(t.id),
+      ).map((t) => ({
         ...t,
         status: extraStatusOverrides[t.id] || t.status,
         fromLiveOps: false,
@@ -789,18 +950,25 @@ export default function PortalDataTransferPage({ roleLabel = 'Admin' }) {
   const filteredTransfers = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return allTransfers.filter((trf) => {
-      if (periodFilter === 'Last 7 Days' && trf.periodBucket !== '7d') return false;
-      if (periodFilter === 'Last 30 Days' && trf.periodBucket === 'all') return false;
-      if (deptFilter !== 'All Departments' && trf.targetPortal !== deptFilter) return false;
+      if (periodFilter === "Last 7 Days" && trf.periodBucket !== "7d")
+        return false;
+      if (periodFilter === "Last 30 Days" && trf.periodBucket === "all")
+        return false;
+      if (deptFilter !== "All Departments" && trf.targetPortal !== deptFilter)
+        return false;
       if (q) {
-        const hay = `${trf.id} ${trf.citizenName} ${trf.targetPortal} ${trf.consentToken}`.toLowerCase();
+        const hay =
+          `${trf.id} ${trf.citizenName} ${trf.targetPortal} ${trf.consentToken}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
   }, [allTransfers, periodFilter, deptFilter, searchQuery]);
 
-  const totalPages = Math.max(1, Math.ceil(filteredTransfers.length / pageSize));
+  const totalPages = Math.max(
+    1,
+    Math.ceil(filteredTransfers.length / pageSize),
+  );
   const safePage = Math.min(page, totalPages);
   const pagedTransfers = useMemo(() => {
     const start = (safePage - 1) * pageSize;
@@ -808,17 +976,23 @@ export default function PortalDataTransferPage({ roleLabel = 'Admin' }) {
   }, [filteredTransfers, safePage]);
 
   const kpiCounts = useMemo(() => {
-    const failedLive = allTransfers.filter((t) => t.status === 'Failed' || t.status === 'Revoked').length;
-    const completedLive = allTransfers.filter((t) => t.status === 'Active' || t.status === 'Completed').length;
+    const failedLive = allTransfers.filter(
+      (t) => t.status === "Failed" || t.status === "Revoked",
+    ).length;
+    const completedLive = allTransfers.filter(
+      (t) => t.status === "Active" || t.status === "Completed",
+    ).length;
     return {
-      total: (1241 + allTransfers.length).toLocaleString('en-IN'),
-      successful: (1198 + completedLive).toLocaleString('en-IN'),
-      failed: (31 + failedLive).toLocaleString('en-IN'),
-      avgTime: '13.8 s',
+      total: (1241 + allTransfers.length).toLocaleString("en-IN"),
+      successful: (1198 + completedLive).toLocaleString("en-IN"),
+      failed: (31 + failedLive).toLocaleString("en-IN"),
+      avgTime: "13.8 s",
     };
   }, [allTransfers]);
 
-  const allGatewaysOnline = ops.departments.every((d) => d.status === 'Connected');
+  const allGatewaysOnline = ops.departments.every(
+    (d) => d.status === "Connected",
+  );
 
   const handlePingDept = (dept) => {
     setPingingDeptId(dept.id);
@@ -827,10 +1001,10 @@ export default function PortalDataTransferPage({ roleLabel = 'Admin' }) {
     setTimeout(() => setPingingDeptId(null), 650);
   };
 
-  const copyToken = (id, token, label = 'Consent token copied') => {
+  const copyToken = (id, token, label = "Consent token copied") => {
     navigator?.clipboard?.writeText(token);
     setCopiedId(id);
-    notify(label, 'blue');
+    notify(label, "blue");
     setTimeout(() => setCopiedId(null), 1800);
   };
 
@@ -839,13 +1013,22 @@ export default function PortalDataTransferPage({ roleLabel = 'Admin' }) {
     if (trf.fromLiveOps) {
       toggleTransferConsent(trf.id, nextStatus, user?.name || roleLabel);
     } else {
-      const mapped = nextStatus === 'Active' ? 'Completed' : 'Revoked';
+      const mapped = nextStatus === "Active" ? "Completed" : "Revoked";
       setExtraStatusOverrides((prev) => ({ ...prev, [trf.id]: mapped }));
-      notify(`Data exchange ${trf.id} is now ${mapped}`, mapped === 'Completed' ? 'emerald' : 'amber');
+      notify(
+        `Data exchange ${trf.id} is now ${mapped}`,
+        mapped === "Completed" ? "emerald" : "amber",
+      );
     }
     if (inspectRow?.id === trf.id) {
-      const updatedStatus = trf.fromLiveOps ? nextStatus : nextStatus === 'Active' ? 'Completed' : 'Revoked';
-      setInspectRow((prev) => (prev ? { ...prev, status: updatedStatus } : prev));
+      const updatedStatus = trf.fromLiveOps
+        ? nextStatus
+        : nextStatus === "Active"
+          ? "Completed"
+          : "Revoked";
+      setInspectRow((prev) =>
+        prev ? { ...prev, status: updatedStatus } : prev,
+      );
     }
   };
 
@@ -855,7 +1038,9 @@ export default function PortalDataTransferPage({ roleLabel = 'Admin' }) {
       if (exists && prev.allowedFields.length === 1) return prev;
       return {
         ...prev,
-        allowedFields: exists ? prev.allowedFields.filter((f) => f !== field) : [...prev.allowedFields, field],
+        allowedFields: exists
+          ? prev.allowedFields.filter((f) => f !== field)
+          : [...prev.allowedFields, field],
       };
     });
   };
@@ -864,34 +1049,49 @@ export default function PortalDataTransferPage({ roleLabel = 'Admin' }) {
     e.preventDefault();
     try {
       const matchedCitizen = (liveCitizens || []).find(
-        (c) => c.uid === draftTransfer.citizenUid || c.name === draftTransfer.citizenName
+        (c) =>
+          c.uid === draftTransfer.citizenUid ||
+          c.name === draftTransfer.citizenName,
       );
       const entry = await dispatchMiddlewareTransferAction(
         {
-          citizenUid: matchedCitizen?.uid || 'citizen-portal',
-          citizenName: matchedCitizen?.name || draftTransfer.citizenName.trim() || 'Citizen Record',
+          citizenUid: matchedCitizen?.uid || "citizen-portal",
+          citizenName:
+            matchedCitizen?.name ||
+            draftTransfer.citizenName.trim() ||
+            "Citizen Record",
           citizenProfile: matchedCitizen?.citizenProfile || {
-            basic: { fullName: draftTransfer.citizenName.trim() || 'Citizen Record' },
+            basic: {
+              fullName: draftTransfer.citizenName.trim() || "Citizen Record",
+            },
           },
           departmentId: draftTransfer.targetPortal,
           requestedScopes: draftTransfer.allowedFields,
           rawApiKey: draftTransfer.rawApiKey.trim() || null,
-          direction: 'push',
+          direction: "push",
         },
-        user?.name || roleLabel
+        user?.name || roleLabel,
       );
-      const targetDept = LINKED_DEPARTMENTS.find((d) => d.id === draftTransfer.targetPortal);
+      const targetDept = LINKED_DEPARTMENTS.find(
+        (d) => d.id === draftTransfer.targetPortal,
+      );
       const matchingDept = ops.departments.find(
         (d) =>
-          d.name === (entry?.targetPortal || targetDept?.name || draftTransfer.targetPortal) ||
-          d.id === draftTransfer.targetPortal
+          d.name ===
+            (entry?.targetPortal ||
+              targetDept?.name ||
+              draftTransfer.targetPortal) ||
+          d.id === draftTransfer.targetPortal,
       );
       if (matchingDept) setSelectedBridgeDeptId(matchingDept.id);
       setNewTransferOpen(false);
       setPage(1);
       if (entry) setInspectRow(entry);
     } catch (err) {
-      notify(err?.message || 'Middleware transfer blocked by API key/scope policy', 'rose');
+      notify(
+        err?.message || "Middleware transfer blocked by API key/scope policy",
+        "rose",
+      );
     }
   };
 
@@ -905,7 +1105,7 @@ export default function PortalDataTransferPage({ roleLabel = 'Admin' }) {
         departmentName: dept?.name || keyDraft.departmentId,
         scopes: keyDraft.scopes,
       },
-      user?.name || roleLabel
+      user?.name || roleLabel,
     );
     if (res?.rawSecret) {
       setIssuedRawSecret(res.rawSecret);
@@ -918,16 +1118,19 @@ export default function PortalDataTransferPage({ roleLabel = 'Admin' }) {
   };
 
   const isFilteredView =
-    periodFilter !== 'Last 7 Days' || deptFilter !== 'All Departments' || searchQuery.trim().length > 0;
+    periodFilter !== "Last 7 Days" ||
+    deptFilter !== "All Departments" ||
+    searchQuery.trim().length > 0;
 
   const resetAllFilters = () => {
-    setPeriodFilter('Last 7 Days');
-    setDeptFilter('All Departments');
-    setSearchQuery('');
+    setPeriodFilter("Last 7 Days");
+    setDeptFilter("All Departments");
+    setSearchQuery("");
     setPage(1);
   };
 
-  const showingStart = filteredTransfers.length === 0 ? 0 : (safePage - 1) * pageSize + 1;
+  const showingStart =
+    filteredTransfers.length === 0 ? 0 : (safePage - 1) * pageSize + 1;
   const showingEnd = Math.min(safePage * pageSize, filteredTransfers.length);
   const ledgerDisplayTotal = isFilteredView ? filteredTransfers.length : 1248;
 
@@ -937,7 +1140,7 @@ export default function PortalDataTransferPage({ roleLabel = 'Admin' }) {
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <p className="text-[12.5px] font-medium text-slate-400">
-            {roleLabel} &rsaquo;{' '}
+            {roleLabel} &rsaquo;{" "}
             <span className="font-semibold text-slate-700 dark:text-slate-200">
               Data Transfer &amp; Interoperability
             </span>
@@ -946,12 +1149,13 @@ export default function PortalDataTransferPage({ roleLabel = 'Admin' }) {
             Data Transfer &amp; Interoperability
           </h1>
           <p className="mt-0.5 text-[13.5px] text-slate-500 dark:text-slate-400">
-            Secure, consent-based data exchange with other government departments.
+            Secure, consent-based data exchange with other government
+            departments.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          {roleLabel === 'Admin' && (
+          {roleLabel === "Admin" && (
             <button
               type="button"
               onClick={() => {
@@ -967,7 +1171,11 @@ export default function PortalDataTransferPage({ roleLabel = 'Admin' }) {
 
           <button
             type="button"
-            onClick={() => document.getElementById('transfer-history')?.scrollIntoView({ behavior: 'smooth' })}
+            onClick={() =>
+              document
+                .getElementById("transfer-history")
+                ?.scrollIntoView({ behavior: "smooth" })
+            }
             className="inline-flex items-center gap-2 rounded-xl border border-slate-200/90 bg-white px-4 py-2 text-[13px] font-semibold text-slate-700 shadow-2xs transition hover:border-slate-300 hover:bg-slate-50 dark:border-white/15 dark:bg-[#0b101d] dark:text-slate-200 dark:hover:bg-white/5 cursor-pointer"
           >
             <Files className="h-4 w-4 text-slate-500 dark:text-slate-400" />
@@ -998,11 +1206,15 @@ export default function PortalDataTransferPage({ roleLabel = 'Admin' }) {
         {/* Right: Linked Departments */}
         <section className="min-w-0 rounded-2xl border border-slate-200/90 bg-white p-4 sm:p-5 shadow-2xs dark:border-white/10 dark:bg-[#0b101d] lg:col-span-5">
           <div className="mb-3.5 flex items-center justify-between gap-2">
-            <h2 className="text-[16px] font-bold text-slate-900 dark:text-white">Linked Departments</h2>
+            <h2 className="text-[16px] font-bold text-slate-900 dark:text-white">
+              Linked Departments
+            </h2>
             <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-emerald-600 dark:text-emerald-400">
               <span className="relative flex h-2 w-2">
                 <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-                <span className={`relative inline-flex h-2 w-2 rounded-full ${allGatewaysOnline ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+                <span
+                  className={`relative inline-flex h-2 w-2 rounded-full ${allGatewaysOnline ? "bg-emerald-500" : "bg-amber-500"}`}
+                />
               </span>
               All Gateways Online
             </span>
@@ -1023,7 +1235,7 @@ export default function PortalDataTransferPage({ roleLabel = 'Admin' }) {
                   role="button"
                   tabIndex={0}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
+                    if (e.key === "Enter" || e.key === " ") {
                       e.preventDefault();
                       setSelectedBridgeDeptId(d.id);
                       setInspectDept(d);
@@ -1031,14 +1243,19 @@ export default function PortalDataTransferPage({ roleLabel = 'Admin' }) {
                   }}
                   className={`group flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 transition-all duration-150 cursor-pointer ${
                     isSelectedBridge
-                      ? 'border-blue-300/90 bg-blue-50/45 shadow-xs dark:border-blue-500/40 dark:bg-blue-500/10'
-                      : 'border-slate-200/80 bg-white hover:-translate-y-0.5 hover:border-blue-300/80 hover:shadow-xs dark:border-white/10 dark:bg-white/[0.03] dark:hover:border-blue-500/40'
+                      ? "border-blue-300/90 bg-blue-50/45 shadow-xs dark:border-blue-500/40 dark:bg-blue-500/10"
+                      : "border-slate-200/80 bg-white hover:-translate-y-0.5 hover:border-blue-300/80 hover:shadow-xs dark:border-white/10 dark:bg-white/[0.03] dark:hover:border-blue-500/40"
                   }`}
                 >
                   <div className="flex min-w-0 items-center gap-3">
-                    <DepartmentLogo targetName={d.name} boxClassName="h-9 w-9" />
+                    <DepartmentLogo
+                      targetName={d.name}
+                      boxClassName="h-9 w-9"
+                    />
                     <div className="min-w-0">
-                      <p className="truncate text-[13.5px] font-bold text-slate-900 dark:text-white">{d.name}</p>
+                      <p className="truncate text-[13.5px] font-bold text-slate-900 dark:text-white">
+                        {d.name}
+                      </p>
                       <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
                         {getDeptShortCode(d.name)}
                       </p>
@@ -1056,7 +1273,9 @@ export default function PortalDataTransferPage({ roleLabel = 'Admin' }) {
                       className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200/70 bg-slate-50/80 px-2 py-1 font-mono text-[11.5px] font-medium text-slate-600 transition hover:border-blue-300 hover:bg-white hover:text-blue-700 dark:border-white/10 dark:bg-white/5 dark:text-slate-300 dark:hover:text-blue-400 cursor-pointer"
                     >
                       <SignalBars latencyMs={d.latencyMs} />
-                      <Zap className={`h-3 w-3 ${isPinging ? 'animate-spin text-blue-600' : 'fill-amber-400 text-amber-500'}`} />
+                      <Zap
+                        className={`h-3 w-3 ${isPinging ? "animate-spin text-blue-600" : "fill-amber-400 text-amber-500"}`}
+                      />
                       {d.latencyMs} ms
                     </button>
 
@@ -1221,23 +1440,31 @@ export default function PortalDataTransferPage({ roleLabel = 'Admin' }) {
             <tbody className="divide-y divide-slate-100 text-[13px] dark:divide-white/10">
               {pagedTransfers.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="px-6 py-12 text-center text-[13.5px] text-slate-500 dark:text-slate-400">
+                  <td
+                    colSpan={8}
+                    className="px-6 py-12 text-center text-[13.5px] text-slate-500 dark:text-slate-400"
+                  >
                     No consent exchange records match your selected filters.
                   </td>
                 </tr>
               ) : (
                 pagedTransfers.map((trf, rowIdx) => {
-                  const allowedList = Array.isArray(trf.allowedFields) ? trf.allowedFields : [];
+                  const allowedList = Array.isArray(trf.allowedFields)
+                    ? trf.allowedFields
+                    : [];
                   const visibleAllowed = allowedList.slice(0, 3);
                   const hiddenCount = Math.max(0, allowedList.length - 3);
                   const { datePart, timePart } = splitTimestamp(trf.timestamp);
-                  const isRevokedOrFailed = trf.status === 'Revoked' || trf.status === 'Failed';
+                  const isRevokedOrFailed =
+                    trf.status === "Revoked" || trf.status === "Failed";
 
                   return (
                     <tr
                       key={trf.id}
                       className={`group transition-colors hover:bg-blue-50/35 dark:hover:bg-blue-500/[0.04] ${
-                        trf.isFresh ? 'bg-emerald-50/35 dark:bg-emerald-500/[0.06]' : ''
+                        trf.isFresh
+                          ? "bg-emerald-50/35 dark:bg-emerald-500/[0.06]"
+                          : ""
                       }`}
                     >
                       <td className="py-3.5 pr-3 pl-6">
@@ -1256,7 +1483,10 @@ export default function PortalDataTransferPage({ roleLabel = 'Admin' }) {
                           onClick={() => setInspectRow(trf)}
                           className="inline-flex items-center gap-2.5 text-left group/cid cursor-pointer"
                         >
-                          <CitizenInitialBadge name={trf.citizenName} index={(safePage - 1) * pageSize + rowIdx} />
+                          <CitizenInitialBadge
+                            name={trf.citizenName}
+                            index={(safePage - 1) * pageSize + rowIdx}
+                          />
                           <span className="font-semibold text-slate-800 transition-colors group-hover/cid:text-blue-700 dark:text-slate-200 dark:group-hover/cid:text-blue-400">
                             {trf.citizenName}
                           </span>
@@ -1265,7 +1495,11 @@ export default function PortalDataTransferPage({ roleLabel = 'Admin' }) {
 
                       <td className="px-3 py-3.5">
                         <span className="inline-flex items-center gap-2 font-medium text-slate-700 dark:text-slate-200">
-                          <DepartmentLogo targetName={trf.targetPortal} boxClassName="h-7 w-7" iconScale="sm" />
+                          <DepartmentLogo
+                            targetName={trf.targetPortal}
+                            boxClassName="h-7 w-7"
+                            iconScale="sm"
+                          />
                           {trf.targetPortal}
                         </span>
                       </td>
@@ -1311,8 +1545,14 @@ export default function PortalDataTransferPage({ roleLabel = 'Admin' }) {
                       </td>
 
                       <td className="px-3 py-3.5 text-[12px] text-slate-600 dark:text-slate-300">
-                        <p className="font-medium whitespace-nowrap">{datePart}</p>
-                        {timePart && <p className="text-[11px] text-slate-400 whitespace-nowrap">{timePart}</p>}
+                        <p className="font-medium whitespace-nowrap">
+                          {datePart}
+                        </p>
+                        {timePart && (
+                          <p className="text-[11px] text-slate-400 whitespace-nowrap">
+                            {timePart}
+                          </p>
+                        )}
                       </td>
 
                       <td className="relative py-3.5 pr-6 pl-3 text-right">
@@ -1335,7 +1575,9 @@ export default function PortalDataTransferPage({ roleLabel = 'Admin' }) {
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
-                              setOpenMenuId((cur) => (cur === trf.id ? null : trf.id));
+                              setOpenMenuId((cur) =>
+                                cur === trf.id ? null : trf.id,
+                              );
                             }}
                             aria-label={`Actions for ${trf.id}`}
                             className="rounded-lg p-1.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white cursor-pointer"
@@ -1372,18 +1614,24 @@ export default function PortalDataTransferPage({ roleLabel = 'Admin' }) {
                             {isRevokedOrFailed ? (
                               <button
                                 type="button"
-                                onClick={() => handleToggleConsent(trf, 'Active')}
+                                onClick={() =>
+                                  handleToggleConsent(trf, "Active")
+                                }
                                 className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-[12px] font-semibold text-emerald-700 hover:bg-emerald-50 dark:text-emerald-300 dark:hover:bg-emerald-500/15 cursor-pointer"
                               >
-                                <ShieldCheck className="h-3.5 w-3.5" /> Restore Consent
+                                <ShieldCheck className="h-3.5 w-3.5" /> Restore
+                                Consent
                               </button>
                             ) : (
                               <button
                                 type="button"
-                                onClick={() => handleToggleConsent(trf, 'Revoked')}
+                                onClick={() =>
+                                  handleToggleConsent(trf, "Revoked")
+                                }
                                 className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-[12px] font-semibold text-rose-700 hover:bg-rose-50 dark:text-rose-300 dark:hover:bg-rose-500/15 cursor-pointer"
                               >
-                                <ShieldOff className="h-3.5 w-3.5" /> Revoke Consent
+                                <ShieldOff className="h-3.5 w-3.5" /> Revoke
+                                Consent
                               </button>
                             )}
                           </div>
@@ -1400,8 +1648,15 @@ export default function PortalDataTransferPage({ roleLabel = 'Admin' }) {
         {/* Table Footer & Pagination */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 px-6 py-4 text-[12.5px] text-slate-500 dark:border-white/10 dark:text-slate-400">
           <span>
-            Showing <strong className="font-mono text-slate-700 dark:text-slate-200">{showingStart}–{showingEnd}</strong>{' '}
-            of <strong className="font-mono text-slate-700 dark:text-slate-200">{ledgerDisplayTotal.toLocaleString('en-IN')}</strong> transfers
+            Showing{" "}
+            <strong className="font-mono text-slate-700 dark:text-slate-200">
+              {showingStart}–{showingEnd}
+            </strong>{" "}
+            of{" "}
+            <strong className="font-mono text-slate-700 dark:text-slate-200">
+              {ledgerDisplayTotal.toLocaleString("en-IN")}
+            </strong>{" "}
+            transfers
           </span>
 
           <div className="flex items-center gap-1.5">
@@ -1422,8 +1677,8 @@ export default function PortalDataTransferPage({ roleLabel = 'Admin' }) {
                 onClick={() => setPage(pNum)}
                 className={`flex h-8 w-8 items-center justify-center rounded-lg text-[12.5px] font-bold transition cursor-pointer ${
                   safePage === pNum
-                    ? 'bg-blue-600 text-white shadow-xs shadow-blue-600/25'
-                    : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/10'
+                    ? "bg-blue-600 text-white shadow-xs shadow-blue-600/25"
+                    : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/10"
                 }`}
               >
                 {pNum}
@@ -1501,7 +1756,9 @@ export default function PortalDataTransferPage({ roleLabel = 'Admin' }) {
                     value={draftTransfer.citizenUid}
                     aria-label="Select Registered Citizen"
                     onChange={(e) => {
-                      const c = liveCitizens.find((x) => x.uid === e.target.value);
+                      const c = liveCitizens.find(
+                        (x) => x.uid === e.target.value,
+                      );
                       setDraftTransfer((p) => ({
                         ...p,
                         citizenUid: e.target.value,
@@ -1528,7 +1785,12 @@ export default function PortalDataTransferPage({ roleLabel = 'Admin' }) {
                   type="text"
                   required
                   value={draftTransfer.citizenName}
-                  onChange={(e) => setDraftTransfer((p) => ({ ...p, citizenName: e.target.value }))}
+                  onChange={(e) =>
+                    setDraftTransfer((p) => ({
+                      ...p,
+                      citizenName: e.target.value,
+                    }))
+                  }
                   className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-[13px] font-medium text-slate-900 outline-none focus:border-blue-500 dark:border-white/15 dark:bg-white/5 dark:text-white"
                 />
               </div>
@@ -1540,7 +1802,12 @@ export default function PortalDataTransferPage({ roleLabel = 'Admin' }) {
                 <CustomSelect
                   value={draftTransfer.targetPortal}
                   aria-label="Target Department Gateway"
-                  onChange={(e) => setDraftTransfer((p) => ({ ...p, targetPortal: e.target.value }))}
+                  onChange={(e) =>
+                    setDraftTransfer((p) => ({
+                      ...p,
+                      targetPortal: e.target.value,
+                    }))
+                  }
                   className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-[13px] font-semibold text-slate-800 outline-none focus:border-blue-500 dark:border-white/15 dark:bg-white/5 dark:text-white"
                 >
                   {LINKED_DEPARTMENTS.map((d) => (
@@ -1553,12 +1820,18 @@ export default function PortalDataTransferPage({ roleLabel = 'Admin' }) {
 
               <div>
                 <label className="mb-1.5 block text-[12px] font-semibold text-slate-700 dark:text-slate-300">
-                  Middleware API Key (optional — leave blank to use active department bridge)
+                  Middleware API Key (optional — leave blank to use active
+                  department bridge)
                 </label>
                 <input
                   type="text"
                   value={draftTransfer.rawApiKey}
-                  onChange={(e) => setDraftTransfer((p) => ({ ...p, rawApiKey: e.target.value }))}
+                  onChange={(e) =>
+                    setDraftTransfer((p) => ({
+                      ...p,
+                      rawApiKey: e.target.value,
+                    }))
+                  }
                   placeholder="prm_gw_..."
                   className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 font-mono text-[12.5px] text-slate-900 outline-none focus:border-blue-500 dark:border-white/15 dark:bg-white/5 dark:text-white"
                 />
@@ -1578,11 +1851,11 @@ export default function PortalDataTransferPage({ roleLabel = 'Admin' }) {
                         onClick={() => toggleDraftField(sc.id)}
                         className={`rounded-lg border px-2.5 py-1 font-mono text-[11.5px] font-semibold transition cursor-pointer ${
                           active
-                            ? 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-500/40 dark:bg-emerald-500/20 dark:text-emerald-300'
-                            : 'border-slate-200 bg-slate-50 text-slate-500 hover:border-slate-300 dark:border-white/10 dark:bg-white/5 dark:text-slate-400'
+                            ? "border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-500/40 dark:bg-emerald-500/20 dark:text-emerald-300"
+                            : "border-slate-200 bg-slate-50 text-slate-500 hover:border-slate-300 dark:border-white/10 dark:bg-white/5 dark:text-slate-400"
                         }`}
                       >
-                        {active ? '✓ ' : '+ '}
+                        {active ? "✓ " : "+ "}
                         {sc.id}
                       </button>
                     );
@@ -1591,7 +1864,9 @@ export default function PortalDataTransferPage({ roleLabel = 'Admin' }) {
               </div>
 
               <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 dark:border-white/10 dark:bg-white/[0.03]">
-                <p className="text-[11px] font-bold uppercase text-slate-400">Auto-Masked Sensitive Vault Fields</p>
+                <p className="text-[11px] font-bold uppercase text-slate-400">
+                  Auto-Masked Sensitive Vault Fields
+                </p>
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
                   {ALL_SENSITIVE_FIELDS.slice(0, 4).map((f) => (
                     <span
@@ -1636,7 +1911,10 @@ export default function PortalDataTransferPage({ roleLabel = 'Admin' }) {
           >
             <div className="flex items-start justify-between gap-4 border-b border-slate-100 pb-4 dark:border-white/10">
               <div className="flex items-center gap-3">
-                <DepartmentLogo targetName={inspectRow.targetPortal} boxClassName="h-10 w-10" />
+                <DepartmentLogo
+                  targetName={inspectRow.targetPortal}
+                  boxClassName="h-10 w-10"
+                />
                 <div>
                   <span className="font-mono text-[12px] font-bold text-[#0b4d8c] dark:text-blue-400">
                     {inspectRow.id}
@@ -1660,7 +1938,9 @@ export default function PortalDataTransferPage({ roleLabel = 'Admin' }) {
             <div className="mt-4 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 p-3 dark:bg-white/5">
                 <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Consent Token</p>
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                    Consent Token
+                  </p>
                   <p className="font-mono text-[12.5px] font-semibold text-slate-800 dark:text-slate-200">
                     {inspectRow.consentToken}
                   </p>
@@ -1704,25 +1984,31 @@ export default function PortalDataTransferPage({ roleLabel = 'Admin' }) {
 
               <div className="rounded-xl border border-slate-200/80 bg-slate-50/50 p-3 text-[12px] dark:border-white/10 dark:bg-white/[0.03]">
                 <p className="flex items-center gap-1.5 font-mono font-semibold text-slate-600 dark:text-slate-300">
-                  <Lock className="h-3.5 w-3.5 text-emerald-600" /> SHA-256 DPDP Signature: {inspectRow.signature}
+                  <Lock className="h-3.5 w-3.5 text-emerald-600" /> SHA-256 DPDP
+                  Signature: {inspectRow.signature}
                 </p>
-                <p className="mt-1 text-slate-500 dark:text-slate-400">Recorded at {inspectRow.timestamp}</p>
+                <p className="mt-1 text-slate-500 dark:text-slate-400">
+                  Recorded at {inspectRow.timestamp}
+                </p>
               </div>
             </div>
 
             <div className="mt-5 flex flex-wrap items-center justify-end gap-2.5 border-t border-slate-100 pt-4 dark:border-white/10">
               <button
                 type="button"
-                onClick={() => copyToken(inspectRow.id, inspectRow.consentToken)}
+                onClick={() =>
+                  copyToken(inspectRow.id, inspectRow.consentToken)
+                }
                 className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-[12.5px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-white/15 dark:bg-white/5 dark:text-slate-200 cursor-pointer"
               >
                 <Copy className="h-3.5 w-3.5" /> Copy Token
               </button>
 
-              {inspectRow.status === 'Revoked' || inspectRow.status === 'Failed' ? (
+              {inspectRow.status === "Revoked" ||
+              inspectRow.status === "Failed" ? (
                 <button
                   type="button"
-                  onClick={() => handleToggleConsent(inspectRow, 'Active')}
+                  onClick={() => handleToggleConsent(inspectRow, "Active")}
                   className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-[12.5px] font-semibold text-white hover:bg-emerald-500 cursor-pointer"
                 >
                   <ShieldCheck className="h-4 w-4" /> Restore Consent
@@ -1730,7 +2016,7 @@ export default function PortalDataTransferPage({ roleLabel = 'Admin' }) {
               ) : (
                 <button
                   type="button"
-                  onClick={() => handleToggleConsent(inspectRow, 'Revoked')}
+                  onClick={() => handleToggleConsent(inspectRow, "Revoked")}
                   className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2 text-[12.5px] font-semibold text-rose-700 hover:bg-rose-100 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300 cursor-pointer"
                 >
                   <ShieldOff className="h-4 w-4" /> Revoke Consent
@@ -1753,10 +2039,17 @@ export default function PortalDataTransferPage({ roleLabel = 'Admin' }) {
           >
             <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-4 dark:border-white/10">
               <div className="flex items-center gap-3">
-                <DepartmentLogo targetName={inspectDept.name} boxClassName="h-11 w-11" />
+                <DepartmentLogo
+                  targetName={inspectDept.name}
+                  boxClassName="h-11 w-11"
+                />
                 <div>
-                  <h3 className="text-[16px] font-bold text-slate-900 dark:text-white">{inspectDept.name}</h3>
-                  <p className="text-[12px] text-slate-500 dark:text-slate-400">{inspectDept.ministry}</p>
+                  <h3 className="text-[16px] font-bold text-slate-900 dark:text-white">
+                    {inspectDept.name}
+                  </h3>
+                  <p className="text-[12px] text-slate-500 dark:text-slate-400">
+                    {inspectDept.ministry}
+                  </p>
                 </div>
               </div>
               <button
@@ -1771,21 +2064,35 @@ export default function PortalDataTransferPage({ roleLabel = 'Admin' }) {
 
             <dl className="mt-4 space-y-3 text-[13px]">
               <div className="flex items-center justify-between gap-2">
-                <dt className="text-slate-500 dark:text-slate-400">Gateway Code</dt>
-                <dd className="font-mono font-bold text-slate-900 dark:text-white">{getDeptShortCode(inspectDept.name)}</dd>
+                <dt className="text-slate-500 dark:text-slate-400">
+                  Gateway Code
+                </dt>
+                <dd className="font-mono font-bold text-slate-900 dark:text-white">
+                  {getDeptShortCode(inspectDept.name)}
+                </dd>
               </div>
               <div className="flex items-center justify-between gap-2">
-                <dt className="text-slate-500 dark:text-slate-400">Live Latency</dt>
-                <dd className="font-mono font-semibold text-emerald-700 dark:text-emerald-400">{inspectDept.latencyMs} ms</dd>
+                <dt className="text-slate-500 dark:text-slate-400">
+                  Live Latency
+                </dt>
+                <dd className="font-mono font-semibold text-emerald-700 dark:text-emerald-400">
+                  {inspectDept.latencyMs} ms
+                </dd>
               </div>
               <div className="flex items-center justify-between gap-2">
-                <dt className="text-slate-500 dark:text-slate-400">Uptime SLA</dt>
-                <dd className="font-mono font-semibold text-slate-800 dark:text-slate-200">{inspectDept.uptime}</dd>
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <dt className="text-slate-500 dark:text-slate-400">Daily Transfers</dt>
+                <dt className="text-slate-500 dark:text-slate-400">
+                  Uptime SLA
+                </dt>
                 <dd className="font-mono font-semibold text-slate-800 dark:text-slate-200">
-                  {Number(inspectDept.dailyCalls || 0).toLocaleString('en-IN')}
+                  {inspectDept.uptime}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <dt className="text-slate-500 dark:text-slate-400">
+                  Daily Transfers
+                </dt>
+                <dd className="font-mono font-semibold text-slate-800 dark:text-slate-200">
+                  {Number(inspectDept.dailyCalls || 0).toLocaleString("en-IN")}
                 </dd>
               </div>
               <div className="rounded-xl bg-slate-50 p-3 dark:bg-white/5">
@@ -1815,7 +2122,9 @@ export default function PortalDataTransferPage({ roleLabel = 'Admin' }) {
                   setDeptFilter(inspectDept.name);
                   setPage(1);
                   setInspectDept(null);
-                  document.getElementById('transfer-history')?.scrollIntoView({ behavior: 'smooth' });
+                  document
+                    .getElementById("transfer-history")
+                    ?.scrollIntoView({ behavior: "smooth" });
                 }}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-[12.5px] font-semibold text-white hover:bg-blue-500 cursor-pointer"
               >
@@ -1842,7 +2151,8 @@ export default function PortalDataTransferPage({ roleLabel = 'Admin' }) {
                   Create Meaningful Department API Key
                 </h3>
                 <p className="text-[12px] text-slate-500 dark:text-slate-400">
-                  Issue a SHA-256 hashed key scoped to specific citizen fields for Site A &rarr; Site B transfer.
+                  Issue a SHA-256 hashed key scoped to specific citizen fields
+                  for Site A &rarr; Site B transfer.
                 </p>
               </div>
               <button
@@ -1856,21 +2166,29 @@ export default function PortalDataTransferPage({ roleLabel = 'Admin' }) {
 
             <div className="mt-4 space-y-3.5">
               <div>
-                <label className="mb-1 block text-[12px] font-semibold">Meaningful Key Name</label>
+                <label className="mb-1 block text-[12px] font-semibold">
+                  Meaningful Key Name
+                </label>
                 <input
                   required
                   value={keyDraft.name}
-                  onChange={(e) => setKeyDraft((k) => ({ ...k, name: e.target.value }))}
+                  onChange={(e) =>
+                    setKeyDraft((k) => ({ ...k, name: e.target.value }))
+                  }
                   placeholder="e.g. Health Dept Eligibility Pull Key"
                   className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-[13px] outline-none dark:border-white/15 dark:bg-white/5"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-[12px] font-semibold">Linked Department</label>
+                <label className="mb-1 block text-[12px] font-semibold">
+                  Linked Department
+                </label>
                 <CustomSelect
                   value={keyDraft.departmentId}
                   onChange={(e) => {
-                    const dept = LINKED_DEPARTMENTS.find((d) => d.id === e.target.value);
+                    const dept = LINKED_DEPARTMENTS.find(
+                      (d) => d.id === e.target.value,
+                    );
                     setKeyDraft((k) => ({
                       ...k,
                       departmentId: e.target.value,
@@ -1881,12 +2199,16 @@ export default function PortalDataTransferPage({ roleLabel = 'Admin' }) {
                   className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-[13px] outline-none dark:border-white/15 dark:bg-white/5"
                 >
                   {LINKED_DEPARTMENTS.map((d) => (
-                    <option key={d.id} value={d.id}>{d.name} ({d.code})</option>
+                    <option key={d.id} value={d.id}>
+                      {d.name} ({d.code})
+                    </option>
                   ))}
                 </CustomSelect>
               </div>
               <div>
-                <p className="mb-1.5 text-[12px] font-semibold">Permitted Scopes</p>
+                <p className="mb-1.5 text-[12px] font-semibold">
+                  Permitted Scopes
+                </p>
                 <div className="flex flex-wrap gap-1.5">
                   {MIDDLEWARE_SCOPES.map((sc) => {
                     const on = keyDraft.scopes.includes(sc.id);
@@ -1897,14 +2219,22 @@ export default function PortalDataTransferPage({ roleLabel = 'Admin' }) {
                         onClick={() =>
                           setKeyDraft((k) => ({
                             ...k,
-                            scopes: on && k.scopes.length > 1 ? k.scopes.filter((x) => x !== sc.id) : on ? k.scopes : [...k.scopes, sc.id],
+                            scopes:
+                              on && k.scopes.length > 1
+                                ? k.scopes.filter((x) => x !== sc.id)
+                                : on
+                                  ? k.scopes
+                                  : [...k.scopes, sc.id],
                           }))
                         }
                         className={`rounded-lg border px-2.5 py-1 font-mono text-[11px] font-semibold cursor-pointer ${
-                          on ? 'border-blue-300 bg-blue-50 text-blue-700 dark:bg-blue-500/20 dark:text-blue-200' : 'border-slate-200 text-slate-500'
+                          on
+                            ? "border-blue-300 bg-blue-50 text-blue-700 dark:bg-blue-500/20 dark:text-blue-200"
+                            : "border-slate-200 text-slate-500"
                         }`}
                       >
-                        {on ? '✓ ' : '+ '}{sc.id}
+                        {on ? "✓ " : "+ "}
+                        {sc.id}
                       </button>
                     );
                   })}
@@ -1922,7 +2252,13 @@ export default function PortalDataTransferPage({ roleLabel = 'Admin' }) {
                     </code>
                     <button
                       type="button"
-                      onClick={() => copyToken('new-api-key', issuedRawSecret, 'API key copied!')}
+                      onClick={() =>
+                        copyToken(
+                          "new-api-key",
+                          issuedRawSecret,
+                          "API key copied!",
+                        )
+                      }
                       className="rounded-lg bg-emerald-700 px-2.5 py-1 text-[11px] font-semibold text-white cursor-pointer"
                     >
                       Copy

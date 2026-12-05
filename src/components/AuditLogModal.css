@@ -157,7 +157,9 @@ html.dark .alm-close {
   cursor: pointer;
   font-family: inherit;
   color: var(--text-main);
-  transition: border-color 0.2s, background 0.2s;
+  transition:
+    border-color 0.2s,
+    background 0.2s;
 }
 
 .alm-entry:hover {
@@ -350,7 +352,7 @@ html.dark .alm-badge.al-badge-amber {
 }
 
 .alm-mono {
-  font-family: 'SF Mono', 'Fira Code', Consolas, monospace;
+  font-family: "SF Mono", "Fira Code", Consolas, monospace;
   font-size: 0.72rem;
 }
 
@@ -363,7 +365,7 @@ html.dark .alm-badge.al-badge-amber {
   font-size: 0.7rem;
   line-height: 1.5;
   overflow-x: auto;
-  font-family: 'SF Mono', 'Fira Code', Consolas, monospace;
+  font-family: "SF Mono", "Fira Code", Consolas, monospace;
   color: var(--text-main);
   white-space: pre-wrap;
   word-break: break-word;

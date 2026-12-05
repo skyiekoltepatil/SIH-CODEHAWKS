@@ -1,4 +1,4 @@
-import React from 'react';
+import React from "react";
 
 export class ErrorBoundary extends React.Component {
   constructor(props) {
@@ -11,16 +11,27 @@ export class ErrorBoundary extends React.Component {
   }
 
   componentDidCatch(error, errorInfo) {
-    console.error('ErrorBoundary caught an error', error, errorInfo);
+    console.error("ErrorBoundary caught an error", error, errorInfo);
   }
 
   render() {
     if (this.state.hasError) {
       return (
-        <div style={{ padding: 20, color: 'red', background: '#ffe6e6', border: '1px solid red' }}>
+        <div
+          style={{
+            padding: 20,
+            color: "red",
+            background: "#ffe6e6",
+            border: "1px solid red",
+          }}
+        >
           <h2>Something went wrong.</h2>
-          <pre style={{ whiteSpace: 'pre-wrap' }}>{this.state.error?.toString()}</pre>
-          <pre style={{ whiteSpace: 'pre-wrap' }}>{this.state.error?.stack}</pre>
+          <pre style={{ whiteSpace: "pre-wrap" }}>
+            {this.state.error?.toString()}
+          </pre>
+          <pre style={{ whiteSpace: "pre-wrap" }}>
+            {this.state.error?.stack}
+          </pre>
         </div>
       );
     }

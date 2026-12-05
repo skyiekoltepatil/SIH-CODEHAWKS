@@ -1,5 +1,5 @@
-import { useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { NavLink, Outlet, useNavigate, Link } from 'react-router-dom';
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { NavLink, Outlet, useNavigate, Link } from "react-router-dom";
 import {
   Bell,
   LogOut,
@@ -9,19 +9,22 @@ import {
   Search,
   ArrowRight,
   Command,
-} from 'lucide-react';
-import { AuthContext } from '../../context/AuthContext';
-import { usePortalOps } from '../../context/PortalOpsContext';
-import TopBar from '../../components/TopBar';
-import praamanIcon from '../../assets/Praamanprotallogo.svg';
-import logoTextLight from '../../assets/logo-text-light.png';
-import logoTextDark from '../../assets/logo-text-dark.png';
-import defaultUserAvatar from '../../assets/user.jpg';
+} from "lucide-react";
+import { AuthContext } from "../../context/AuthContext";
+import { usePortalOps } from "../../context/PortalOpsContext";
+import TopBar from "../../components/TopBar";
+import praamanIcon from "../../assets/Praamanprotallogo.svg";
+import logoTextLight from "../../assets/logo-text-light.png";
+import logoTextDark from "../../assets/logo-text-dark.png";
+import defaultUserAvatar from "../../assets/user.jpg";
 
 function PortalSidebar({ navItems, bottomCard, onNav }) {
   return (
     <div className="flex h-full flex-col justify-between px-3 py-4">
-      <nav className="space-y-1 overflow-y-auto" aria-label="Portal sidebar navigation">
+      <nav
+        className="space-y-1 overflow-y-auto"
+        aria-label="Portal sidebar navigation"
+      >
         {navItems.map((item) => {
           const NavIcon = item.icon;
           return (
@@ -33,8 +36,8 @@ function PortalSidebar({ navItems, bottomCard, onNav }) {
               className={({ isActive }) =>
                 `group flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-[13.5px] font-semibold transition-all ${
                   isActive
-                    ? 'bg-[#0b2247] text-white shadow-xs dark:bg-blue-600'
-                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white'
+                    ? "bg-[#0b2247] text-white shadow-xs dark:bg-blue-600"
+                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white"
                 }`
               }
             >
@@ -43,18 +46,18 @@ function PortalSidebar({ navItems, bottomCard, onNav }) {
                   <NavIcon
                     className={`h-4.5 w-4.5 shrink-0 ${
                       isActive
-                        ? 'text-white'
-                        : 'text-slate-400 group-hover:text-slate-700 dark:group-hover:text-white'
+                        ? "text-white"
+                        : "text-slate-400 group-hover:text-slate-700 dark:group-hover:text-white"
                     }`}
                     strokeWidth={1.85}
                   />
                   <span className="truncate">{item.label}</span>
-                  {typeof item.badge === 'number' && item.badge > 0 && (
+                  {typeof item.badge === "number" && item.badge > 0 && (
                     <span
                       className={`ml-auto whitespace-nowrap shrink-0 rounded-full px-2 py-0.5 font-mono text-[11px] font-bold ${
                         isActive
-                          ? 'bg-white/20 text-white'
-                          : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300'
+                          ? "bg-white/20 text-white"
+                          : "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300"
                       }`}
                     >
                       {item.badge}
@@ -75,8 +78,12 @@ function PortalSidebar({ navItems, bottomCard, onNav }) {
               <ShieldCheck className="h-4.5 w-4.5" />
             </span>
             <div className="min-w-0">
-              <p className="truncate text-[13px] font-bold text-white">{bottomCard.title}</p>
-              <p className="truncate text-[11.5px] text-emerald-300">{bottomCard.subtitle}</p>
+              <p className="truncate text-[13px] font-bold text-white">
+                {bottomCard.title}
+              </p>
+              <p className="truncate text-[11.5px] text-emerald-300">
+                {bottomCard.subtitle}
+              </p>
             </div>
           </div>
         </div>
@@ -85,13 +92,16 @@ function PortalSidebar({ navItems, bottomCard, onNav }) {
   );
 }
 
-function NavbarSlideSearch({ items = [], placeholder = 'Search modules, applications...' }) {
+function NavbarSlideSearch({
+  items = [],
+  placeholder = "Search modules, applications...",
+}) {
   const navigate = useNavigate();
   const containerRef = useRef(null);
   const inputRef = useRef(null);
 
   const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
 
   const openSearch = () => {
@@ -101,34 +111,38 @@ function NavbarSlideSearch({ items = [], placeholder = 'Search modules, applicat
 
   const closeSearch = () => {
     setOpen(false);
-    setQuery('');
+    setQuery("");
     setActiveIndex(0);
   };
 
   useEffect(() => {
     const onKeyDown = (e) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         if (open) {
           closeSearch();
         } else {
           openSearch();
         }
-      } else if (e.key === 'Escape' && open) {
+      } else if (e.key === "Escape" && open) {
         e.preventDefault();
         closeSearch();
       }
     };
     const onOutside = (e) => {
-      if (open && containerRef.current && !containerRef.current.contains(e.target)) {
+      if (
+        open &&
+        containerRef.current &&
+        !containerRef.current.contains(e.target)
+      ) {
         closeSearch();
       }
     };
-    window.addEventListener('keydown', onKeyDown);
-    document.addEventListener('mousedown', onOutside);
+    window.addEventListener("keydown", onKeyDown);
+    document.addEventListener("mousedown", onOutside);
     return () => {
-      window.removeEventListener('keydown', onKeyDown);
-      document.removeEventListener('mousedown', onOutside);
+      window.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("mousedown", onOutside);
     };
   }, [open]);
 
@@ -139,13 +153,13 @@ function NavbarSlideSearch({ items = [], placeholder = 'Search modules, applicat
       (item) =>
         item.label.toLowerCase().includes(q) ||
         (item.hint && item.hint.toLowerCase().includes(q)) ||
-        (item.category && item.category.toLowerCase().includes(q))
+        (item.category && item.category.toLowerCase().includes(q)),
     );
   }, [items, query]);
 
   const handleSelect = (item) => {
     closeSearch();
-    if (typeof item.onSelect === 'function') {
+    if (typeof item.onSelect === "function") {
       item.onSelect();
     } else if (item.to) {
       navigate(item.to);
@@ -154,13 +168,13 @@ function NavbarSlideSearch({ items = [], placeholder = 'Search modules, applicat
 
   const handleInputKeyDown = (e) => {
     if (filtered.length === 0) return;
-    if (e.key === 'ArrowDown') {
+    if (e.key === "ArrowDown") {
       e.preventDefault();
       setActiveIndex((idx) => (idx + 1) % filtered.length);
-    } else if (e.key === 'ArrowUp') {
+    } else if (e.key === "ArrowUp") {
       e.preventDefault();
       setActiveIndex((idx) => (idx - 1 + filtered.length) % filtered.length);
-    } else if (e.key === 'Enter') {
+    } else if (e.key === "Enter") {
       e.preventDefault();
       const target = filtered[Math.min(activeIndex, filtered.length - 1)];
       if (target) handleSelect(target);
@@ -172,8 +186,8 @@ function NavbarSlideSearch({ items = [], placeholder = 'Search modules, applicat
       <div
         className={`flex h-9 items-center overflow-hidden rounded-xl border transition-all duration-300 ease-out ${
           open
-            ? 'w-[min(210px,46vw)] border-blue-400 bg-white pr-1 shadow-xs ring-2 ring-blue-500/15 dark:border-blue-500/50 dark:bg-[#0f172a] sm:w-[270px] md:w-[310px]'
-            : 'w-9 border-slate-200 bg-slate-50 hover:bg-slate-100 dark:border-white/15 dark:bg-white/5 dark:hover:bg-white/10'
+            ? "w-[min(210px,46vw)] border-blue-400 bg-white pr-1 shadow-xs ring-2 ring-blue-500/15 dark:border-blue-500/50 dark:bg-[#0f172a] sm:w-[270px] md:w-[310px]"
+            : "w-9 border-slate-200 bg-slate-50 hover:bg-slate-100 dark:border-white/15 dark:bg-white/5 dark:hover:bg-white/10"
         }`}
       >
         <button
@@ -201,7 +215,9 @@ function NavbarSlideSearch({ items = [], placeholder = 'Search modules, applicat
           autoCapitalize="none"
           spellCheck={false}
           className={`min-w-0 bg-transparent text-[13px] text-slate-900 outline-none transition-all duration-300 placeholder:text-slate-400 dark:text-white ${
-            open ? 'w-full pr-1 opacity-100' : 'pointer-events-none w-0 opacity-0'
+            open
+              ? "w-full pr-1 opacity-100"
+              : "pointer-events-none w-0 opacity-0"
           }`}
         />
 
@@ -237,8 +253,8 @@ function NavbarSlideSearch({ items = [], placeholder = 'Search modules, applicat
                       onClick={() => handleSelect(item)}
                       className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left transition-colors cursor-pointer ${
                         active
-                          ? 'bg-blue-50/90 dark:bg-blue-500/15'
-                          : 'hover:bg-slate-50 dark:hover:bg-white/5'
+                          ? "bg-blue-50/90 dark:bg-blue-500/15"
+                          : "hover:bg-slate-50 dark:hover:bg-white/5"
                       }`}
                     >
                       <span className="flex h-7.5 w-7.5 shrink-0 items-center justify-center rounded-lg border border-slate-200/80 bg-white text-slate-700 dark:border-white/10 dark:bg-white/5 dark:text-slate-200">
@@ -249,7 +265,9 @@ function NavbarSlideSearch({ items = [], placeholder = 'Search modules, applicat
                           {item.label}
                         </p>
                         {item.hint && (
-                          <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">{item.hint}</p>
+                          <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+                            {item.hint}
+                          </p>
                         )}
                       </div>
                       <ArrowRight className="h-3.5 w-3.5 shrink-0 text-slate-400" />
@@ -272,7 +290,7 @@ export default function MinistryPortalShell({
   homePath,
   navItems,
   paletteItems,
-  bottomCard = { title: 'System Health', subtitle: 'All services operational' },
+  bottomCard = { title: "System Health", subtitle: "All services operational" },
 }) {
   const { user, logout } = useContext(AuthContext);
   const { ops } = usePortalOps();
@@ -282,7 +300,7 @@ export default function MinistryPortalShell({
 
   const handleSignOut = async () => {
     await logout();
-    navigate('/login');
+    navigate("/login");
   };
 
   const displayName = userDisplayName || user?.name || roleLabel;
@@ -306,10 +324,22 @@ export default function MinistryPortalShell({
             </button>
 
             <Link to={homePath} className="flex items-center gap-2 shrink-0">
-              <img src={praamanIcon} alt="Praaman Portal" className="h-8 w-8 sm:h-9 sm:w-9 object-contain" />
+              <img
+                src={praamanIcon}
+                alt="Praaman Portal"
+                className="h-8 w-8 sm:h-9 sm:w-9 object-contain"
+              />
               <div className="hidden min-[380px]:flex items-center">
-                <img src={logoTextLight} alt="PRAAMAN PORTAL" className="h-[20px] sm:h-[26px] w-auto object-contain dark:hidden" />
-                <img src={logoTextDark} alt="PRAAMAN PORTAL" className="hidden h-[20px] sm:h-[26px] w-auto object-contain dark:block" />
+                <img
+                  src={logoTextLight}
+                  alt="PRAAMAN PORTAL"
+                  className="h-[20px] sm:h-[26px] w-auto object-contain dark:hidden"
+                />
+                <img
+                  src={logoTextDark}
+                  alt="PRAAMAN PORTAL"
+                  className="hidden h-[20px] sm:h-[26px] w-auto object-contain dark:block"
+                />
               </div>
             </Link>
           </div>
@@ -346,7 +376,9 @@ export default function MinistryPortalShell({
                 <p className="text-[12.5px] font-bold text-slate-900 dark:text-white">
                   {roleLabel} - {displayName}
                 </p>
-                <p className="text-[10.5px] text-slate-500 dark:text-slate-400">{userSubTitle}</p>
+                <p className="text-[10.5px] text-slate-500 dark:text-slate-400">
+                  {userSubTitle}
+                </p>
               </div>
             </Link>
 
@@ -365,7 +397,11 @@ export default function MinistryPortalShell({
       {/* Full-Width Left Sidebar + Workspace Pane (Zero Side Empty Space) */}
       <div className="flex w-full">
         <aside className="sticky top-[64px] hidden h-[calc(100dvh-64px)] w-[248px] shrink-0 border-r border-slate-200/80 bg-white dark:border-white/10 dark:bg-[#0b101d] lg:block">
-          <PortalSidebar navItems={navItems} bottomCard={bottomCard} onNav={() => {}} />
+          <PortalSidebar
+            navItems={navItems}
+            bottomCard={bottomCard}
+            onNav={() => {}}
+          />
         </aside>
 
         {mobileNavOpen && (

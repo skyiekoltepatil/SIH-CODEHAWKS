@@ -1,20 +1,26 @@
-import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
-import { ParentSize } from '@visx/responsive';
-import { arc as d3Arc } from 'd3-shape';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useMemo,
+  useState,
+} from "react";
+import { ParentSize } from "@visx/responsive";
+import { arc as d3Arc } from "d3-shape";
 
 const RingContext = createContext(null);
 
 export const defaultRingColors = [
-  'var(--chart-1, #10b981)',
-  'var(--chart-2, #f59e0b)',
-  'var(--chart-3, #ef4444)',
-  'var(--chart-4, #2563eb)',
-  'var(--chart-5, #8b5cf6)',
+  "var(--chart-1, #10b981)",
+  "var(--chart-2, #f59e0b)",
+  "var(--chart-3, #ef4444)",
+  "var(--chart-4, #2563eb)",
+  "var(--chart-5, #8b5cf6)",
 ];
 
 export function useRing() {
   const ctx = useContext(RingContext);
-  if (!ctx) throw new Error('Ring subcomponents must be used inside RingChart');
+  if (!ctx) throw new Error("Ring subcomponents must be used inside RingChart");
   return ctx;
 }
 
@@ -23,7 +29,11 @@ function hasRingGridChild(children) {
   React.Children.forEach(children, (child) => {
     if (!React.isValidElement(child)) return;
     if (child.type === RingGrid) found = true;
-    else if (child.type === React.Fragment && hasRingGridChild(child.props?.children)) found = true;
+    else if (
+      child.type === React.Fragment &&
+      hasRingGridChild(child.props?.children)
+    )
+      found = true;
   });
   return found;
 }
@@ -49,22 +59,28 @@ function RingCanvas({
 
   // Proportionally fit concentric rings within the canvas so smaller widget sizes never clip
   const rawOuterRadius =
-    baseInnerRadius + ringCount * strokeWidth + Math.max(0, ringCount - 1) * ringGap;
-  const scaleFactor = rawOuterRadius > maxOuterRadius ? maxOuterRadius / rawOuterRadius : 1;
+    baseInnerRadius +
+    ringCount * strokeWidth +
+    Math.max(0, ringCount - 1) * ringGap;
+  const scaleFactor =
+    rawOuterRadius > maxOuterRadius ? maxOuterRadius / rawOuterRadius : 1;
 
   const effectiveBaseInner = baseInnerRadius * scaleFactor;
   const effectiveStroke = Math.max(5, strokeWidth * scaleFactor);
   const effectiveGap = Math.max(2.5, ringGap * scaleFactor);
   const effectiveOuter =
-    effectiveBaseInner + ringCount * effectiveStroke + Math.max(0, ringCount - 1) * effectiveGap;
+    effectiveBaseInner +
+    ringCount * effectiveStroke +
+    Math.max(0, ringCount - 1) * effectiveGap;
 
   const getRingBounds = useCallback(
     (index) => {
-      const innerR = effectiveBaseInner + index * (effectiveStroke + effectiveGap);
+      const innerR =
+        effectiveBaseInner + index * (effectiveStroke + effectiveGap);
       const outerR = innerR + effectiveStroke;
       return { innerR, outerR, midR: (innerR + outerR) / 2 };
     },
-    [effectiveBaseInner, effectiveStroke, effectiveGap]
+    [effectiveBaseInner, effectiveStroke, effectiveGap],
   );
 
   const svgChildren = [];
@@ -108,7 +124,7 @@ function RingCanvas({
       hoveredIndex,
       setHoveredIndex,
       getRingBounds,
-    ]
+    ],
   );
 
   return (
@@ -121,7 +137,7 @@ function RingCanvas({
           width={dimension}
           height={dimension}
           viewBox={`0 0 ${dimension} ${dimension}`}
-          style={{ overflow: 'visible' }}
+          style={{ overflow: "visible" }}
           role="img"
           aria-label="Multi-ring progress chart"
         >
@@ -145,20 +161,22 @@ export function RingChart({
   hoveredIndex: controlledHover,
   onHoverChange,
   children,
-  className = '',
+  className = "",
 }) {
   const [internalHover, setInternalHover] = useState(null);
-  const hoveredIndex = controlledHover !== undefined ? controlledHover : internalHover;
+  const hoveredIndex =
+    controlledHover !== undefined ? controlledHover : internalHover;
 
   const setHoveredIndex = useCallback(
     (idx) => {
       if (controlledHover === undefined) setInternalHover(idx);
       if (onHoverChange) onHoverChange(idx);
     },
-    [controlledHover, onHoverChange]
+    [controlledHover, onHoverChange],
   );
 
-  const effectivePadding = padding !== undefined ? padding : hasRingGridChild(children) ? 32 : 8;
+  const effectivePadding =
+    padding !== undefined ? padding : hasRingGridChild(children) ? 32 : 8;
 
   if (size) {
     return (
@@ -184,7 +202,10 @@ export function RingChart({
     <div className={`h-full w-full min-h-[160px] ${className}`}>
       <ParentSize>
         {({ width, height }) => {
-          const dim = Math.max(140, Math.min(width || 240, height > 80 ? height : 240));
+          const dim = Math.max(
+            140,
+            Math.min(width || 240, height > 80 ? height : 240),
+          );
           return (
             <RingCanvas
               data={data}
@@ -213,7 +234,7 @@ export function Ring({
   color,
   animate = true,
   showGlow = true,
-  lineCap = 'round',
+  lineCap = "round",
 }) {
   const {
     data,
@@ -236,10 +257,11 @@ export function Ring({
   const fraction = Math.max(0, Math.min(1, (Number(item.value) || 0) / maxVal));
   const progressEnd = startAngle + sweep * fraction;
 
-  const ringColor = color || item.color || defaultRingColors[index % defaultRingColors.length];
+  const ringColor =
+    color || item.color || defaultRingColors[index % defaultRingColors.length];
   const isHovered = hoveredIndex === index;
   const isDimmed = hoveredIndex !== null && hoveredIndex !== index;
-  const cr = lineCap === 'round' ? strokeWidth / 2 : 0;
+  const cr = lineCap === "round" ? strokeWidth / 2 : 0;
 
   // Map standard math angle semantics (0 = 12 o'clock for d3Arc vs -PI/2 user convention)
   const d3Start = startAngle + Math.PI / 2;
@@ -252,7 +274,7 @@ export function Ring({
       .outerRadius(outerR)
       .startAngle(d3Start)
       .endAngle(d3FullEnd)
-      .cornerRadius(cr)() || '';
+      .cornerRadius(cr)() || "";
 
   const valueD =
     fraction > 0
@@ -261,8 +283,8 @@ export function Ring({
           .outerRadius(outerR)
           .startAngle(d3Start)
           .endAngle(d3ProgEnd)
-          .cornerRadius(cr)() || ''
-      : '';
+          .cornerRadius(cr)() || ""
+      : "";
 
   return (
     <g
@@ -270,9 +292,9 @@ export function Ring({
       onMouseEnter={() => setHoveredIndex(index)}
       onMouseLeave={() => setHoveredIndex(null)}
       style={{
-        cursor: 'pointer',
+        cursor: "pointer",
         opacity: isDimmed ? 0.3 : 1,
-        transition: 'opacity 0.2s ease',
+        transition: "opacity 0.2s ease",
       }}
     >
       <path d={trackD} fill="var(--border, #e2e8f0)" fillOpacity={0.75} />
@@ -280,14 +302,17 @@ export function Ring({
         <path
           d={valueD}
           fill={ringColor}
-          className={animate ? 'chart-anim-ring' : undefined}
+          className={animate ? "chart-anim-ring" : undefined}
           style={{
-            transformOrigin: '0px 0px',
+            transformOrigin: "0px 0px",
             animation: animate
               ? `ringReveal 0.65s cubic-bezier(0.22, 1, 0.36, 1) ${index * 80}ms both`
               : undefined,
-            filter: isHovered && showGlow ? `drop-shadow(0 0 8px ${ringColor})` : undefined,
-            transition: 'filter 0.25s ease',
+            filter:
+              isHovered && showGlow
+                ? `drop-shadow(0 0 8px ${ringColor})`
+                : undefined,
+            transition: "filter 0.25s ease",
           }}
         />
       )}
@@ -296,10 +321,10 @@ export function Ring({
 }
 
 export function RingCenter({
-  defaultLabel = 'Total',
-  formatValue = (v) => Number(v).toLocaleString('en-IN'),
+  defaultLabel = "Total",
+  formatValue = (v) => Number(v).toLocaleString("en-IN"),
   children,
-  className = '',
+  className = "",
 }) {
   const { data, hoveredIndex } = useRing();
   const activeItem = hoveredIndex !== null ? data[hoveredIndex] : null;
@@ -319,7 +344,9 @@ export function RingCenter({
           <p className="font-mono text-[19px] font-extrabold leading-tight text-slate-900 dark:text-white">
             {formatValue(value)}
           </p>
-          <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">{label}</p>
+          <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+            {label}
+          </p>
         </div>
       )}
     </div>
@@ -332,20 +359,24 @@ export function RingGrid({
   tickFormat = (f) => `${Math.round(f * 100)}%`,
   showSpokes = true,
   showLabels = true,
-  stroke = 'var(--chart-foreground-muted, #64748b)',
+  stroke = "var(--chart-foreground-muted, #64748b)",
   strokeOpacity = 0.2,
   tickLength = 4,
-  labelColor = 'var(--chart-foreground-muted, #64748b)',
+  labelColor = "var(--chart-foreground-muted, #64748b)",
   fontSize,
   labelOffset = 4,
 }) {
-  const { size, cx, cy, baseInnerRadius, outerRadius, startAngle, endAngle } = useRing();
+  const { size, cx, cy, baseInnerRadius, outerRadius, startAngle, endAngle } =
+    useRing();
   const sweep = endAngle - startAngle;
   const isFullCircle = Math.abs(Math.abs(sweep) - Math.PI * 2) < 0.01;
 
   const fractions = Array.isArray(ticks)
     ? ticks
-    : Array.from({ length: Math.max(1, ticks) }, (_, i) => i / Math.max(1, ticks));
+    : Array.from(
+        { length: Math.max(1, ticks) },
+        (_, i) => i / Math.max(1, ticks),
+      );
 
   const fs = fontSize || Math.max(9, Math.round(size * 0.042));
 
@@ -360,8 +391,10 @@ export function RingGrid({
         const y1 = cy + sin * baseInnerRadius;
         const x2 = cx + cos * (outerRadius + tickLength);
         const y2 = cy + sin * (outerRadius + tickLength);
-        const lx = cx + cos * (outerRadius + tickLength + labelOffset + fs * 0.55);
-        const ly = cy + sin * (outerRadius + tickLength + labelOffset + fs * 0.55);
+        const lx =
+          cx + cos * (outerRadius + tickLength + labelOffset + fs * 0.55);
+        const ly =
+          cy + sin * (outerRadius + tickLength + labelOffset + fs * 0.55);
 
         return (
           <g key={frac}>
@@ -400,11 +433,12 @@ export function RingGrid({
 export function RingLabels({
   format = (d) => d.label,
   colorByRing = false,
-  color = 'var(--chart-foreground-muted, #64748b)',
+  color = "var(--chart-foreground-muted, #64748b)",
   fontSize,
   offset,
 }) {
-  const { data, cx, cy, strokeWidth, startAngle, hoveredIndex, getRingBounds } = useRing();
+  const { data, cx, cy, strokeWidth, startAngle, hoveredIndex, getRingBounds } =
+    useRing();
   const fs = fontSize || Math.max(9.5, Math.min(12, strokeWidth * 0.85));
   const gap = offset !== undefined ? offset : fs * 0.6;
 
@@ -415,8 +449,10 @@ export function RingLabels({
         const ringColor = colorByRing
           ? item.color || defaultRingColors[idx % defaultRingColors.length]
           : color;
-        const lx = cx + Math.cos(startAngle) * midR - Math.sin(startAngle) * -gap;
-        const ly = cy + Math.sin(startAngle) * midR + Math.cos(startAngle) * -gap;
+        const lx =
+          cx + Math.cos(startAngle) * midR - Math.sin(startAngle) * -gap;
+        const ly =
+          cy + Math.sin(startAngle) * midR + Math.cos(startAngle) * -gap;
         const isDimmed = hoveredIndex !== null && hoveredIndex !== idx;
 
         return (
@@ -429,7 +465,10 @@ export function RingLabels({
             fontSize={fs}
             fontWeight="600"
             fill={ringColor}
-            style={{ opacity: isDimmed ? 0.35 : 1, transition: 'opacity 0.2s ease' }}
+            style={{
+              opacity: isDimmed ? 0.35 : 1,
+              transition: "opacity 0.2s ease",
+            }}
           >
             {format(item, idx)}
           </text>

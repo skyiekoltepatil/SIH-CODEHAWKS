@@ -1,10 +1,10 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { schemesData } from '../data';
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { schemesData } from "../data";
 
 export default function Schemes() {
   const navigate = useNavigate();
-  const [searchTerm, setSearchTerm] = useState('');
+  const [searchTerm, setSearchTerm] = useState("");
 
   const filteredSchemes = schemesData.filter((scheme) => {
     if (!searchTerm) return true;
@@ -22,7 +22,10 @@ export default function Schemes() {
       <div className="page-container">
         <div className="page-header">
           <h2>Government Schemes</h2>
-          <p>Discover and apply for eligible government schemes based on your profile.</p>
+          <p>
+            Discover and apply for eligible government schemes based on your
+            profile.
+          </p>
         </div>
 
         <div className="search-bar">
@@ -39,10 +42,10 @@ export default function Schemes() {
           {filteredSchemes.length === 0 ? (
             <div
               style={{
-                padding: '40px',
-                textAlign: 'center',
-                color: '#64748b',
-                gridColumn: '1 / -1',
+                padding: "40px",
+                textAlign: "center",
+                color: "#64748b",
+                gridColumn: "1 / -1",
               }}
             >
               No schemes match your search criteria.
@@ -59,7 +62,8 @@ export default function Schemes() {
                   <p>{scheme.description}</p>
                   <div className="scheme-meta">
                     <span className="department">
-                      <i className="fa-regular fa-building"></i> {scheme.department}
+                      <i className="fa-regular fa-building"></i>{" "}
+                      {scheme.department}
                     </span>
                   </div>
                   <div className="scheme-tags">
