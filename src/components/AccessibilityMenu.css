@@ -20,14 +20,20 @@
   z-index: 10001;
   display: flex;
   flex-direction: column;
-  box-shadow: -4px 0 25px rgba(0,0,0,0.2);
+  box-shadow: -4px 0 25px rgba(0, 0, 0, 0.2);
   animation: slideInRight 0.3s ease-out;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-family:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial,
+    sans-serif;
 }
 
 @keyframes slideInRight {
-  from { transform: translateX(100%); }
-  to { transform: translateX(0); }
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
 }
 
 .a11y-header {
@@ -91,14 +97,14 @@
   justify-content: center;
   gap: 12px;
   cursor: pointer;
-  box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.05);
   transition: all 0.2s;
   color: var(--text-main);
 }
 
 .a11y-btn:hover {
   transform: translateY(-2px);
-  box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.1);
 }
 
 .a11y-btn.active {
@@ -238,28 +244,26 @@ body.a11y-adhd::before {
   height: 100vh;
   pointer-events: none !important;
   z-index: 10005 !important;
-  background: 
-    linear-gradient(
-      rgba(15, 23, 42, 0.50) 0%,
-      rgba(15, 23, 42, 0.50) calc(var(--mouse-y, 50vh) - 45px),
-      transparent calc(var(--mouse-y, 50vh) - 45px),
-      transparent calc(var(--mouse-y, 50vh) + 45px),
-      rgba(15, 23, 42, 0.50) calc(var(--mouse-y, 50vh) + 45px),
-      rgba(15, 23, 42, 0.50) 100%
-    );
+  background: linear-gradient(
+    rgba(15, 23, 42, 0.5) 0%,
+    rgba(15, 23, 42, 0.5) calc(var(--mouse-y, 50vh) - 45px),
+    transparent calc(var(--mouse-y, 50vh) - 45px),
+    transparent calc(var(--mouse-y, 50vh) + 45px),
+    rgba(15, 23, 42, 0.5) calc(var(--mouse-y, 50vh) + 45px),
+    rgba(15, 23, 42, 0.5) 100%
+  );
   transition: opacity 0.15s ease;
 }
 
 .dark body.a11y-adhd::before {
-  background: 
-    linear-gradient(
-      rgba(0, 0, 0, 0.60) 0%,
-      rgba(0, 0, 0, 0.60) calc(var(--mouse-y, 50vh) - 45px),
-      transparent calc(var(--mouse-y, 50vh) - 45px),
-      transparent calc(var(--mouse-y, 50vh) + 45px),
-      rgba(0, 0, 0, 0.60) calc(var(--mouse-y, 50vh) + 45px),
-      rgba(0, 0, 0, 0.60) 100%
-    );
+  background: linear-gradient(
+    rgba(0, 0, 0, 0.6) 0%,
+    rgba(0, 0, 0, 0.6) calc(var(--mouse-y, 50vh) - 45px),
+    transparent calc(var(--mouse-y, 50vh) - 45px),
+    transparent calc(var(--mouse-y, 50vh) + 45px),
+    rgba(0, 0, 0, 0.6) calc(var(--mouse-y, 50vh) + 45px),
+    rgba(0, 0, 0, 0.6) 100%
+  );
 }
 body.a11y-line-height {
   line-height: 1.8 !important;
@@ -276,8 +280,12 @@ body.a11y-invert img {
 body.a11y-saturation #root {
   filter: saturate(200%);
 }
-body.a11y-cursor, body.a11y-cursor * {
-  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 32 32'%3E%3Cpath d='M6 3 L6 27 L13 20 L18 29 L21 27 L16 18 L25 18 Z' fill='black' stroke='white' stroke-width='1.5' stroke-linejoin='round'/%3E%3C/svg%3E") 9 5, auto !important;
+body.a11y-cursor,
+body.a11y-cursor * {
+  cursor:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 32 32'%3E%3Cpath d='M6 3 L6 27 L13 20 L18 29 L21 27 L16 18 L25 18 Z' fill='black' stroke='white' stroke-width='1.5' stroke-linejoin='round'/%3E%3C/svg%3E")
+      9 5,
+    auto !important;
 }
 body.a11y-hide-images img {
   visibility: hidden !important;

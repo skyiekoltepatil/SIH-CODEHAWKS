@@ -1,5 +1,5 @@
-import React, { useId, useMemo, useRef, useState } from 'react';
-import { ParentSize } from '@visx/responsive';
+import React, { useId, useMemo, useRef, useState } from "react";
+import { ParentSize } from "@visx/responsive";
 import {
   area as d3Area,
   line as d3Line,
@@ -7,9 +7,9 @@ import {
   curveMonotoneX,
   curveNatural,
   curveStepAfter,
-} from 'd3-shape';
-import { CartesianChartContext, useCartesianChart } from './CartesianContext';
-import { ChartTooltip } from './BarChart';
+} from "d3-shape";
+import { CartesianChartContext, useCartesianChart } from "./CartesianContext";
+import { ChartTooltip } from "./BarChart";
 
 function flattenAreaChildren(children) {
   const result = [];
@@ -30,10 +30,13 @@ function collectAreaSeries(children) {
     if (child.props?.dataKey) {
       series.push({
         dataKey: child.props.dataKey,
-        fill: child.props.fill || 'var(--chart-line-primary, #2563eb)',
-        stroke: child.props.stroke || child.props.fill || 'var(--chart-line-primary, #2563eb)',
+        fill: child.props.fill || "var(--chart-line-primary, #2563eb)",
+        stroke:
+          child.props.stroke ||
+          child.props.fill ||
+          "var(--chart-line-primary, #2563eb)",
         label: child.props.label || child.props.dataKey,
-        curve: child.props.curve || 'monotone',
+        curve: child.props.curve || "monotone",
       });
     }
   });
@@ -41,9 +44,9 @@ function collectAreaSeries(children) {
 }
 
 function getCurveFn(curve) {
-  if (curve === 'linear') return curveLinear;
-  if (curve === 'natural') return curveNatural;
-  if (curve === 'step') return curveStepAfter;
+  if (curve === "linear") return curveLinear;
+  if (curve === "natural") return curveNatural;
+  if (curve === "step") return curveStepAfter;
   return curveMonotoneX;
 }
 
@@ -81,7 +84,7 @@ function AreaCanvas({
 
   const ctxValue = useMemo(
     () => ({
-      kind: 'area',
+      kind: "area",
       data,
       xDataKey,
       width,
@@ -91,12 +94,24 @@ function AreaCanvas({
       innerH,
       series,
       domain,
-      orientation: 'vertical',
+      orientation: "vertical",
       hoveredIdx,
       hoverRatio,
       setHoveredIdx: (idx) => setHoverState({ idx, ratio: null }),
     }),
-    [data, xDataKey, width, height, margin, innerW, innerH, series, domain, hoveredIdx, hoverRatio]
+    [
+      data,
+      xDataKey,
+      width,
+      height,
+      margin,
+      innerW,
+      innerH,
+      series,
+      domain,
+      hoveredIdx,
+      hoverRatio,
+    ],
   );
 
   const handleMouseMove = (e) => {
@@ -111,7 +126,11 @@ function AreaCanvas({
   const svgChildren = [];
   const overlayChildren = [];
   flattenAreaChildren(children).forEach((child) => {
-    if (child.type === ChartTooltip || child.type === ChartBrush || child.props?.isOverlay) {
+    if (
+      child.type === ChartTooltip ||
+      child.type === ChartBrush ||
+      child.props?.isOverlay
+    ) {
       overlayChildren.push(child);
     } else {
       svgChildren.push(child);
@@ -124,13 +143,15 @@ function AreaCanvas({
         className={`relative w-full select-none ${className}`}
         style={{ height }}
         onMouseMove={handleMouseMove}
-        onMouseLeave={() => interactive && setHoverState({ idx: null, ratio: null })}
+        onMouseLeave={() =>
+          interactive && setHoverState({ idx: null, ratio: null })
+        }
       >
         <svg
           width={width}
           height={height}
           viewBox={`0 0 ${width} ${height}`}
-          style={{ overflow: 'visible' }}
+          style={{ overflow: "visible" }}
           role="img"
           aria-label="Interactive trend area chart"
         >
@@ -144,16 +165,22 @@ function AreaCanvas({
 
 export function AreaChart({
   data = [],
-  xDataKey = 'label',
+  xDataKey = "label",
   xDomain,
   margin: partialMargin,
-  aspectRatio = '2.35 / 1',
+  aspectRatio = "2.35 / 1",
   style,
-  className = '',
+  className = "",
   interactive = true,
   children,
 }) {
-  const margin = { top: 18, right: 20, bottom: 28, left: 36, ...(partialMargin || {}) };
+  const margin = {
+    top: 18,
+    right: 20,
+    bottom: 28,
+    left: 36,
+    ...(partialMargin || {}),
+  };
 
   const visibleData = useMemo(() => {
     if (!xDomain || !Array.isArray(xDomain) || data.length <= 2) return data;
@@ -192,8 +219,8 @@ export function AreaChart({
 function parseFadeEdges(fadeEdges) {
   if (!fadeEdges) return { left: 0, right: 0 };
   if (fadeEdges === true) return { left: 15, right: 15 };
-  if (fadeEdges === 'left') return { left: 15, right: 0 };
-  if (fadeEdges === 'right') return { left: 0, right: 15 };
+  if (fadeEdges === "left") return { left: 15, right: 0 };
+  if (fadeEdges === "right") return { left: 0, right: 15 };
   return {
     left: Math.max(0, Math.min(50, Number(fadeEdges.left) || 0)),
     right: Math.max(0, Math.min(50, Number(fadeEdges.right) || 0)),
@@ -202,13 +229,13 @@ function parseFadeEdges(fadeEdges) {
 
 export function Area({
   dataKey,
-  fill = 'var(--chart-line-primary, #2563eb)',
+  fill = "var(--chart-line-primary, #2563eb)",
   stroke,
   fillOpacity = 0.35,
   gradientToOpacity = 0,
   fadeBottom,
   strokeWidth = 2.2,
-  curve = 'monotone',
+  curve = "monotone",
   animate = true,
   animationDuration = 950,
   showLine = true,
@@ -217,10 +244,11 @@ export function Area({
   highlighted = false,
   dimmed = false,
   dashFromIndex,
-  dashArray = '6,4',
+  dashArray = "6,4",
 }) {
-  const uid = useId().replace(/:/g, '');
-  const { data, margin, innerW, innerH, domain, hoveredIdx, hoverRatio } = useCartesianChart();
+  const uid = useId().replace(/:/g, "");
+  const { data, margin, innerW, innerH, domain, hoveredIdx, hoverRatio } =
+    useCartesianChart();
   const lineColor = stroke || fill;
   const spanVal = Math.max(1e-6, domain.max - domain.min);
   const gradId = `area-grad-${uid}`;
@@ -233,28 +261,44 @@ export function Area({
 
   const { solidLineD, dashedLineD, areaD } = useMemo(() => {
     if (data.length === 0) {
-      return { solidLineD: '', dashedLineD: '', areaD: '' };
+      return { solidLineD: "", dashedLineD: "", areaD: "" };
     }
     const pts = data.map((row, idx) => ({
-      x: margin.left + (data.length === 1 ? innerW / 2 : (idx / (data.length - 1)) * innerW),
-      y: margin.top + (1 - ((Number(row?.[dataKey]) || 0) - domain.min) / spanVal) * innerH,
+      x:
+        margin.left +
+        (data.length === 1 ? innerW / 2 : (idx / (data.length - 1)) * innerW),
+      y:
+        margin.top +
+        (1 - ((Number(row?.[dataKey]) || 0) - domain.min) / spanVal) * innerH,
     }));
     const cf = getCurveFn(curve);
-    const lGen = d3Line().x((p) => p.x).y((p) => p.y).curve(cf);
-    const aGen = d3Area().x((p) => p.x).y0(margin.top + innerH).y1((p) => p.y).curve(cf);
+    const lGen = d3Line()
+      .x((p) => p.x)
+      .y((p) => p.y)
+      .curve(cf);
+    const aGen = d3Area()
+      .x((p) => p.x)
+      .y0(margin.top + innerH)
+      .y1((p) => p.y)
+      .curve(cf);
 
     const splitIdx =
-      typeof dashFromIndex === 'number' && dashFromIndex >= 0 && dashFromIndex < pts.length - 1
+      typeof dashFromIndex === "number" &&
+      dashFromIndex >= 0 &&
+      dashFromIndex < pts.length - 1
         ? dashFromIndex
         : null;
 
-    const sD = splitIdx !== null ? lGen(pts.slice(0, splitIdx + 1)) || '' : lGen(pts) || '';
-    const dD = splitIdx !== null ? lGen(pts.slice(splitIdx)) || '' : '';
+    const sD =
+      splitIdx !== null
+        ? lGen(pts.slice(0, splitIdx + 1)) || ""
+        : lGen(pts) || "";
+    const dD = splitIdx !== null ? lGen(pts.slice(splitIdx)) || "" : "";
 
     return {
       solidLineD: sD,
       dashedLineD: dD,
-      areaD: aGen(pts) || '',
+      areaD: aGen(pts) || "",
     };
   }, [
     data,
@@ -280,19 +324,19 @@ export function Area({
       : null;
 
   const fadeStopPct =
-    typeof fadeBottom === 'number'
+    typeof fadeBottom === "number"
       ? `${Math.max(5, Math.min(100, fadeBottom))}%`
-      : '100%';
+      : "100%";
 
   return (
     <g
-      className={animate ? 'chart-anim-area' : undefined}
+      className={animate ? "chart-anim-area" : undefined}
       style={{
         opacity: dimmed ? 0.24 : 1,
         animation: animate
           ? `areaReveal ${animationDuration}ms cubic-bezier(0.85, 0, 0.15, 1) both`
           : undefined,
-        transition: 'opacity 0.2s ease',
+        transition: "opacity 0.2s ease",
       }}
     >
       <defs>
@@ -304,10 +348,24 @@ export function Area({
           x2={0}
           y2={margin.top + innerH}
         >
-          <stop offset="0%" stopColor={fill} stopOpacity={highlighted ? Math.min(0.55, fillOpacity + 0.12) : fillOpacity} />
-          <stop offset={fadeStopPct} stopColor={fill} stopOpacity={gradientToOpacity} />
-          {typeof fadeBottom === 'number' && fadeBottom < 100 && (
-            <stop offset="100%" stopColor={fill} stopOpacity={gradientToOpacity} />
+          <stop
+            offset="0%"
+            stopColor={fill}
+            stopOpacity={
+              highlighted ? Math.min(0.55, fillOpacity + 0.12) : fillOpacity
+            }
+          />
+          <stop
+            offset={fadeStopPct}
+            stopColor={fill}
+            stopOpacity={gradientToOpacity}
+          />
+          {typeof fadeBottom === "number" && fadeBottom < 100 && (
+            <stop
+              offset="100%"
+              stopColor={fill}
+              stopOpacity={gradientToOpacity}
+            />
           )}
         </linearGradient>
 
@@ -321,12 +379,30 @@ export function Area({
               x2={margin.left + innerW}
               y2={0}
             >
-              <stop offset="0%" stopColor="#ffffff" stopOpacity={edgePct.left > 0 ? 0.08 : 1} />
-              {edgePct.left > 0 && <stop offset={`${edgePct.left}%`} stopColor="#ffffff" stopOpacity="1" />}
-              {edgePct.right > 0 && (
-                <stop offset={`${100 - edgePct.right}%`} stopColor="#ffffff" stopOpacity="1" />
+              <stop
+                offset="0%"
+                stopColor="#ffffff"
+                stopOpacity={edgePct.left > 0 ? 0.08 : 1}
+              />
+              {edgePct.left > 0 && (
+                <stop
+                  offset={`${edgePct.left}%`}
+                  stopColor="#ffffff"
+                  stopOpacity="1"
+                />
               )}
-              <stop offset="100%" stopColor="#ffffff" stopOpacity={edgePct.right > 0 ? 0.08 : 1} />
+              {edgePct.right > 0 && (
+                <stop
+                  offset={`${100 - edgePct.right}%`}
+                  stopColor="#ffffff"
+                  stopOpacity="1"
+                />
+              )}
+              <stop
+                offset="100%"
+                stopColor="#ffffff"
+                stopOpacity={edgePct.right > 0 ? 0.08 : 1}
+              />
             </linearGradient>
             <mask
               id={maskId}
@@ -365,7 +441,9 @@ export function Area({
       </defs>
 
       <g mask={hasEdgeFade ? `url(#${maskId})` : undefined}>
-        {areaD && fillOpacity > 0 && <path d={areaD} fill={`url(#${gradId})`} />}
+        {areaD && fillOpacity > 0 && (
+          <path d={areaD} fill={`url(#${gradId})`} />
+        )}
         {showLine && solidLineD && (
           <path
             d={solidLineD}
@@ -401,7 +479,8 @@ export function Area({
 }
 
 export function XAxis({ maxLabels = 6, numTicks }) {
-  const { data, xDataKey, margin, innerW, innerH, hoveredIdx } = useCartesianChart();
+  const { data, xDataKey, margin, innerW, innerH, hoveredIdx } =
+    useCartesianChart();
   const count = Math.max(1, data.length);
   const targetLabels = numTicks || maxLabels;
 
@@ -417,19 +496,27 @@ export function XAxis({ maxLabels = 6, numTicks }) {
   return (
     <g>
       {indices.map((idx) => {
-        const x = margin.left + (count === 1 ? innerW / 2 : (idx / (count - 1)) * innerW);
+        const x =
+          margin.left +
+          (count === 1 ? innerW / 2 : (idx / (count - 1)) * innerW);
         const active = hoveredIdx === idx;
         return (
           <text
             key={idx}
             x={x}
             y={margin.top + innerH + 18}
-            textAnchor={idx === 0 ? 'start' : idx === count - 1 ? 'end' : 'middle'}
+            textAnchor={
+              idx === 0 ? "start" : idx === count - 1 ? "end" : "middle"
+            }
             fontSize="11"
             fontWeight={active ? 700 : 500}
-            fill={active ? 'var(--chart-line-primary, #2563eb)' : 'var(--chart-foreground-muted, #64748b)'}
+            fill={
+              active
+                ? "var(--chart-line-primary, #2563eb)"
+                : "var(--chart-foreground-muted, #64748b)"
+            }
           >
-            {String(data[idx]?.[xDataKey] ?? '')}
+            {String(data[idx]?.[xDataKey] ?? "")}
           </text>
         );
       })}
@@ -446,8 +533,12 @@ export function ChartBrush({
 }) {
   const trackRef = useRef(null);
   const maxIdx = Math.max(1, totalCount - 1);
-  const startIdx = selection ? Math.max(0, Math.min(maxIdx - 1, selection.startIdx)) : 0;
-  const endIdx = selection ? Math.max(startIdx + 1, Math.min(maxIdx, selection.endIdx)) : maxIdx;
+  const startIdx = selection
+    ? Math.max(0, Math.min(maxIdx - 1, selection.startIdx))
+    : 0;
+  const endIdx = selection
+    ? Math.max(startIdx + 1, Math.min(maxIdx, selection.endIdx))
+    : maxIdx;
 
   const leftPct = (startIdx / maxIdx) * 100;
   const rightPct = ((maxIdx - endIdx) / maxIdx) * 100;
@@ -466,37 +557,54 @@ export function ChartBrush({
       const dx = moveEvent.clientX - initX;
       const deltaIdx = Math.round((dx / Math.max(1, rect.width)) * maxIdx);
 
-      if (mode === 'left') {
-        const nextStart = Math.max(0, Math.min(initEnd - 1, initStart + deltaIdx));
+      if (mode === "left") {
+        const nextStart = Math.max(
+          0,
+          Math.min(initEnd - 1, initStart + deltaIdx),
+        );
         onSelectionChange({ startIdx: nextStart, endIdx: initEnd });
-      } else if (mode === 'right') {
-        const nextEnd = Math.max(initStart + 1, Math.min(maxIdx, initEnd + deltaIdx));
+      } else if (mode === "right") {
+        const nextEnd = Math.max(
+          initStart + 1,
+          Math.min(maxIdx, initEnd + deltaIdx),
+        );
         onSelectionChange({ startIdx: initStart, endIdx: nextEnd });
       } else {
         const span = initEnd - initStart;
-        const shiftedStart = Math.max(0, Math.min(maxIdx - span, initStart + deltaIdx));
-        onSelectionChange({ startIdx: shiftedStart, endIdx: shiftedStart + span });
+        const shiftedStart = Math.max(
+          0,
+          Math.min(maxIdx - span, initStart + deltaIdx),
+        );
+        onSelectionChange({
+          startIdx: shiftedStart,
+          endIdx: shiftedStart + span,
+        });
       }
     };
 
     const onUp = () => {
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
     };
 
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp);
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
   };
 
   return (
-    <div ref={trackRef} className="pointer-events-auto absolute inset-0 select-none">
+    <div
+      ref={trackRef}
+      className="pointer-events-auto absolute inset-0 select-none"
+    >
       {/* Left dimmed overlay */}
       <div
         className="absolute inset-y-0 left-0 bg-slate-200/55 dark:bg-slate-950/60"
         style={{
           width: `${leftPct}%`,
           backdropFilter: blurPx ? `blur(${blurPx}px)` : undefined,
-          maskImage: fadeOuterEdges ? 'linear-gradient(90deg, transparent, black 18px)' : undefined,
+          maskImage: fadeOuterEdges
+            ? "linear-gradient(90deg, transparent, black 18px)"
+            : undefined,
         }}
       />
       {/* Right dimmed overlay */}
@@ -505,13 +613,15 @@ export function ChartBrush({
         style={{
           width: `${rightPct}%`,
           backdropFilter: blurPx ? `blur(${blurPx}px)` : undefined,
-          maskImage: fadeOuterEdges ? 'linear-gradient(270deg, transparent, black 18px)' : undefined,
+          maskImage: fadeOuterEdges
+            ? "linear-gradient(270deg, transparent, black 18px)"
+            : undefined,
         }}
       />
 
       {/* Selected active window */}
       <div
-        onPointerDown={(e) => beginDrag('pan', e)}
+        onPointerDown={(e) => beginDrag("pan", e)}
         className="absolute inset-y-0 border-x-2 border-y border-[var(--chart-line-primary,#2563eb)] bg-blue-500/[0.06] cursor-grab active:cursor-grabbing"
         style={{
           left: `${leftPct}%`,
@@ -520,13 +630,13 @@ export function ChartBrush({
       >
         <button
           type="button"
-          onPointerDown={(e) => beginDrag('left', e)}
+          onPointerDown={(e) => beginDrag("left", e)}
           aria-label="Drag left brush handle"
           className="absolute top-1/2 -left-1.5 h-6 w-3 -translate-y-1/2 rounded-sm border border-[var(--chart-brush-border,#cbd5e1)] bg-white shadow-xs hover:bg-blue-50 dark:bg-slate-800 cursor-ew-resize"
         />
         <button
           type="button"
-          onPointerDown={(e) => beginDrag('right', e)}
+          onPointerDown={(e) => beginDrag("right", e)}
           aria-label="Drag right brush handle"
           className="absolute top-1/2 -right-1.5 h-6 w-3 -translate-y-1/2 rounded-sm border border-[var(--chart-brush-border,#cbd5e1)] bg-white shadow-xs hover:bg-blue-50 dark:bg-slate-800 cursor-ew-resize"
         />
@@ -543,11 +653,13 @@ export function ChartBrushLayout({
   initialWindowCount,
   brushStrip,
   children,
-  className = '',
+  className = "",
 }) {
   const maxIdx = Math.max(1, data.length - 1);
   const [selection, setSelection] = useState(() => ({
-    startIdx: initialWindowCount ? Math.max(0, maxIdx - (initialWindowCount - 1)) : 0,
+    startIdx: initialWindowCount
+      ? Math.max(0, maxIdx - (initialWindowCount - 1))
+      : 0,
     endIdx: maxIdx,
   }));
 
@@ -556,11 +668,13 @@ export function ChartBrushLayout({
       startIdx: Math.max(0, Math.min(maxIdx - 1, selection.startIdx)),
       endIdx: Math.max(1, Math.min(maxIdx, selection.endIdx)),
     }),
-    [selection, maxIdx]
+    [selection, maxIdx],
   );
 
   const layout = {
-    xDomain: enabled ? [clampedSelection.startIdx, clampedSelection.endIdx] : undefined,
+    xDomain: enabled
+      ? [clampedSelection.startIdx, clampedSelection.endIdx]
+      : undefined,
     brushSelection: clampedSelection,
     onBrushSelectionChange: setSelection,
     totalCount: data.length,

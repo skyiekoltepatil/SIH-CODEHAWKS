@@ -1,8 +1,8 @@
-import React from 'react';
-import { Group } from '@visx/group';
-import { Pie } from '@visx/shape';
-import { ParentSize } from '@visx/responsive';
-import { PieChartProvider } from './PieChartContext';
+import React from "react";
+import { Group } from "@visx/group";
+import { Pie } from "@visx/shape";
+import { ParentSize } from "@visx/responsive";
+import { PieChartProvider } from "./PieChartContext";
 
 export function PieChart({
   data,
@@ -13,7 +13,7 @@ export function PieChart({
   startAngle = -Math.PI / 2,
   endAngle = (3 * Math.PI) / 2,
   children,
-  className = '',
+  className = "",
 }) {
   const renderChart = ({ width, height }) => {
     const dimension = size || Math.min(width, height);
@@ -23,12 +23,24 @@ export function PieChart({
     const centerY = dimension / 2;
     const centerX = dimension / 2;
 
-    const calculatedInnerRadius = innerRadius > 0 ? (innerRadius / 100) * radius : 0;
+    const calculatedInnerRadius =
+      innerRadius > 0 ? (innerRadius / 100) * radius : 0;
 
     return (
-      <PieChartProvider data={data} innerRadius={calculatedInnerRadius} outerRadius={radius}>
-        <div className={`relative ${className}`} style={{ width: dimension, height: dimension }}>
-          <svg width={dimension} height={dimension} style={{ overflow: 'visible' }}>
+      <PieChartProvider
+        data={data}
+        innerRadius={calculatedInnerRadius}
+        outerRadius={radius}
+      >
+        <div
+          className={`relative ${className}`}
+          style={{ width: dimension, height: dimension }}
+        >
+          <svg
+            width={dimension}
+            height={dimension}
+            style={{ overflow: "visible" }}
+          >
             <Group top={centerY} left={centerX}>
               <Pie
                 data={data}
@@ -44,8 +56,14 @@ export function PieChart({
                   <g>
                     {React.Children.map(children, (child) => {
                       // Check for index prop to identify PieSlice robustly across Fast Refresh boundaries
-                      if (React.isValidElement(child) && child.props.index !== undefined) {
-                        return React.cloneElement(child, { arcs: pie.arcs, path: pie.path });
+                      if (
+                        React.isValidElement(child) &&
+                        child.props.index !== undefined
+                      ) {
+                        return React.cloneElement(child, {
+                          arcs: pie.arcs,
+                          path: pie.path,
+                        });
                       }
                       return null;
                     })}
@@ -56,7 +74,10 @@ export function PieChart({
           </svg>
           {React.Children.map(children, (child) => {
             // If it doesn't have an index prop, it's the PieCenter
-            if (React.isValidElement(child) && child.props.index === undefined) {
+            if (
+              React.isValidElement(child) &&
+              child.props.index === undefined
+            ) {
               return child;
             }
             return null;
@@ -71,7 +92,7 @@ export function PieChart({
   }
 
   return (
-    <div style={{ width: '100%', height: '100%' }}>
+    <div style={{ width: "100%", height: "100%" }}>
       <ParentSize>{renderChart}</ParentSize>
     </div>
   );

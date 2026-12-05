@@ -1,19 +1,25 @@
-import { createContext, useCallback, useContext, useMemo, useState } from 'react';
-import { ParentSize } from '@visx/responsive';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useMemo,
+  useState,
+} from "react";
+import { ParentSize } from "@visx/responsive";
 
 const RadarContext = createContext(null);
 
 export const defaultRadarColors = [
-  'var(--chart-1, #2563eb)',
-  'var(--chart-2, #10b981)',
-  'var(--chart-3, #f59e0b)',
-  'var(--chart-4, #8b5cf6)',
-  'var(--chart-5, #ef4444)',
+  "var(--chart-1, #2563eb)",
+  "var(--chart-2, #10b981)",
+  "var(--chart-3, #f59e0b)",
+  "var(--chart-4, #8b5cf6)",
+  "var(--chart-5, #ef4444)",
 ];
 
 export function useRadar() {
   const ctx = useContext(RadarContext);
-  if (!ctx) throw new Error('useRadar must be used inside RadarChart');
+  if (!ctx) throw new Error("useRadar must be used inside RadarChart");
   return ctx;
 }
 
@@ -46,7 +52,7 @@ function RadarCanvas({
         angle,
       };
     },
-    [angleSlice, cx, cy, radius]
+    [angleSlice, cx, cy, radius],
   );
 
   const value = useMemo(
@@ -81,7 +87,7 @@ function RadarCanvas({
       hoveredMetricKey,
       setHoveredMetricKey,
       getPointPosition,
-    ]
+    ],
   );
 
   const activeMetric = hoveredMetricKey
@@ -92,13 +98,13 @@ function RadarCanvas({
     <RadarContext.Provider value={value}>
       <div
         className={`relative flex items-center justify-center select-none ${className}`}
-        style={{ width: dimension, height: dimension, margin: '0 auto' }}
+        style={{ width: dimension, height: dimension, margin: "0 auto" }}
       >
         <svg
           width={dimension}
           height={dimension}
           viewBox={`0 0 ${dimension} ${dimension}`}
-          style={{ overflow: 'visible' }}
+          style={{ overflow: "visible" }}
           role="img"
           aria-label="Multi-series performance radar chart"
         >
@@ -107,13 +113,22 @@ function RadarCanvas({
 
         {activeMetric && (
           <div className="pointer-events-none absolute top-1 left-1/2 -translate-x-1/2 rounded-xl border border-slate-200/90 bg-white/95 px-3 py-1.5 text-[11.5px] shadow-md backdrop-blur-sm dark:border-white/15 dark:bg-[#0f172a]/95">
-            <p className="font-bold text-slate-900 dark:text-white">{activeMetric.label}</p>
+            <p className="font-bold text-slate-900 dark:text-white">
+              {activeMetric.label}
+            </p>
             <div className="mt-0.5 flex flex-wrap gap-2.5">
               {data.map((s, idx) => (
-                <span key={s.label} className="inline-flex items-center gap-1 font-mono font-semibold">
+                <span
+                  key={s.label}
+                  className="inline-flex items-center gap-1 font-mono font-semibold"
+                >
                   <span
                     className="h-2 w-2 rounded-full"
-                    style={{ backgroundColor: s.color || defaultRadarColors[idx % defaultRadarColors.length] }}
+                    style={{
+                      backgroundColor:
+                        s.color ||
+                        defaultRadarColors[idx % defaultRadarColors.length],
+                    }}
                   />
                   {s.label}: {s.values?.[activeMetric.key] ?? 0}%
                 </span>
@@ -136,18 +151,19 @@ export function RadarChart({
   hoveredIndex: controlledHover,
   onHoverChange,
   children,
-  className = '',
+  className = "",
 }) {
   const [internalHover, setInternalHover] = useState(null);
   const [hoveredMetricKey, setHoveredMetricKey] = useState(null);
 
-  const hoveredIndex = controlledHover !== undefined ? controlledHover : internalHover;
+  const hoveredIndex =
+    controlledHover !== undefined ? controlledHover : internalHover;
   const setHoveredIndex = useCallback(
     (idx) => {
       if (controlledHover === undefined) setInternalHover(idx);
       if (onHoverChange) onHoverChange(idx);
     },
-    [controlledHover, onHoverChange]
+    [controlledHover, onHoverChange],
   );
 
   if (size) {
@@ -174,7 +190,10 @@ export function RadarChart({
     <div className="h-full w-full min-h-[260px]">
       <ParentSize>
         {({ width, height }) => {
-          const dim = Math.max(220, Math.min(width || 300, height > 120 ? height : 300));
+          const dim = Math.max(
+            220,
+            Math.min(width || 300, height > 120 ? height : 300),
+          );
           return (
             <RadarCanvas
               data={data}
@@ -198,7 +217,7 @@ export function RadarChart({
   );
 }
 
-export function RadarGrid({ showLabels = true, className = '' }) {
+export function RadarGrid({ showLabels = true, className = "" }) {
   const { cx, cy, radius, levels, metrics, angleSlice } = useRadar();
 
   const levelSteps = Array.from({ length: levels }, (_, i) => i + 1);
@@ -212,7 +231,7 @@ export function RadarGrid({ showLabels = true, className = '' }) {
             const a = angleSlice * idx - Math.PI / 2;
             return `${cx + Math.cos(a) * r},${cy + Math.sin(a) * r}`;
           })
-          .join(' ');
+          .join(" ");
         const val = Math.round((lvl / levels) * 100);
         return (
           <g key={lvl}>
@@ -243,7 +262,7 @@ export function RadarGrid({ showLabels = true, className = '' }) {
   );
 }
 
-export function RadarAxis({ className = '' }) {
+export function RadarAxis({ className = "" }) {
   const { cx, cy, radius, metrics, angleSlice } = useRadar();
 
   return (
@@ -268,8 +287,21 @@ export function RadarAxis({ className = '' }) {
   );
 }
 
-export function RadarLabels({ offset = 24, fontSize = 11.5, interactive = true, className = '' }) {
-  const { cx, cy, radius, metrics, angleSlice, hoveredMetricKey, setHoveredMetricKey } = useRadar();
+export function RadarLabels({
+  offset = 24,
+  fontSize = 11.5,
+  interactive = true,
+  className = "",
+}) {
+  const {
+    cx,
+    cy,
+    radius,
+    metrics,
+    angleSlice,
+    hoveredMetricKey,
+    setHoveredMetricKey,
+  } = useRadar();
 
   return (
     <g className={className}>
@@ -278,7 +310,8 @@ export function RadarLabels({ offset = 24, fontSize = 11.5, interactive = true, 
         const x = cx + Math.cos(a) * (radius + offset);
         const y = cy + Math.sin(a) * (radius + offset);
         const cos = Math.cos(a);
-        const anchor = Math.abs(cos) < 0.2 ? 'middle' : cos > 0 ? 'start' : 'end';
+        const anchor =
+          Math.abs(cos) < 0.2 ? "middle" : cos > 0 ? "start" : "end";
         const isHovered = hoveredMetricKey === m.key;
 
         return (
@@ -290,9 +323,11 @@ export function RadarLabels({ offset = 24, fontSize = 11.5, interactive = true, 
             dominantBaseline="central"
             fontSize={fontSize}
             fontWeight={isHovered ? 700 : 600}
-            fill={isHovered ? 'var(--chart-line-primary, #2563eb)' : 'currentColor'}
-            className={`${isHovered ? '' : 'text-slate-600 dark:text-slate-400'} ${
-              interactive ? 'cursor-pointer transition-colors' : ''
+            fill={
+              isHovered ? "var(--chart-line-primary, #2563eb)" : "currentColor"
+            }
+            className={`${isHovered ? "" : "text-slate-600 dark:text-slate-400"} ${
+              interactive ? "cursor-pointer transition-colors" : ""
             }`}
             onMouseEnter={() => interactive && setHoveredMetricKey(m.key)}
             onMouseLeave={() => interactive && setHoveredMetricKey(null)}
@@ -310,7 +345,7 @@ export function RadarArea({
   color,
   showPoints = true,
   showGlow = true,
-  className = '',
+  className = "",
 }) {
   const {
     data,
@@ -327,14 +362,17 @@ export function RadarArea({
   const item = data[index];
   if (!item) return null;
 
-  const seriesColor = color || item.color || defaultRadarColors[index % defaultRadarColors.length];
+  const seriesColor =
+    color ||
+    item.color ||
+    defaultRadarColors[index % defaultRadarColors.length];
   const pts = metrics.map((m, idx) => ({
     metric: m,
     value: item.values?.[m.key] ?? 0,
     ...getPointPosition(idx, item.values?.[m.key] ?? 0),
   }));
 
-  const polyPoints = pts.map((p) => `${p.x},${p.y}`).join(' ');
+  const polyPoints = pts.map((p) => `${p.x},${p.y}`).join(" ");
   const isHovered = hoveredIndex === index;
   const isDimmed = hoveredIndex !== null && hoveredIndex !== index;
 
@@ -344,11 +382,13 @@ export function RadarArea({
       onMouseEnter={() => setHoveredIndex(index)}
       onMouseLeave={() => setHoveredIndex(null)}
       style={{
-        cursor: 'pointer',
+        cursor: "pointer",
         opacity: isDimmed ? 0.25 : 1,
         transformOrigin: `${cx}px ${cy}px`,
-        animation: animate ? `radarReveal 0.55s cubic-bezier(0.22, 1, 0.36, 1) ${index * 90}ms both` : undefined,
-        transition: 'opacity 0.2s ease',
+        animation: animate
+          ? `radarReveal 0.55s cubic-bezier(0.22, 1, 0.36, 1) ${index * 90}ms both`
+          : undefined,
+        transition: "opacity 0.2s ease",
       }}
     >
       <polygon
@@ -359,8 +399,11 @@ export function RadarArea({
         strokeWidth={isHovered ? 2.6 : 2.1}
         strokeLinejoin="round"
         style={{
-          filter: isHovered && showGlow ? `drop-shadow(0 0 8px ${seriesColor})` : undefined,
-          transition: 'fill-opacity 0.2s ease, stroke-width 0.2s ease',
+          filter:
+            isHovered && showGlow
+              ? `drop-shadow(0 0 8px ${seriesColor})`
+              : undefined,
+          transition: "fill-opacity 0.2s ease, stroke-width 0.2s ease",
         }}
       />
 

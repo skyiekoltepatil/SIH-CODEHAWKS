@@ -1,6 +1,6 @@
-import { useEffect, useId, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Check } from 'lucide-react';
+import { useEffect, useId, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import { Check } from "lucide-react";
 
 /**
  * Renders Google reCAPTCHA v2 ("I'm not a robot") when VITE_RECAPTCHA_V2_SITE_KEY
@@ -8,41 +8,45 @@ import { Check } from 'lucide-react';
  * alongside an invisible honeypot field to block automated login/signup bots.
  */
 export default function RecaptchaWidget({
-  action = 'login',
+  action = "login",
   onToken,
-  honeypotValue = '',
+  honeypotValue = "",
   onHoneypotChange,
   resetKey = 0,
 }) {
-  const siteKey = String(import.meta.env.VITE_RECAPTCHA_V2_SITE_KEY || '').trim();
+  const siteKey = String(
+    import.meta.env.VITE_RECAPTCHA_V2_SITE_KEY || "",
+  ).trim();
   const checkboxId = useId();
   const containerRef = useRef(null);
   const widgetIdRef = useRef(null);
   const [widgetError, setWidgetError] = useState(false);
-  const [localState, setLocalState] = useState('idle'); // 'idle' | 'verifying' | 'verified'
+  const [localState, setLocalState] = useState("idle"); // 'idle' | 'verifying' | 'verified'
 
   // Mount Google reCAPTCHA v2 explicit widget when siteKey is configured
   useEffect(() => {
-    if (!siteKey || typeof window === 'undefined' || !containerRef.current) return undefined;
+    const containerEl = containerRef.current;
+    if (!siteKey || typeof window === "undefined" || !containerEl)
+      return undefined;
     let active = true;
 
     const renderWidget = () => {
-      if (!active || !window.grecaptcha?.render || !containerRef.current) return;
+      if (!active || !window.grecaptcha?.render || !containerEl) return;
       if (widgetIdRef.current !== null) return;
       try {
-        containerRef.current.innerHTML = '';
+        containerEl.innerHTML = "";
         setWidgetError(false);
-        widgetIdRef.current = window.grecaptcha.render(containerRef.current, {
+        widgetIdRef.current = window.grecaptcha.render(containerEl, {
           sitekey: siteKey,
-          theme: 'light',
+          theme: "light",
           callback: (token) => {
             setWidgetError(false);
             onToken?.(token);
           },
-          'expired-callback': () => onToken?.(''),
-          'error-callback': () => {
+          "expired-callback": () => onToken?.(""),
+          "error-callback": () => {
             setWidgetError(true);
-            onToken?.('');
+            onToken?.("");
           },
         });
       } catch {
@@ -54,13 +58,16 @@ export default function RecaptchaWidget({
       renderWidget();
     } else {
       window.__praamanOnRecaptchaLoad = renderWidget;
-      const existing = document.querySelector('script[data-praaman-recaptcha="1"]');
+      const existing = document.querySelector(
+        'script[data-praaman-recaptcha="1"]',
+      );
       if (!existing) {
-        const s = document.createElement('script');
-        s.src = 'https://www.google.com/recaptcha/api.js?onload=__praamanOnRecaptchaLoad&render=explicit';
+        const s = document.createElement("script");
+        s.src =
+          "https://www.google.com/recaptcha/api.js?onload=__praamanOnRecaptchaLoad&render=explicit";
         s.async = true;
         s.defer = true;
-        s.dataset.praamanRecaptcha = '1';
+        s.dataset.praamanRecaptcha = "1";
         s.onerror = () => setWidgetError(true);
         document.head.appendChild(s);
       }
@@ -74,8 +81,8 @@ export default function RecaptchaWidget({
         } catch {}
         widgetIdRef.current = null;
       }
-      if (containerRef.current) {
-        containerRef.current.innerHTML = '';
+      if (containerEl) {
+        containerEl.innerHTML = "";
       }
     };
   }, [siteKey, onToken]);
@@ -88,32 +95,32 @@ export default function RecaptchaWidget({
         window.grecaptcha.reset(widgetIdRef.current);
       } catch {}
     } else {
-      setLocalState('idle');
+      setLocalState("idle");
     }
-    onToken?.('');
+    onToken?.("");
   }, [resetKey, siteKey, onToken]);
 
   const handleCheckboxChange = (e) => {
     const checked = e.target.checked;
     if (!checked) {
-      setLocalState('idle');
-      onToken?.('');
+      setLocalState("idle");
+      onToken?.("");
       return;
     }
     // Require a browser-trusted interaction event
     if (e.nativeEvent && e.nativeEvent.isTrusted === false) {
-      setLocalState('idle');
-      onToken?.('');
+      setLocalState("idle");
+      onToken?.("");
       return;
     }
 
-    setLocalState('verifying');
+    setLocalState("verifying");
     setTimeout(() => {
       const nonce =
-        typeof crypto !== 'undefined' && crypto.randomUUID
+        typeof crypto !== "undefined" && crypto.randomUUID
           ? crypto.randomUUID()
           : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-      setLocalState('verified');
+      setLocalState("verified");
       onToken?.(`local-human-${nonce}`);
     }, 320);
   };
@@ -139,7 +146,8 @@ export default function RecaptchaWidget({
           <div ref={containerRef} />
           {widgetError && (
             <p className="mt-1 text-[11.5px] text-amber-600 dark:text-amber-400">
-              reCAPTCHA failed to load. Check network or browser extensions and refresh.
+              reCAPTCHA failed to load. Check network or browser extensions and
+              refresh.
             </p>
           )}
         </div>
@@ -153,18 +161,18 @@ export default function RecaptchaWidget({
               <input
                 id={checkboxId}
                 type="checkbox"
-                checked={localState === 'verified'}
-                disabled={localState === 'verifying'}
+                checked={localState === "verified"}
+                disabled={localState === "verifying"}
                 onChange={handleCheckboxChange}
                 className="peer sr-only"
               />
-              {localState === 'idle' && (
+              {localState === "idle" && (
                 <span className="h-[26px] w-[26px] rounded-[2px] border-2 border-[#c1c1c1] bg-white transition-colors hover:border-[#b2b2b2] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[#1a73e8] dark:border-slate-500 dark:bg-[#0f1624]" />
               )}
-              {localState === 'verifying' && (
+              {localState === "verifying" && (
                 <span className="h-[24px] w-[24px] animate-spin rounded-full border-[3px] border-[#4d90fe] border-t-transparent" />
               )}
-              {localState === 'verified' && (
+              {localState === "verified" && (
                 <span className="flex h-[26px] w-[26px] items-center justify-center rounded-[2px] text-[#009e55] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[#1a73e8]">
                   <Check className="h-6 w-6 stroke-[3]" />
                 </span>
@@ -176,7 +184,12 @@ export default function RecaptchaWidget({
           </label>
 
           <div className="flex shrink-0 flex-col items-center pl-2 text-center">
-            <svg viewBox="0 0 36 36" className="h-8 w-8" fill="none" aria-hidden="true">
+            <svg
+              viewBox="0 0 36 36"
+              className="h-8 w-8"
+              fill="none"
+              aria-hidden="true"
+            >
               <path
                 d="M18 5a13 13 0 0 1 11.4 6.7l2.1-2.1v8.2h-8.2l3.1-3.1A8.8 8.8 0 0 0 18 9.2c-1.8 0-3.5.5-5 1.5l-3.1-3.1A12.9 12.9 0 0 1 18 5Z"
                 fill="#1c3aa9"

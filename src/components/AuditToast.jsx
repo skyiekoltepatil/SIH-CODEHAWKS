@@ -1,49 +1,50 @@
-import { useState, useEffect, useRef, useContext, useCallback } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
-import { AuthContext } from '../context/AuthContext';
-import { db } from '../firebase';
-import { collection, onSnapshot } from 'firebase/firestore';
+import { useState, useEffect, useRef, useContext, useCallback } from "react";
+import { useNavigate, useLocation } from "react-router-dom";
+import { AuthContext } from "../context/AuthContext";
+import { db } from "../firebase";
+import { collection, onSnapshot } from "firebase/firestore";
 
 const EVENT_META = {
-  'consent-granted': {
-    label: 'Consent Granted',
-    icon: 'fa-circle-check',
-    variant: 'audit-toast-green',
+  "consent-granted": {
+    label: "Consent Granted",
+    icon: "fa-circle-check",
+    variant: "audit-toast-green",
   },
-  'consent-revoked': {
-    label: 'Consent Revoked',
-    icon: 'fa-ban',
-    variant: 'audit-toast-red',
+  "consent-revoked": {
+    label: "Consent Revoked",
+    icon: "fa-ban",
+    variant: "audit-toast-red",
   },
-  'profile-submitted': {
-    label: 'Profile Submitted',
-    icon: 'fa-id-badge',
-    variant: 'audit-toast-blue',
+  "profile-submitted": {
+    label: "Profile Submitted",
+    icon: "fa-id-badge",
+    variant: "audit-toast-blue",
   },
-  'otp-verified': {
-    label: 'OTP Verified',
-    icon: 'fa-shield-halved',
-    variant: 'audit-toast-teal',
+  "otp-verified": {
+    label: "OTP Verified",
+    icon: "fa-shield-halved",
+    variant: "audit-toast-teal",
   },
-  'document-uploaded': {
-    label: 'Document Uploaded',
-    icon: 'fa-file-arrow-up',
-    variant: 'audit-toast-violet',
+  "document-uploaded": {
+    label: "Document Uploaded",
+    icon: "fa-file-arrow-up",
+    variant: "audit-toast-violet",
   },
-  'draft-saved': {
-    label: 'Draft Saved',
-    icon: 'fa-floppy-disk',
-    variant: 'audit-toast-amber',
+  "draft-saved": {
+    label: "Draft Saved",
+    icon: "fa-floppy-disk",
+    variant: "audit-toast-amber",
   },
 };
 
 const TOAST_LIFETIME_MS = 3000;
 
-const metaFor = (type) => EVENT_META[type] || {
-  label: 'Data Access Event',
-  icon: 'fa-clock-rotate-left',
-  variant: 'audit-toast-gray',
-};
+const metaFor = (type) =>
+  EVENT_META[type] || {
+    label: "Data Access Event",
+    icon: "fa-clock-rotate-left",
+    variant: "audit-toast-gray",
+  };
 
 /**
  * Global listener that shows a toast whenever a new audit event is written to
@@ -70,7 +71,7 @@ export default function AuditToast() {
     }
 
     const unsubscribe = onSnapshot(
-      collection(db, 'users', user.uid, 'dataAccessHistory'),
+      collection(db, "users", user.uid, "dataAccessHistory"),
       (snap) => {
         // The first snapshot replays the entire history — never toast those.
         if (!initialLoadDoneRef.current) {
@@ -80,13 +81,14 @@ export default function AuditToast() {
 
         const added = [];
         snap.docChanges().forEach((change) => {
-          if (change.type === 'added') {
+          if (change.type === "added") {
             const data = change.doc.data();
-            if (data.type === 'draft-saved') return;
+            if (data.type === "draft-saved") return;
 
             // Only show toast if the event is very recent (within 10 seconds)
             // or if it is a pending local write (createdAt is null)
-            const isRecent = !data.createdAt || (Date.now() - data.createdAt.toMillis() < 10000);
+            const isRecent =
+              !data.createdAt || Date.now() - data.createdAt.toMillis() < 10000;
             if (isRecent) {
               added.push(change.doc.id);
             }
@@ -98,7 +100,7 @@ export default function AuditToast() {
           const next = [...prev];
           added.forEach((id) => {
             if (next.some((t) => t.id === id)) return;
-            next.push({ id, type: 'pending', department: '', status: '' });
+            next.push({ id, type: "pending", department: "", status: "" });
           });
           return next.slice(-5);
         });
@@ -110,8 +112,8 @@ export default function AuditToast() {
             ? {
                 id: d.id,
                 type: d.data().type,
-                department: d.data().department || 'System',
-                status: d.data().status || '',
+                department: d.data().department || "System",
+                status: d.data().status || "",
               }
             : null;
         };
@@ -130,7 +132,7 @@ export default function AuditToast() {
           timersRef.current.add(timer);
         });
       },
-      (err) => console.error('AuditToast listener error:', err)
+      (err) => console.error("AuditToast listener error:", err),
     );
 
     // Capture the timer set for cleanup (the ref itself is only mutated, never reassigned)
@@ -143,7 +145,7 @@ export default function AuditToast() {
   }, [user, dismiss]);
 
   // No toasts while logged out or while viewing the audit log page itself
-  if (!user || location.pathname === '/dashboard/audit-log') return null;
+  if (!user || location.pathname === "/dashboard/audit-log") return null;
 
   return (
     <div className="audit-toast-container" aria-live="polite">
@@ -156,7 +158,7 @@ export default function AuditToast() {
             className={`audit-toast ${meta.variant}`}
             onClick={() => {
               dismiss(t.id);
-              navigate('/dashboard/audit-log');
+              navigate("/dashboard/audit-log");
             }}
             title="View Data Access History"
           >
@@ -167,7 +169,7 @@ export default function AuditToast() {
               <strong>{meta.label}</strong>
               <span className="audit-toast-dept">
                 {t.department}
-                {t.status ? ` · ${t.status}` : ''}
+                {t.status ? ` · ${t.status}` : ""}
               </span>
             </span>
             <span
