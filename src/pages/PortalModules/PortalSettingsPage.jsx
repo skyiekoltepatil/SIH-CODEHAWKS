@@ -20,11 +20,6 @@ import {
   LINKED_DEPARTMENTS,
   MIDDLEWARE_SCOPES,
 } from "../../services/middlewareApi";
-import {
-  bootstrapSqlDatabases,
-  checkSqlDatabasesHealth,
-  getSqlApiBaseUrl,
-} from "../../services/cloudflareSqlApi";
 
 const SETTINGS_MENU = [
   "General",
@@ -75,70 +70,6 @@ export default function PortalSettingsPage({ roleLabel = "Admin" }) {
   });
   const [newlyCreatedSecret, setNewlyCreatedSecret] = useState(null);
   const [creatingKey, setCreatingKey] = useState(false);
-  const [sqlStatus, setSqlStatus] = useState(null);
-  const [sqlBusy, setSqlBusy] = useState(false);
-
-  const handleCheckSqlHealth = async () => {
-    setSqlBusy(true);
-    try {
-      const base = getSqlApiBaseUrl();
-      if (!base) {
-        setSqlStatus({
-          configured: false,
-          message:
-            "Set VITE_SQL_API_URL in Vercel / .env to connect live Cloudflare D1.",
-        });
-        notify(
-          "VITE_SQL_API_URL not set yet — ready in wrangler.jsonc",
-          "amber",
-        );
-        return;
-      }
-      const res = await checkSqlDatabasesHealth();
-      setSqlStatus({ configured: true, ...res });
-      notify("Cloudflare D1 SQL Gateway responded cleanly", "emerald");
-    } catch (err) {
-      setSqlStatus({
-        configured: true,
-        error: err?.message || "SQL Gateway unreachable",
-      });
-      notify(err?.message || "Cloudflare D1 health check failed", "rose");
-    } finally {
-      setSqlBusy(false);
-    }
-  };
-
-  const handleBootstrapSql = async () => {
-    if (!isAdmin || sqlBusy) return;
-    setSqlBusy(true);
-    try {
-      const res = await bootstrapSqlDatabases();
-      if (res?.skipped) {
-        notify(
-          "Configure VITE_SQL_API_URL first to connect live Worker.",
-          "amber",
-        );
-      } else {
-        setSqlStatus({
-          configured: true,
-          ok: true,
-          databases: {
-            USERS_DB: { bound: true, profilesCount: res?.counts?.USERS_DB },
-            OFFICERS_DB: {
-              bound: true,
-              officersCount: res?.counts?.OFFICERS_DB,
-            },
-            ADMINS_DB: { bound: true, adminsCount: res?.counts?.ADMINS_DB },
-          },
-        });
-        notify("Cloudflare D1 SQL Admin bootstrap completed", "emerald");
-      }
-    } catch (err) {
-      notify(err?.message || "D1 SQL bootstrap failed", "rose");
-    } finally {
-      setSqlBusy(false);
-    }
-  };
 
   const toggleKeyScope = (scopeId) => {
     setNewKeyForm((prev) => {
@@ -931,13 +862,12 @@ export default function PortalSettingsPage({ roleLabel = "Admin" }) {
                   <div>
                     <p className="flex items-center gap-2 text-[14.5px] font-bold text-slate-900 dark:text-white">
                       <Database className="h-4 w-4 text-blue-600 dark:text-blue-400" />
-                      PRAAMAN Firestore Database Collections
+                      PRAAMAN Docker PostgreSQL Tables
                     </p>
                     <p className="mt-0.5 text-[12px] text-slate-500 dark:text-slate-400">
-                      Structured hierarchy: users/ (profile, applications,
-                      documents, notifications, consents, accessHistory),
-                      admins/, officers/, applications/, auditLogs/,
-                      departments/
+                      PostgreSQL Schema: users, admins, officers, applications,
+                      workflows, audit_logs, department_connectors,
+                      department_api_keys, department_transfers
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-2">
@@ -959,8 +889,8 @@ export default function PortalSettingsPage({ roleLabel = "Admin" }) {
                       >
                         <Database className="h-3.5 w-3.5" />
                         {databaseSyncing
-                          ? "Syncing Firestore…"
-                          : "Initialize & Sync Database"}
+                          ? "Verifying PostgreSQL…"
+                          : "Verify & Sync PostgreSQL"}
                       </button>
                     )}
                   </div>
@@ -1031,96 +961,6 @@ export default function PortalSettingsPage({ roleLabel = "Admin" }) {
                     </div>
                   ))}
                 </div>
-              </div>
-
-              <div className="rounded-2xl border border-orange-200/80 bg-orange-50/40 p-4 dark:border-orange-500/20 dark:bg-orange-950/10">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <p className="flex items-center gap-2 text-[14.5px] font-bold text-slate-900 dark:text-white">
-                      <Database className="h-4 w-4 text-orange-600 dark:text-orange-400" />
-                      Cloudflare D1 Isolated SQL Databases (3 Custom Databases)
-                    </p>
-                    <p className="mt-0.5 text-[12px] text-slate-500 dark:text-slate-400">
-                      Physically separated SQLite/SQL databases:{" "}
-                      <code className="font-mono">praaman-users-db</code>{" "}
-                      (Citizens),{" "}
-                      <code className="font-mono">praaman-officers-db</code>{" "}
-                      (Officers), and{" "}
-                      <code className="font-mono">praaman-admins-db</code>{" "}
-                      (Admins &amp; Security).
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      disabled={sqlBusy}
-                      onClick={handleCheckSqlHealth}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-[12px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-white/15 dark:bg-white/5 dark:text-slate-200 cursor-pointer"
-                    >
-                      <RefreshCw className="h-3.5 w-3.5" /> Check D1 Health
-                    </button>
-                    {isAdmin && (
-                      <button
-                        type="button"
-                        disabled={sqlBusy}
-                        onClick={handleBootstrapSql}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-orange-600 px-3.5 py-1.5 text-[12px] font-semibold text-white hover:bg-orange-500 disabled:opacity-60 cursor-pointer"
-                      >
-                        <Database className="h-3.5 w-3.5" /> Sync Admin SQL Row
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-                  {[
-                    {
-                      binding: "USERS_DB",
-                      name: "praaman-users-db",
-                      tables:
-                        "users_profiles, user_applications, user_documents, user_consents, user_access_history, user_notifications",
-                      count: sqlStatus?.databases?.USERS_DB?.profilesCount,
-                    },
-                    {
-                      binding: "OFFICERS_DB",
-                      name: "praaman-officers-db",
-                      tables:
-                        "officers_accounts, officer_assignments, officer_review_logs, officer_onboarding_requests",
-                      count: sqlStatus?.databases?.OFFICERS_DB?.officersCount,
-                    },
-                    {
-                      binding: "ADMINS_DB",
-                      name: "praaman-admins-db",
-                      tables:
-                        "admins_accounts, departments_registry, middleware_api_keys, middleware_transfers, admin_audit_logs",
-                      count: sqlStatus?.databases?.ADMINS_DB?.adminsCount,
-                    },
-                  ].map((dbItem) => (
-                    <div
-                      key={dbItem.binding}
-                      className="rounded-xl border border-slate-200/80 bg-white p-3 dark:border-white/10 dark:bg-[#0b101d]"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-[12px] font-bold text-slate-800 dark:text-slate-100">
-                          {dbItem.binding}
-                        </span>
-                        <span className="rounded-md bg-orange-50 px-1.5 py-0.5 font-mono text-[11px] font-bold text-orange-700 dark:bg-orange-500/15 dark:text-orange-300">
-                          {dbItem.count !== null && dbItem.count !== undefined
-                            ? `${dbItem.count} rows`
-                            : dbItem.name}
-                        </span>
-                      </div>
-                      <p className="mt-1 text-[11px] leading-snug text-slate-500 dark:text-slate-400">
-                        {dbItem.tables}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-                {sqlStatus?.message && (
-                  <p className="mt-2.5 text-[12px] font-medium text-amber-800 dark:text-amber-300">
-                    {sqlStatus.message}
-                  </p>
-                )}
               </div>
             </div>
           )}
