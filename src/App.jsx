@@ -38,9 +38,9 @@ const Benefits = lazy(() => import("./pages/Dashboard/Benefits"));
 const DataTransfer = lazy(() => import("./pages/Dashboard/DataTransfer"));
 const Notifications = lazy(() => import("./pages/Dashboard/Notifications"));
 const DashboardSchemes = lazy(() => import("./pages/Dashboard/Schemes"));
-const MockSite = lazy(() => import("./pages/Demo/MockSite"));
-const MockSiteSSO = lazy(() => import("./pages/Demo/MockSiteSSO"));
-const MockSiteLookup = lazy(() => import("./pages/Demo/MockSiteLookup"));
+const ExternalMockRedirect = lazy(
+  () => import("./pages/Demo/ExternalMockRedirect"),
+);
 const OfficerShell = lazy(() => import("./pages/Officer/OfficerShell"));
 const OfficerGrievances = lazy(
   () => import("./pages/Officer/OfficerGrievances"),
@@ -366,23 +366,18 @@ function App() {
                       <Route path="faqs" element={<Faq />} />
                     </Route>
 
-                    {/* Mock Sites Demo Routes */}
+                    {/* External Standalone Mock Sites */}
                     <Route
                       path="mock-b"
-                      element={
-                        <MockSite
-                          siteName="Mock Site B"
-                          collectionName="mock_site_b"
-                        />
-                      }
+                      element={<ExternalMockRedirect siteKey="b" />}
                     />
                     <Route
                       path="mock-c"
-                      element={<MockSiteLookup siteName="Mock Site C" />}
+                      element={<ExternalMockRedirect siteKey="c" />}
                     />
                     <Route
                       path="mock-d"
-                      element={<MockSiteSSO siteName="Mock Site D" />}
+                      element={<ExternalMockRedirect siteKey="d" />}
                     />
                   </Route>
                 </Routes>
