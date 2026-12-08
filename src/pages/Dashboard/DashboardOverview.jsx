@@ -1,22 +1,15 @@
 import { useContext, useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { AuthContext } from "../../context/AuthContext";
-import { db } from "../../firebase";
-import {
-  doc,
-  getDoc,
-  setDoc,
-  collection,
-  getDocs,
-  onSnapshot,
-} from "firebase/firestore";
+import backend, { tsToMs } from "../../services/bharatBackend.js";
 import { formatTs } from "../../utils/auditMeta";
 import { PieChart, PieSlice, PieCenter } from "../../components/ui/charts";
-import { uploadDocument } from "../../utils/fileUpload";
+import { uploadProfilePhoto } from "../../utils/fileUpload";
+import { UserAvatar } from "../../utils/userAvatar.jsx";
 import "./DashboardOverview.css";
 
 export default function DashboardOverview() {
-  const { user } = useContext(AuthContext);
+  const { user, updateLocalUser } = useContext(AuthContext);
   const navigate = useNavigate();
   const [selectedFilter, setSelectedFilter] = useState("All");
   const [hoveredFilter, setHoveredFilter] = useState(null);
@@ -42,10 +35,8 @@ export default function DashboardOverview() {
     const fetchProfileData = async () => {
       if (user?.uid) {
         try {
-          const docRef = doc(db, "users", user.uid);
-          const docSnap = await getDoc(docRef);
-          if (docSnap.exists()) {
-            const userData = docSnap.data();
+          const userData = await backend.getUserDoc(user.uid);
+          if (userData) {
 
             let completedFields = 0;
             let totalFields = 0;
@@ -149,20 +140,10 @@ export default function DashboardOverview() {
     const fetchApplications = async () => {
       if (user?.uid) {
         try {
-          const appsRef = collection(db, "users", user.uid, "applications");
-          const querySnapshot = await getDocs(appsRef);
-          const appsData = [];
-          querySnapshot.forEach((docSnap) => {
-            appsData.push({ id: docSnap.id, ...docSnap.data() });
-          });
-
-          // Sort by timestamp if available
-          appsData.sort((a, b) => {
-            const timeA = a.timestamp?.toMillis?.() || 0;
-            const timeB = b.timestamp?.toMillis?.() || 0;
-            return timeB - timeA;
-          });
-
+          const appsData = await backend.listApplications(user.uid);
+          appsData.sort(
+            (a, b) => tsToMs(b.timestamp || b.dateApplied) - tsToMs(a.timestamp || a.dateApplied),
+          );
           setApplications(appsData);
         } catch (error) {
           console.error("Error fetching applications:", error);
@@ -170,20 +151,12 @@ export default function DashboardOverview() {
       }
     };
 
-    // Real-time listener for account audit events (consents, uploads, etc.)
+    // Real-time listener for account audit events from Docker PostgreSQL
     let unsubAudit;
     if (user?.uid) {
-      unsubAudit = onSnapshot(
-        collection(db, "users", user.uid, "dataAccessHistory"),
-        (snap) => {
-          const data = [];
-          snap.forEach((docSnap) =>
-            data.push({ id: docSnap.id, ...docSnap.data() }),
-          );
-          setAuditEvents(data);
-        },
-        (err) => console.error("Error loading audit events:", err),
-      );
+      unsubAudit = backend.subscribeEvents(user.uid, (rows) => {
+        setAuditEvents(rows || []);
+      });
     }
 
     fetchProfileData();
@@ -349,22 +322,19 @@ export default function DashboardOverview() {
 
     setIsUploadingAvatar(true);
     try {
-      const uploaded = await uploadDocument(file);
+      const uploaded = await uploadProfilePhoto(file);
       const newUrl = uploaded.url;
 
-      // Save to Firestore under documents.photo
-      await setDoc(
-        doc(db, "users", user.uid),
-        {
-          documents: { photo: { url: newUrl } },
-        },
-        { merge: true },
-      );
+      await backend.updateUserDoc(user.uid, {
+        documents: { photo: { url: newUrl } },
+        photoURL: newUrl,
+      }).catch(() => {});
 
       setAvatarUrl(newUrl);
+      updateLocalUser?.({ photoURL: newUrl });
     } catch (error) {
       console.error("Error uploading avatar:", error);
-      alert("Failed to upload profile photo.");
+      alert(error?.message || "Failed to upload profile photo.");
     } finally {
       setIsUploadingAvatar(false);
       // Reset input
@@ -412,10 +382,14 @@ export default function DashboardOverview() {
                       style={{ fontSize: "2rem" }}
                     ></i>
                   </div>
-                ) : avatarUrl ? (
-                  <img src={avatarUrl} alt="Profile" />
                 ) : (
-                  <i className="fa-solid fa-user"></i>
+                  <UserAvatar
+                    src={avatarUrl || user?.photoURL}
+                    name={user?.name}
+                    email={user?.email}
+                    alt="Profile"
+                    className="h-full w-full text-[28px]"
+                  />
                 )}
                 {!isUploadingAvatar && (
                   <div className="avatar-overlay">
