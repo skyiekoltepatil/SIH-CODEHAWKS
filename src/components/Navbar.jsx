@@ -1,19 +1,12 @@
 import { useContext, useState, useEffect, useRef } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { AuthContext } from "../context/AuthContext";
-import { db, auth } from "../firebase";
-import {
-  collection,
-  onSnapshot,
-  query,
-  orderBy,
-  writeBatch,
-  doc,
-} from "firebase/firestore";
+import { auth } from "../firebase";
+import backend, { tsToMs } from "../services/bharatBackend.js";
 import praamanIcon from "../assets/Praamanprotallogo.svg";
 import logoTextLight from "../assets/logo-text-light.png";
 import logoTextDark from "../assets/logo-text-dark.png";
-import defaultUserAvatar from "../assets/user.jpg";
+import { UserAvatar, getUserInitials } from "../utils/userAvatar.jsx";
 
 export default function Navbar() {
   const { isLoggedIn, user, role, logout } = useContext(AuthContext);
@@ -27,16 +20,7 @@ export default function Navbar() {
   const dropdownRef = useRef(null);
   const mobileDrawerRef = useRef(null);
 
-  const getInitials = (name) => {
-    if (!name) return "BK";
-    const parts = name.trim().split(/\s+/);
-    if (parts.length >= 2) {
-      return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-    }
-    return name.length > 1
-      ? (name[0] + name[name.length - 1]).toUpperCase()
-      : name.toUpperCase();
-  };
+  const getInitials = (name) => getUserInitials(name, user?.email);
 
   useEffect(() => {
     function handleClickOutside(event) {
@@ -74,63 +58,25 @@ export default function Navbar() {
       return;
     }
 
-    const q = query(
-      collection(db, "users", user.uid, "notifications"),
-      orderBy("timestamp", "desc"),
-    );
-
-    const unsubscribe = onSnapshot(
-      q,
-      (snapshot) => {
-        const notifs = [];
-        let unread = 0;
-        const thirtyDaysAgo = Date.now() - 30 * 24 * 60 * 60 * 1000;
-        const batch = writeBatch(db);
-        let batchHasOps = false;
-
-        snapshot.forEach((docSnap) => {
-          const data = docSnap.data();
-          const timestampMs = data.timestamp?.seconds
-            ? data.timestamp.seconds * 1000
-            : Date.now();
-
-          if (timestampMs < thirtyDaysAgo) {
-            batch.delete(docSnap.ref);
-            batchHasOps = true;
-          } else {
-            notifs.push({ id: docSnap.id, ...data });
-            if (!data.read) unread++;
-          }
-        });
-
-        if (batchHasOps) {
-          batch.commit().catch(console.error);
-        }
-
-        setNotifications(notifs);
-        setUnreadCount(unread);
-      },
-      () => {
-        setNotifications([]);
-        setUnreadCount(0);
-      },
-    );
+    const unsubscribe = backend.subscribeNotifications(user.uid, (rows) => {
+      const thirtyDaysAgo = Date.now() - 30 * 24 * 60 * 60 * 1000;
+      const recent = (rows || []).filter((n) => {
+        const ms = tsToMs(n.timestamp) || Date.now();
+        return ms >= thirtyDaysAgo;
+      });
+      setNotifications(recent);
+      setUnreadCount(recent.filter((n) => !n.read).length);
+    });
 
     return () => unsubscribe();
   }, [user]);
 
   const handleMarkAllRead = async () => {
     if (!user || unreadCount === 0 || !auth.currentUser) return;
-
     try {
-      const batch = writeBatch(db);
-      notifications.forEach((notif) => {
-        if (!notif.read) {
-          const ref = doc(db, "users", user.uid, "notifications", notif.id);
-          batch.update(ref, { read: true });
-        }
-      });
-      await batch.commit();
+      await backend.markAllNotificationsRead();
+      setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+      setUnreadCount(0);
     } catch (error) {
       console.error("Error marking read:", error);
     }
@@ -443,25 +389,13 @@ export default function Navbar() {
                   setIsNotificationOpen(false);
                 }}
               >
-                <div
-                  style={{
-                    width: 34,
-                    height: 34,
-                    borderRadius: "50%",
-                    overflow: "hidden",
-                    flexShrink: 0,
-                  }}
-                >
-                  <img
-                    src={user?.photoURL || defaultUserAvatar}
-                    alt="Profile"
-                    style={{
-                      width: "100%",
-                      height: "100%",
-                      objectFit: "cover",
-                    }}
-                  />
-                </div>
+                <UserAvatar
+                  src={user?.photoURL}
+                  name={user?.name}
+                  email={user?.email}
+                  alt="Profile"
+                  className="h-[34px] w-[34px] text-[13px]"
+                />
                 <span className="hidden sm:inline text-[14px] font-semibold text-[#1f3d73] dark:text-ink-200 pr-1 max-w-[140px] truncate">
                   {!user?.name || user?.name.includes("@")
                     ? user?.email?.split("@")[0] || "User"
