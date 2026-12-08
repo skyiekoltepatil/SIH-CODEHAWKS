@@ -1,109 +1,18 @@
 /**
- * PRAAMAN Zero-Trust Middleware API & Scoped Key Engine
+ * PRAAMAN Interoperability Middleware API Client
  * --------------------------------------------------------------------------
- * Acts as the authenticated middleware broker between Site A (Citizen Vault)
- * and Site B / Linked Departments (Scholarship, Health, Education, Revenue,
- * Utility, PM-KISAN, UIDAI, MahaOnline).
- *
- * Security model:
- * - Keys are generated using crypto.getRandomValues (never Math.random).
- * - Only SHA-256 hashes + masked prefixes are stored at rest.
- * - Verification hashes incoming keys and compares in constant time.
- * - Every Site A -> Site B push or Linked Dept pull enforces the intersection
- *   of (API Key Scopes) ∩ (Citizen DPDP Consented Fields).
+ * Routes scoped API key management, DPDP consent-based exchanges, Site B
+ * push/inbox events, legacy adapters, workflow orchestration, exceptions,
+ * data quality checks, and SLA monitoring through the Docker PostgreSQL API.
  */
 
-import {
-  collection,
-  doc,
-  getDocs,
-  setDoc,
-  deleteDoc,
-} from "firebase/firestore";
-import { auth, db } from "../firebase.js";
+import { auth } from "../firebase.js";
+import { apiFetch, getBackendBaseUrl } from "./dockerApi.js";
 import { sha256Hex, timingSafeHexEqual } from "../utils/secureVault.js";
 
 const KEY_REGISTRY_LS = "praaman_middleware_api_keys_v1";
 const TRANSFER_LOG_LS = "praaman_middleware_transfers_v1";
 const SITE_B_INBOX_LS = "praaman_site_b_inbox_v1";
-
-export const MIDDLEWARE_SCOPES = [
-  { id: "basic", label: "Basic Identity (Name, DOB, Gender)" },
-  { id: "identity", label: "e-KYC Identity (Masked Aadhaar / PAN)" },
-  { id: "address", label: "Verified Residential Address" },
-  { id: "family", label: "Family & Dependents Summary" },
-  { id: "education", label: "Education & Academic Records" },
-  { id: "employment", label: "Employment & Occupation" },
-  { id: "bank", label: "Bank Verification (IFSC & Status Only)" },
-  { id: "documents", label: "Verified Document Metadata" },
-];
-
-export const LINKED_DEPARTMENTS = [
-  {
-    id: "scholarship",
-    code: "NSP-SCH",
-    name: "Scholarship Department",
-    ministry: "Ministry of Education · NSP",
-    endpoint: "/api/middleware/transfer?dept=scholarship",
-    defaultScopes: ["basic", "education", "bank"],
-  },
-  {
-    id: "education",
-    code: "EDU-CERT",
-    name: "Education Department",
-    ministry: "State Higher & Technical Education",
-    endpoint: "/api/middleware/transfer?dept=education",
-    defaultScopes: ["identity", "education"],
-  },
-  {
-    id: "health",
-    code: "MOHFW-AB",
-    name: "Health Department (MoHFW)",
-    ministry: "Ministry of Health & Family Welfare",
-    endpoint: "/api/middleware/transfer?dept=health",
-    defaultScopes: ["basic", "address", "family"],
-  },
-  {
-    id: "revenue",
-    code: "REV-EDIST",
-    name: "Revenue / Income Department",
-    ministry: "State Revenue & e-District",
-    endpoint: "/api/middleware/transfer?dept=revenue",
-    defaultScopes: ["basic", "address", "family", "employment", "bank"],
-  },
-  {
-    id: "utility",
-    code: "UTIL-SUB",
-    name: "Utility Services Board",
-    ministry: "State Power & Civil Utilities",
-    endpoint: "/api/middleware/transfer?dept=utility",
-    defaultScopes: ["basic", "address", "bank"],
-  },
-  {
-    id: "pmkisan",
-    code: "AGRI-PMK",
-    name: "PM-KISAN (Agriculture Ministry)",
-    ministry: "Ministry of Agriculture & Farmers Welfare",
-    endpoint: "/api/middleware/transfer?dept=pmkisan",
-    defaultScopes: ["basic", "identity", "bank"],
-  },
-  {
-    id: "uidai",
-    code: "UIDAI-EKYC",
-    name: "UIDAI (Aadhaar)",
-    ministry: "MeitY Identity Authority",
-    endpoint: "/api/middleware/transfer?dept=uidai",
-    defaultScopes: ["basic", "identity", "address"],
-  },
-  {
-    id: "statedb",
-    code: "MH-DB",
-    name: "State DB (MahaOnline)",
-    ministry: "State e-Governance Hub",
-    endpoint: "/api/middleware/transfer?dept=statedb",
-    defaultScopes: ["basic", "address", "identity"],
-  },
-];
 
 function readJsonLs(key, fallback) {
   try {
@@ -114,19 +23,90 @@ function readJsonLs(key, fallback) {
   }
 }
 
-function writeJsonLs(key, value) {
+function writeJsonLs(key, val) {
   try {
-    localStorage.setItem(key, JSON.stringify(value));
-  } catch (e) {
-    console.warn("LocalStorage write warning:", e);
-  }
+    localStorage.setItem(key, JSON.stringify(val));
+  } catch {}
 }
 
-function generateCryptoHex(byteLen = 16) {
-  const bytes = new Uint8Array(byteLen);
-  crypto.getRandomValues(bytes);
-  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
-}
+export const MIDDLEWARE_SCOPES = [
+  { id: "basic", label: "Basic Identity (Name, DOB, Gender)" },
+  { id: "identity", label: "e-KYC Identity (Masked Aadhaar / PAN)" },
+  { id: "address", label: "Verified Residential Address" },
+  { id: "family", label: "Family & Dependents Summary" },
+  { id: "education", label: "Education & Academic Records" },
+  { id: "employment", label: "Employment & Occupation" },
+  { id: "bank", label: "Bank Verification (IFSC & Status Only)" },
+  { id: "documents", label: "Verified Document Vault & URLs" },
+  { id: "schemes", label: "Schemes & Enrolled Applications" },
+];
+
+export const LINKED_DEPARTMENTS = [
+  {
+    id: "scholarship",
+    code: "NSP-SCH",
+    name: "Scholarship Department",
+    ministry: "Ministry of Education · NSP",
+    endpoint: "/api/middleware/transfer?dept=scholarship",
+    defaultScopes: ["basic", "education", "employment", "bank", "documents", "schemes"],
+  },
+  {
+    id: "education",
+    code: "EDU-CERT",
+    name: "Education Department",
+    ministry: "State Higher & Technical Education",
+    endpoint: "/api/middleware/transfer?dept=education",
+    defaultScopes: ["identity", "education", "employment", "documents", "schemes"],
+  },
+  {
+    id: "health",
+    code: "MOHFW-AB",
+    name: "Health Department (MoHFW)",
+    ministry: "Ministry of Health & Family Welfare",
+    endpoint: "/api/middleware/transfer?dept=health",
+    defaultScopes: ["basic", "address", "family", "documents", "schemes"],
+  },
+  {
+    id: "revenue",
+    code: "REV-EDIST",
+    name: "Revenue / Income Department",
+    ministry: "State Revenue & e-District",
+    endpoint: "/api/middleware/transfer?dept=revenue",
+    defaultScopes: ["basic", "address", "family", "employment", "bank", "documents", "schemes"],
+  },
+  {
+    id: "utility",
+    code: "UTIL-SUB",
+    name: "Utility Services Board",
+    ministry: "State Power & Civil Utilities",
+    endpoint: "/api/middleware/transfer?dept=utility",
+    defaultScopes: ["basic", "address", "bank", "documents", "schemes"],
+  },
+  {
+    id: "pmkisan",
+    code: "AGRI-PMK",
+    name: "PM-KISAN (Agriculture Ministry)",
+    ministry: "Ministry of Agriculture & Farmers Welfare",
+    endpoint: "/api/middleware/transfer?dept=pmkisan",
+    defaultScopes: ["basic", "identity", "bank", "documents", "schemes"],
+  },
+  {
+    id: "uidai",
+    code: "UIDAI-EKYC",
+    name: "UIDAI (Aadhaar)",
+    ministry: "MeitY Identity Authority",
+    endpoint: "/api/middleware/transfer?dept=uidai",
+    defaultScopes: ["basic", "identity", "address", "documents"],
+  },
+  {
+    id: "statedb",
+    code: "MH-DB",
+    name: "State DB (MahaOnline)",
+    ministry: "State e-Governance Hub",
+    endpoint: "/api/middleware/transfer?dept=statedb",
+    defaultScopes: ["basic", "address", "identity", "education", "employment", "documents", "schemes"],
+  },
+];
 
 export function extractScopedCitizenPayload(profile = {}, allowedScopes = []) {
   const scopeSet = new Set(allowedScopes);
@@ -136,13 +116,14 @@ export function extractScopedCitizenPayload(profile = {}, allowedScopes = []) {
   const cp = profile?.citizenProfile || profile || {};
   const basic = cp.basic || profile?.personalDetails || {};
   const identity = cp.identity || profile?.identityDetails || {};
-  const address =
-    cp.address?.current || cp.address || profile?.contactDetails || {};
+  const address = cp.address?.current || cp.address || profile?.contactDetails || {};
   const family = cp.family || profile?.familyDetails || {};
   const education = cp.education || profile?.educationDetails || {};
   const employment = cp.employment || {};
   const bank = cp.bank || profile?.bankDetails || {};
   const docs = cp.documents || profile?.documents || {};
+  const schemes = cp.schemes || profile?.schemes || profile?.applications || [];
+  shared.updatedAt = cp.savedAt || cp.updatedAt || profile?.updatedAt || new Date().toISOString();
 
   const maskTail = (val) => {
     const clean = String(val || "").replace(/\s+/g, "");
@@ -152,17 +133,16 @@ export function extractScopedCitizenPayload(profile = {}, allowedScopes = []) {
 
   if (scopeSet.has("basic")) {
     shared.basic = {
-      fullName:
-        basic.fullName ||
-        `${basic.firstName || ""} ${basic.lastName || ""}`.trim() ||
-        "Citizen",
+      fullName: basic.fullName || `${basic.firstName || ""} ${basic.lastName || ""}`.trim() || "Citizen",
       dob: basic.dob || "—",
       gender: basic.gender || "—",
+      email: basic.email || "",
+      mobile: basic.mobile || "",
       preferredLanguage: basic.preferredLanguage || "English",
+      nationality: basic.nationality || "Indian",
+      domicile: basic.domicile || address.state || "",
     };
-  } else {
-    blocked.push("basic");
-  }
+  } else blocked.push("basic");
 
   if (scopeSet.has("identity")) {
     shared.identity = {
@@ -170,134 +150,105 @@ export function extractScopedCitizenPayload(profile = {}, allowedScopes = []) {
       maskedId: maskTail(identity.docNumber || identity.aadhaarNumber),
       eKycVerified: Boolean(identity.verified || identity.aadhaarVerified),
     };
-  } else {
-    blocked.push("identity");
-  }
+  } else blocked.push("identity");
 
   if (scopeSet.has("address")) {
     shared.address = {
+      line1: address.line1 || "",
+      village: address.village || "",
       district: address.district || "—",
       state: address.state || "—",
       pincode: address.pincode || "—",
     };
-  } else {
-    blocked.push("address");
-  }
+  } else blocked.push("address");
 
   if (scopeSet.has("family")) {
     shared.family = {
       fatherName: family.father?.name || family.fatherName || "—",
       motherName: family.mother?.name || family.motherName || "—",
+      guardianName: family.guardianName || "",
+      annualIncome: family.annualIncome || "",
     };
-  } else {
-    blocked.push("family");
-  }
+  } else blocked.push("family");
 
   if (scopeSet.has("education")) {
     const firstEntry = education.entries?.[0] || {};
+    const level = education.level || education.highestQualification || firstEntry.level || "—";
     shared.education = {
-      level: education.level || firstEntry.level || "—",
+      level,
+      highestQualification: level,
       institution: education.institution || firstEntry.institution || "—",
       passingYear: education.passingYear || firstEntry.passingYear || "—",
+      occupation: employment.jobRole || education.occupation || "—",
     };
-  } else {
-    blocked.push("education");
-  }
+  } else blocked.push("education");
 
   if (scopeSet.has("employment")) {
     shared.employment = {
       status: employment.status || "—",
       jobRole: employment.jobRole || education.occupation || "—",
+      occupation: employment.jobRole || education.occupation || "—",
+      organization: employment.organization || "",
     };
-  } else {
-    blocked.push("employment");
-  }
+  } else blocked.push("employment");
 
   if (scopeSet.has("bank")) {
     shared.bank = {
       bankName: bank.bankName || "—",
       ifsc: bank.ifsc || bank.ifscCode || "—",
       verified: Boolean(bank.verified),
-      accountNumberMasked: bank.accountNumber
-        ? `••••${String(bank.accountNumber).slice(-4)}`
-        : "Masked",
+      accountNumberMasked: bank.accountNumber ? `••••${String(bank.accountNumber).slice(-4)}` : "Masked",
     };
-  } else {
-    blocked.push("bank");
-  }
+  } else blocked.push("bank");
 
   if (scopeSet.has("documents")) {
-    shared.documents = Object.keys(docs || {});
-  } else {
-    blocked.push("documents");
-  }
+    shared.documents = Array.isArray(docs)
+      ? docs.map((d) => ({
+          id: d.id || d.name,
+          label: d.docType || d.label || "Document",
+          name: d.name || d.docName || "Document",
+          url: d.url || "",
+          verified: Boolean(d.verified),
+          status: d.status || (d.verified ? "Verified" : "Uploaded"),
+          uploadedAt: d.uploadedAt || "",
+        }))
+      : [];
+  } else blocked.push("documents");
 
-  // Sensitive raw fields are ALWAYS excluded from cross-department middleware payloads
+  if (scopeSet.has("schemes")) {
+    shared.schemes = Array.isArray(schemes)
+      ? schemes.map((s) => ({
+          id: s.appId || s.id || s.schemeId || s.schemeName,
+          schemeName: s.schemeName || s.name,
+          department: s.department || "",
+          category: s.category || "",
+          status: s.status || "Pending",
+          benefit: s.benefit || "",
+          referenceId: s.appId || s.referenceId || "",
+          updatedAt: s.timestamp || s.updatedAt || "",
+        }))
+      : [];
+  } else blocked.push("schemes");
+
   blocked.push("rawAadhaar", "rawBankAccount", "biometric");
-
   return { shared, blocked: Array.from(new Set(blocked)) };
 }
 
-async function seedDefaultKeysIfEmpty() {
-  const existing = readJsonLs(KEY_REGISTRY_LS, null);
-  if (Array.isArray(existing) && existing.length > 0) return existing;
-
-  // Non-secret starter hashes (no raw secret keys hardcoded in client source)
-  const createdAt = new Date().toISOString();
-  const expiresAt = new Date(Date.now() + 180 * 86400000).toISOString();
-  const starter = await Promise.all(
-    LINKED_DEPARTMENTS.slice(0, 6).map(async (dept, idx) => {
-      const syntheticSeed = `seed-metadata-only-${dept.id}-${idx}`;
-      const keyHash = await sha256Hex(syntheticSeed);
-      return {
-        id: `KEY-${dept.code}-${101 + idx}`,
-        name: `${dept.name} Bridge Key`,
-        departmentId: dept.id,
-        departmentName: dept.name,
-        keyPrefix: `prm_gw_${dept.id.slice(0, 4)}••••`,
-        keyHash,
-        scopes: [...dept.defaultScopes],
-        allowedDirections: ["push", "pull"],
-        rateLimitPerMin: 120,
-        status: "Active",
-        createdBy: "System Custodian",
-        createdAt,
-        expiresAt,
-        lastUsedAt: null,
-        usageCount: 0,
-        needsKeyGeneration: true,
-      };
-    }),
-  );
-  writeJsonLs(KEY_REGISTRY_LS, starter);
-  return starter;
-}
-
 export async function listApiKeys() {
-  const localKeys = await seedDefaultKeysIfEmpty();
-  if (db && auth?.currentUser) {
-    try {
-      const snap = await getDocs(collection(db, "middleware_api_keys"));
-      if (!snap.empty) {
-        const cloudKeys = [];
-        snap.forEach((d) => cloudKeys.push({ id: d.id, ...d.data() }));
-        const mergedMap = new Map(localKeys.map((k) => [k.id, k]));
-        cloudKeys.forEach((k) => mergedMap.set(k.id, k));
-        const merged = Array.from(mergedMap.values());
-        writeJsonLs(KEY_REGISTRY_LS, merged);
-        return merged;
-      }
-    } catch {
-      // Non-admin/offline users fall back cleanly to local metadata
+  try {
+    const data = await apiFetch("/api/middleware/keys", {
+      allowUnauthenticated: true,
+    });
+    if (Array.isArray(data?.keys)) {
+      writeJsonLs(KEY_REGISTRY_LS, data.keys);
+      return data.keys;
     }
+  } catch {
+    // offline fallback
   }
-  return localKeys;
+  return readJsonLs(KEY_REGISTRY_LS, []);
 }
 
-/**
- * Creates a real cryptographic API key for a linked department.
- * Returns { keyRecord, rawSecret } where rawSecret is shown ONCE to the admin.
- */
 export async function createDepartmentApiKey({
   name,
   departmentId,
@@ -309,94 +260,39 @@ export async function createDepartmentApiKey({
   createdBy = "Admin",
 }) {
   const dept =
-    LINKED_DEPARTMENTS.find(
-      (d) => d.id === departmentId || d.name === departmentName,
-    ) || LINKED_DEPARTMENTS[0];
-  const resolvedDeptId = departmentId || dept.id;
-  const resolvedDeptName = departmentName || dept.name;
-
-  const secretRandom = generateCryptoHex(16);
-  const rawSecret = `prm_gw_${resolvedDeptId.slice(0, 4)}_${secretRandom}`;
-  const keyHash = await sha256Hex(rawSecret);
-  const keyPrefix = `${rawSecret.slice(0, 14)}••••${rawSecret.slice(-4)}`;
-  const now = new Date();
-  const expiresAt = new Date(
-    now.getTime() + Math.max(1, Number(ttlDays) || 180) * 86400000,
-  ).toISOString();
-
-  const keyRecord = {
-    id: `KEY-${resolvedDeptId.toUpperCase().slice(0, 6)}-${generateCryptoHex(2).toUpperCase()}`,
-    name: String(name || `${resolvedDeptName} Middleware Key`)
-      .trim()
-      .slice(0, 120),
-    departmentId: resolvedDeptId,
-    departmentName: resolvedDeptName,
-    keyPrefix,
-    keyHash,
-    scopes:
-      Array.isArray(scopes) && scopes.length > 0
-        ? scopes
-        : [...dept.defaultScopes],
-    allowedDirections:
-      Array.isArray(allowedDirections) && allowedDirections.length > 0
-        ? allowedDirections
-        : ["push", "pull"],
-    rateLimitPerMin: Math.min(
-      5000,
-      Math.max(10, Number(rateLimitPerMin) || 120),
-    ),
-    status: "Active",
-    createdBy,
-    createdAt: now.toISOString(),
-    expiresAt,
-    lastUsedAt: null,
-    usageCount: 0,
-    needsKeyGeneration: false,
-  };
-
-  const existing = await seedDefaultKeysIfEmpty();
-  const next = [keyRecord, ...existing];
-  writeJsonLs(KEY_REGISTRY_LS, next);
-
-  if (db && auth?.currentUser) {
-    try {
-      await setDoc(doc(db, "middleware_api_keys", keyRecord.id), keyRecord);
-    } catch (e) {
-      console.warn("Firestore API key sync notice:", e?.message || e);
-    }
-  }
-
-  return { keyRecord, rawSecret };
+    LINKED_DEPARTMENTS.find((d) => d.id === departmentId || d.name === departmentName) ||
+    LINKED_DEPARTMENTS[0];
+  const res = await apiFetch("/api/middleware/keys", {
+    method: "POST",
+    body: {
+      name,
+      departmentId: departmentId || dept.id,
+      departmentName: departmentName || dept.name,
+      scopes,
+      allowedDirections,
+      rateLimitPerMin,
+      ttlDays,
+      createdBy,
+    },
+  });
+  const keys = await listApiKeys();
+  writeJsonLs(KEY_REGISTRY_LS, keys);
+  return { keyRecord: res.keyRecord, rawSecret: res.rawSecret };
 }
 
 export async function updateApiKeyStatus(keyId, nextStatus) {
+  await apiFetch(`/api/middleware/keys/${encodeURIComponent(keyId)}/status`, {
+    method: "PATCH",
+    body: { status: nextStatus },
+  });
   const keys = await listApiKeys();
-  const updated = keys.map((k) =>
-    k.id === keyId ? { ...k, status: nextStatus } : k,
-  );
-  writeJsonLs(KEY_REGISTRY_LS, updated);
-  const target = updated.find((k) => k.id === keyId);
-  if (db && auth?.currentUser && target) {
-    try {
-      await setDoc(
-        doc(db, "middleware_api_keys", keyId),
-        { status: nextStatus },
-        { merge: true },
-      );
-    } catch {}
-  }
-  return target || null;
+  return keys.find((k) => k.id === keyId) || null;
 }
 
 export async function deleteApiKey(keyId) {
-  const keys = await listApiKeys();
-  const updated = keys.filter((k) => k.id !== keyId);
-  writeJsonLs(KEY_REGISTRY_LS, updated);
-  if (db && auth?.currentUser) {
-    try {
-      await deleteDoc(doc(db, "middleware_api_keys", keyId));
-    } catch {}
-  }
+  await apiFetch(`/api/middleware/keys/${encodeURIComponent(keyId)}`, {
+    method: "DELETE",
+  });
 }
 
 export async function verifyDepartmentApiKey(
@@ -404,94 +300,45 @@ export async function verifyDepartmentApiKey(
   { requiredDirection = null, departmentId = null } = {},
 ) {
   if (!rawKey || typeof rawKey !== "string" || !rawKey.startsWith("prm_gw_")) {
-    return {
-      valid: false,
-      reason: "Invalid API key format (expected prm_gw_...)",
-    };
+    return { valid: false, reason: "Invalid API key format (expected prm_gw_...)" };
   }
-  const providedHash = await sha256Hex(rawKey.trim());
-  const keys = await listApiKeys();
-
-  const matched = keys.find((k) => timingSafeHexEqual(providedHash, k.keyHash));
-  if (!matched) {
-    return {
-      valid: false,
-      reason: "API key not recognized by PRAAMAN Gateway",
-    };
+  try {
+    return await apiFetch("/api/middleware/keys/verify", {
+      method: "POST",
+      apiKey: rawKey.trim(),
+      body: { requiredDirection, departmentId },
+      allowUnauthenticated: true,
+    });
+  } catch {
+    const providedHash = await sha256Hex(rawKey.trim());
+    const keys = readJsonLs(KEY_REGISTRY_LS, []);
+    const matched = keys.find((k) => timingSafeHexEqual(providedHash, k.keyHash));
+    if (!matched) return { valid: false, reason: "API key not recognized" };
+    return { valid: matched.status === "Active", keyRecord: matched };
   }
-  if (matched.status !== "Active") {
-    return { valid: false, reason: `API key is ${matched.status}` };
-  }
-  if (matched.expiresAt && new Date(matched.expiresAt).getTime() < Date.now()) {
-    return { valid: false, reason: "API key has expired" };
-  }
-  if (departmentId && matched.departmentId !== departmentId) {
-    return {
-      valid: false,
-      reason: `API key is scoped to ${matched.departmentName}, not ${departmentId}`,
-    };
-  }
-  if (
-    requiredDirection &&
-    !(matched.allowedDirections || []).includes(requiredDirection)
-  ) {
-    return {
-      valid: false,
-      reason: `API key does not permit "${requiredDirection}" operations`,
-    };
-  }
-
-  return { valid: true, keyRecord: matched };
 }
 
-/**
- * Resolves the active middleware key metadata for a department (used when citizen
- * commands PRAAMAN to bridge their data to a linked department).
- */
 export async function resolveDepartmentBridge(deptQuery) {
-  const q = String(deptQuery || "").toLowerCase();
+  const query = String(deptQuery || "").toLowerCase();
   const dept =
     LINKED_DEPARTMENTS.find(
       (d) =>
-        d.id === q ||
-        d.code.toLowerCase() === q ||
-        d.name.toLowerCase().includes(q) ||
-        q.includes(d.id) ||
-        (q.includes("health") && d.id === "health") ||
-        (q.includes("scholar") && d.id === "scholarship") ||
-        (q.includes("educat") && d.id === "education") ||
-        (q.includes("revenu") || q.includes("income")
-          ? d.id === "revenue"
-          : false) ||
-        (q.includes("util") || q.includes("subsid")
-          ? d.id === "utility"
-          : false) ||
-        (q.includes("kisan") || q.includes("agri")
-          ? d.id === "pmkisan"
-          : false) ||
-        (q.includes("uidai") || q.includes("aadhaar")
-          ? d.id === "uidai"
-          : false) ||
-        (q.includes("state") || q.includes("maha")
-          ? d.id === "statedb"
-          : false),
+        d.id.toLowerCase() === query ||
+        d.name.toLowerCase() === query ||
+        query.includes(d.id) ||
+        d.name.toLowerCase().includes(query),
     ) || null;
-
   if (!dept) return null;
+
   const keys = await listApiKeys();
-  const activeKey =
+  const keyRecord =
     keys.find((k) => k.departmentId === dept.id && k.status === "Active") ||
-    keys[0] ||
+    keys.find((k) => k.departmentId === dept.id) ||
     null;
-  return { dept, keyRecord: activeKey };
+
+  return { dept, keyRecord };
 }
 
-/**
- * Executes a Site A -> Site B (or Linked Department Pull) middleware transfer.
- * If `rawApiKey` is supplied, validates it via constant-time SHA-256 hash check.
- * If initiated by an authenticated citizen command, binds the department's active
- * bridge key and enforces citizen consent scopes.
- */
 export async function executeMiddlewareTransfer({
   citizenUid,
   citizenName,
@@ -502,167 +349,119 @@ export async function executeMiddlewareTransfer({
   rawApiKey = null,
 }) {
   const bridge = await resolveDepartmentBridge(departmentId);
-  if (!bridge) {
-    throw new Error(
-      `Linked department "${departmentId}" is not registered in PRAAMAN Middleware.`,
-    );
-  }
+  const deptId = bridge?.dept?.id || departmentId;
+  const endpoint = direction === "pull" ? "/api/middleware/pull" : "/api/middleware/transfer";
 
-  let keyRecord = bridge.keyRecord;
-  if (rawApiKey) {
-    const check = await verifyDepartmentApiKey(rawApiKey, {
-      requiredDirection: direction,
-      departmentId: bridge.dept.id,
-    });
-    if (!check.valid) {
-      throw new Error(check.reason);
-    }
-    keyRecord = check.keyRecord;
-  }
+  const res = await apiFetch(endpoint, {
+    method: "POST",
+    apiKey: rawApiKey || undefined,
+    allowUnauthenticated: Boolean(rawApiKey),
+    body: {
+      citizenUid,
+      citizenName,
+      citizenProfile,
+      departmentId: deptId,
+      departmentName: bridge?.dept?.name || departmentId,
+      requestedScopes,
+      direction,
+      rawApiKey,
+    },
+  });
 
-  const keyScopes = keyRecord?.scopes || bridge.dept.defaultScopes;
-  const effectiveScopes =
-    Array.isArray(requestedScopes) && requestedScopes.length > 0
-      ? requestedScopes.filter((s) => keyScopes.includes(s))
-      : keyScopes;
-
-  if (effectiveScopes.length === 0) {
-    throw new Error(
-      `No overlapping scopes permitted for ${bridge.dept.name} API key.`,
-    );
-  }
-
-  const { shared, blocked } = extractScopedCitizenPayload(
-    citizenProfile,
-    effectiveScopes,
-  );
-  const transferId = `TRF-MW-${generateCryptoHex(3).toUpperCase()}`;
-  const consentToken = `tok_${bridge.dept.id}_${generateCryptoHex(4)}`;
-  const nowIso = new Date().toISOString();
-  const signature = await sha256Hex(
-    `${transferId}|${citizenUid}|${bridge.dept.id}|${JSON.stringify(shared)}`,
-  );
-
-  // Try calling Cloudflare Worker / Vite middleware endpoint when running in browser
-  try {
-    if (typeof fetch === "function" && rawApiKey) {
-      await fetch("/api/middleware/transfer", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Praaman-Api-Key": rawApiKey,
-        },
-        body: JSON.stringify({
-          targetDepartment: bridge.dept.name,
-          scopes: effectiveScopes,
-          citizenData: shared,
-          expectedKeyHash: keyRecord?.keyHash,
-        }),
-      }).catch(() => null);
-    }
-  } catch {
-    // Offline/static fallback continues below
-  }
-
-  const record = {
-    id: transferId,
-    transferId,
-    citizenUid: citizenUid || "citizen-local",
-    citizenName: citizenName || shared.basic?.fullName || "Citizen",
-    sourcePortal: "Site A · PRAAMAN Citizen Vault",
-    targetDepartmentId: bridge.dept.id,
-    targetDepartmentName: bridge.dept.name,
-    targetPortal: bridge.dept.name,
-    apiKeyId: keyRecord?.id || "KEY-BRIDGE",
-    apiKeyPrefix: keyRecord?.keyPrefix || "prm_gw_bridge",
-    consentToken,
-    allowedFields: effectiveScopes,
-    blockedFields: blocked,
-    payloadPreview: shared,
-    signature,
-    direction,
-    status: "Completed",
-    timestamp: new Date().toLocaleString("en-IN", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    }),
-    createdAt: nowIso,
-  };
-
-  // Persist to middleware transfer log
+  const record = res.transfer;
   const prevLogs = readJsonLs(TRANSFER_LOG_LS, []);
   writeJsonLs(TRANSFER_LOG_LS, [record, ...prevLogs].slice(0, 100));
 
-  // Deliver to Site B inbox for live inspection on /mock-b and /mock-c
-  const prevSiteB = readJsonLs(SITE_B_INBOX_LS, []);
-  writeJsonLs(SITE_B_INBOX_LS, [record, ...prevSiteB].slice(0, 50));
-
-  // Increment key usage counter
-  if (keyRecord) {
-    const keys = await listApiKeys();
-    const updatedKeys = keys.map((k) =>
-      k.id === keyRecord.id
-        ? { ...k, usageCount: (k.usageCount || 0) + 1, lastUsedAt: nowIso }
-        : k,
-    );
-    writeJsonLs(KEY_REGISTRY_LS, updatedKeys);
-  }
-
-  // Sync to Firestore if signed in
-  if (db && auth?.currentUser) {
+  if (direction === "push") {
+    const prevSiteB = readJsonLs(SITE_B_INBOX_LS, []);
+    writeJsonLs(SITE_B_INBOX_LS, [record, ...prevSiteB].slice(0, 50));
     try {
-      await setDoc(doc(db, "middleware_transfers", transferId), {
-        transferId: record.transferId,
-        citizenUid: record.citizenUid,
-        citizenName: record.citizenName,
-        sourcePortal: record.sourcePortal,
-        targetDepartmentId: record.targetDepartmentId,
-        targetDepartmentName: record.targetDepartmentName,
-        apiKeyId: record.apiKeyId,
-        apiKeyPrefix: record.apiKeyPrefix,
-        consentToken: record.consentToken,
-        allowedFields: record.allowedFields,
-        blockedFields: record.blockedFields,
-        signature: record.signature,
-        direction: record.direction,
-        status: record.status,
-        createdAt: nowIso,
-      });
-    } catch (e) {
-      console.warn(
-        "Firestore middleware transfer log notice:",
-        e?.message || e,
-      );
-    }
+      if (typeof BroadcastChannel !== "undefined") {
+        const bc = new BroadcastChannel("praaman_site_b_inbox");
+        bc.postMessage({ type: "transfer", record });
+        bc.close();
+      }
+    } catch {}
   }
 
   return record;
 }
 
 export async function listMiddlewareTransfers() {
-  const local = readJsonLs(TRANSFER_LOG_LS, []);
-  if (db && auth?.currentUser) {
+  if (auth?.currentUser) {
     try {
-      const snap = await getDocs(collection(db, "middleware_transfers"));
-      if (!snap.empty) {
-        const cloud = [];
-        snap.forEach((d) => cloud.push({ id: d.id, ...d.data() }));
-        const map = new Map(local.map((t) => [t.id, t]));
-        cloud.forEach((t) => map.set(t.id, t));
-        return Array.from(map.values()).sort(
-          (a, b) =>
-            new Date(b.createdAt || 0).getTime() -
-            new Date(a.createdAt || 0).getTime(),
-        );
+      const data = await apiFetch("/api/middleware/transfers");
+      if (Array.isArray(data?.transfers)) {
+        writeJsonLs(TRANSFER_LOG_LS, data.transfers);
+        return data.transfers;
       }
     } catch {}
   }
-  return local;
+  return readJsonLs(TRANSFER_LOG_LS, []);
 }
 
 export function listSiteBInbox() {
   return readJsonLs(SITE_B_INBOX_LS, []);
+}
+
+/* ---------------- SIH 26129 Interoperability Helpers ---------------- */
+
+export async function listWorkflows() {
+  const data = await apiFetch("/api/workflows");
+  return data?.workflows || [];
+}
+
+export async function updateWorkflow(departmentId, payload) {
+  return apiFetch(`/api/workflows/${encodeURIComponent(departmentId)}`, {
+    method: "PUT",
+    body: payload,
+  });
+}
+
+export async function listExceptions() {
+  const data = await apiFetch("/api/exceptions");
+  return data?.exceptions || [];
+}
+
+export async function retryException(id) {
+  return apiFetch(`/api/exceptions/${encodeURIComponent(id)}/retry`, {
+    method: "POST",
+    body: {},
+  });
+}
+
+export async function resolveException(id) {
+  return apiFetch(`/api/exceptions/${encodeURIComponent(id)}/resolve`, {
+    method: "PATCH",
+    body: {},
+  });
+}
+
+export async function fetchMonitoringMetrics() {
+  return apiFetch("/api/monitoring/metrics");
+}
+
+export async function validateMasterQuality(profile) {
+  return apiFetch("/api/data-quality/validate", {
+    method: "POST",
+    body: profile,
+  });
+}
+
+export async function exportLegacyCsv(uid) {
+  const baseUrl = getBackendBaseUrl();
+  const token = auth?.currentUser ? await auth.currentUser.getIdToken() : "";
+  const res = await fetch(
+    `${baseUrl}/api/connectors/legacy-export?uid=${encodeURIComponent(uid)}`,
+    { headers: token ? { Authorization: `Bearer ${token}` } : {} },
+  );
+  if (!res.ok) throw new Error("Failed to export legacy CSV");
+  return res.text();
+}
+
+export async function importLegacyRecords(rawText) {
+  return apiFetch("/api/connectors/legacy-import", {
+    method: "POST",
+    body: { rawText },
+  });
 }
