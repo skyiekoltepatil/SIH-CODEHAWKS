@@ -1,0 +1,19 @@
+{
+  "name": "praaman-interop-backend",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "PRAAMAN Interoperability Middleware & PostgreSQL Backend (SIH 26129)",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.21.2",
+    "jose": "^5.9.6",
+    "multer": "^1.4.5-lts.1",
+    "pg": "^8.13.1"
+  }
+}
