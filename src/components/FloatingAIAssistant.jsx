@@ -19,8 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { AuthContext } from "../context/AuthContext";
-import { db, auth } from "../firebase";
-import { collection, getDocs } from "firebase/firestore";
+import { auth } from "../firebase";
 import {
   handleQuickCommand,
   handleUserMessageAsync,
@@ -96,11 +95,8 @@ export default function FloatingAIAssistant() {
         return;
       }
       try {
-        const appsRef = collection(db, "users", user.uid, "applications");
-        const snapshot = await getDocs(appsRef);
-        const apps = [];
-        snapshot.forEach((d) => apps.push({ id: d.id, ...d.data() }));
-        if (alive) setUserApplications(apps);
+        const apps = await backend.listApplications(user.uid);
+        if (alive) setUserApplications(apps || []);
       } catch (err) {
         console.error("Failed to load user applications for askPRAAMAN:", err);
       } finally {
