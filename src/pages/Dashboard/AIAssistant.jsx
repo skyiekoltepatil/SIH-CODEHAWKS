@@ -7,9 +7,6 @@ import {
   handleQuickCommand,
 } from "../../services/chatbot.js";
 import { maskAadhaar, maskAccount } from "../../services/bharatBackend.js";
-import { db } from "../../firebase.js";
-import { doc, setDoc } from "firebase/firestore";
-import { encryptProfile } from "../../utils/secureVault.js";
 import praamanIcon from "../../assets/praaman-icon.png";
 import CitizenProfile from "./CitizenProfile.jsx";
 import {
@@ -1090,24 +1087,6 @@ export default function AIAssistant() {
           await backend.saveProfile(user.uid, merged, {
             profileSavedAt: Date.now(),
           });
-
-          if (db) {
-            try {
-              const encrypted = await encryptProfile(merged, user.uid);
-              await setDoc(
-                doc(db, "users", user.uid),
-                {
-                  citizenProfile: {
-                    ...encrypted,
-                    savedAt: new Date().toISOString(),
-                  },
-                },
-                { merge: true },
-              );
-            } catch (e) {
-              console.warn("Direct Firestore save note:", e);
-            }
-          }
 
           await backend.logEvent(user.uid, {
             type: "profile-saved",
