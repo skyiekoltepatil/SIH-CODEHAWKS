@@ -55,7 +55,8 @@ import {
   XAxis,
   ChartTooltip,
 } from "../../components/ui/charts";
-import defaultUserAvatar from "../../assets/user.jpg";
+import { uploadProfilePhoto } from "../../utils/fileUpload.js";
+import { UserAvatar } from "../../utils/userAvatar.jsx";
 
 const PROFILE_TABS = [
   { id: "overview", label: "Overview", icon: User },
@@ -154,7 +155,7 @@ const INITIAL_DEVICES = [
 ];
 
 export default function PortalProfilePage({ roleLabel = "Admin" }) {
-  const { user } = useContext(AuthContext);
+  const { user, updateLocalUser } = useContext(AuthContext);
   const { ops, logCustomAudit, notify } = usePortalOps();
 
   const isAdmin = roleLabel === "Admin";
@@ -189,7 +190,7 @@ export default function PortalProfilePage({ roleLabel = "Admin" }) {
     dob: isAdmin ? "18 Aug 1984" : "14 Jan 1987",
     gender: "Male",
     status: "Active",
-    avatar: user?.photoURL || defaultUserAvatar,
+    avatar: user?.photoURL || "",
   }));
 
   const [draft, setDraft] = useState(profile);
@@ -356,20 +357,23 @@ export default function PortalProfilePage({ roleLabel = "Admin" }) {
     setEditingProfile(true);
   };
 
-  const handlePhotoUpload = (e) => {
+  const handlePhotoUpload = async (e) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
     if (file.size > 5 * 1024 * 1024) {
       notify("Image exceeds 5 MB limit", "amber");
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") {
-        setDraft((d) => ({ ...d, avatar: reader.result }));
-      }
-    };
-    reader.readAsDataURL(file);
+    try {
+      const { url } = await uploadProfilePhoto(file);
+      setDraft((d) => ({ ...d, avatar: url }));
+      setProfile((p) => ({ ...p, avatar: url }));
+      updateLocalUser?.({ photoURL: url });
+      notify("Profile photo uploaded cleanly", "emerald");
+    } catch (err) {
+      notify(err?.message || "Failed to upload photo", "red");
+    }
   };
 
   const saveProfileChanges = (e) => {
@@ -519,10 +523,12 @@ export default function PortalProfilePage({ roleLabel = "Admin" }) {
           <div className="grid grid-cols-1 gap-8 md:grid-cols-12">
             {/* Avatar Column */}
             <div className="flex flex-col items-center justify-center border-b border-slate-100 pb-6 md:col-span-4 md:border-r md:border-b-0 md:pr-6 md:pb-0 dark:border-white/10">
-              <img
+              <UserAvatar
                 src={draft.avatar}
+                name={draft.fullName}
+                email={draft.email}
                 alt={draft.fullName}
-                className="h-32 w-32 rounded-full object-cover ring-4 ring-slate-100 dark:ring-white/10"
+                className="h-32 w-32 text-[36px] ring-4 ring-slate-100 dark:ring-white/10"
               />
               <input
                 ref={photoInputRef}
@@ -724,10 +730,12 @@ export default function PortalProfilePage({ roleLabel = "Admin" }) {
           <div className="relative flex flex-wrap items-center justify-between gap-5">
             <div className="flex items-center gap-5">
               <div className="relative shrink-0">
-                <img
+                <UserAvatar
                   src={profile.avatar}
+                  name={profile.fullName}
+                  email={profile.email}
                   alt={profile.fullName}
-                  className="h-24 w-24 rounded-full object-cover ring-4 ring-white shadow-md dark:ring-white/15"
+                  className="h-24 w-24 text-[28px] ring-4 ring-white shadow-md dark:ring-white/15"
                 />
                 <span
                   aria-hidden="true"
