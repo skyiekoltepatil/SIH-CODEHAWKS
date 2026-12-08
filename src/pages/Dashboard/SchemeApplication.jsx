@@ -1,33 +1,18 @@
 import { useState, useContext, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { AuthContext } from "../../context/AuthContext";
-import {
-  doc,
-  getDoc,
-  setDoc,
-  collection,
-  addDoc,
-  serverTimestamp,
-} from "firebase/firestore";
-import { db } from "../../firebase";
+import backend from "../../services/bharatBackend";
 import { schemesData } from "../../data";
 
 import { uploadDocument } from "../../utils/fileUpload";
 import {
   encryptApplication,
-  encryptProfile,
   decryptProfile,
 } from "../../utils/secureVault";
 import {
   upsertTopApplication,
   appendAuditLogRecord,
 } from "../../services/firestoreDatabase";
-import {
-  fetchMySqlUserProfile,
-  upsertSqlUserProfile,
-  syncSqlCitizenApplication,
-  syncSqlUserDocument,
-} from "../../services/cloudflareSqlApi";
 import "./SchemeApplication.css";
 
 export default function SchemeApplication() {
@@ -180,22 +165,7 @@ export default function SchemeApplication() {
 
   const loadMergedProfile = async () => {
     if (!profileCacheRef.current) {
-      const docRef = doc(db, "users", user.uid);
-      const docSnap = await getDoc(docRef);
-      let docData = docSnap.exists() ? docSnap.data() : {};
-      if (!docData?.citizenProfile) {
-        const sqlRes = await fetchMySqlUserProfile().catch(() => null);
-        const sqlRaw = sqlRes?.profile?.encrypted_profile_json;
-        if (sqlRaw) {
-          try {
-            const parsed =
-              typeof sqlRaw === "string" ? JSON.parse(sqlRaw) : sqlRaw;
-            if (parsed && Object.keys(parsed).length > 0) {
-              docData = { ...docData, citizenProfile: parsed };
-            }
-          } catch {}
-        }
-      }
+      const docData = (await backend.getUserDoc(user.uid)) || {};
       profileCacheRef.current = docData;
     }
     const merged = await getMergedProfileData(
@@ -592,13 +562,10 @@ export default function SchemeApplication() {
 
     try {
       if (shouldUpdateProfile && user?.uid) {
-        const docRef = doc(db, "users", user.uid);
         let existingDec = {};
         try {
-          const existingSnap = await getDoc(docRef);
-          const rawProfile = existingSnap.exists()
-            ? existingSnap.data()?.citizenProfile
-            : null;
+          const existingDoc = await backend.getUserDoc(user.uid);
+          const rawProfile = existingDoc?.citizenProfile || null;
           if (rawProfile)
             existingDec = await decryptProfile(rawProfile, user.uid);
         } catch {}
@@ -671,57 +638,41 @@ export default function SchemeApplication() {
             bankName: formData.bankName || existingDec?.bank?.bankName || "",
           },
         };
-        const encryptedCitizenProfile = await encryptProfile(
-          updatedUnifiedProfile,
-          user.uid,
-        );
+        await backend.saveProfile(user.uid, updatedUnifiedProfile, {
+          profileSavedAt: Date.now(),
+        });
 
-        await setDoc(
-          docRef,
-          {
-            personalDetails: {
-              firstName: formData.firstName,
-              lastName: formData.lastName,
-            },
-            contactDetails: {
-              phoneNumber: formData.phone,
-              address: formData.address,
-            },
-            identityDetails: {
-              aadhaarNumber: formData.aadhaar,
-            },
-            educationDetails: {
-              collegeName: formData.collegeName,
-              courseName: formData.courseName,
-              currentYear: formData.currentYear,
-              enrollmentNumber: formData.enrollmentNumber,
-              previousMarks: formData.previousMarks,
-            },
-            familyDetails: {
-              familyIncome: formData.familyIncome,
-              fatherOccupation: formData.fatherOccupation,
-              motherOccupation: formData.motherOccupation,
-            },
-            bankDetails: {
-              accountHolderName: formData.accountHolderName,
-              accountNumber: formData.accountNumber,
-              ifscCode: formData.ifscCode,
-              bankName: formData.bankName,
-            },
-            citizenProfile: {
-              ...encryptedCitizenProfile,
-              savedAt: new Date().toISOString(),
-            },
-            updatedAt: new Date().toISOString(),
+        await backend.updateUserDoc(user.uid, {
+          personalDetails: {
+            firstName: formData.firstName,
+            lastName: formData.lastName,
           },
-          { merge: true },
-        );
-
-        upsertSqlUserProfile({
-          email: updatedUnifiedProfile.basic.email,
-          fullName: updatedUnifiedProfile.basic.fullName,
-          encryptedProfile: encryptedCitizenProfile,
-        }).catch(() => {});
+          contactDetails: {
+            phoneNumber: formData.phone,
+            address: formData.address,
+          },
+          identityDetails: {
+            aadhaarNumber: formData.aadhaar,
+          },
+          educationDetails: {
+            collegeName: formData.collegeName,
+            courseName: formData.courseName,
+            currentYear: formData.currentYear,
+            enrollmentNumber: formData.enrollmentNumber,
+            previousMarks: formData.previousMarks,
+          },
+          familyDetails: {
+            familyIncome: formData.familyIncome,
+            fatherOccupation: formData.fatherOccupation,
+            motherOccupation: formData.motherOccupation,
+          },
+          bankDetails: {
+            accountHolderName: formData.accountHolderName,
+            accountNumber: formData.accountNumber,
+            ifscCode: formData.ifscCode,
+            bankName: formData.bankName,
+          },
+        });
       }
 
       // Upload documents with multi-tier storage (Cloudinary + Firestore Cloud fallback)
@@ -745,19 +696,6 @@ export default function SchemeApplication() {
             name: uploadedDoc.name,
             url: uploadedDoc.url,
           });
-          syncSqlUserDocument({
-            name: uploadedDoc.name,
-            docType: item.docType || "Application Document",
-            storageProvider: uploadedDoc.url?.startsWith("data:")
-              ? "cloudflare-d1-inline"
-              : "firebase-storage",
-            url: uploadedDoc.url,
-            fileDataUrl: uploadedDoc.url?.startsWith("data:")
-              ? uploadedDoc.url
-              : null,
-            sizeBytes: item.file?.size || item.size || null,
-            verified: false,
-          }).catch(() => {});
         }
       }
 
@@ -776,7 +714,7 @@ export default function SchemeApplication() {
           month: "short",
           year: "numeric",
         }),
-        timestamp: serverTimestamp(),
+        timestamp: new Date().toISOString(),
         status: "Pending",
         desc: "Application submitted and under review",
         currentStep: 1,
@@ -821,20 +759,24 @@ export default function SchemeApplication() {
         applicationData,
         user.uid,
       );
-      const createdAppRef = await addDoc(
-        collection(db, "users", user.uid, "applications"),
-        savedApplication,
-      );
+      const createdApp = await backend.createApplication(user.uid, {
+        ...savedApplication,
+        schemeId,
+        schemeName: scheme.name,
+        department:
+          scheme.department || scheme.ministry || "Government of India",
+        citizenName: formData.firstName
+          ? `${formData.firstName} ${formData.lastName || ""}`.trim()
+          : user.name || "Citizen",
+      });
 
-      // Mirror canonical application reference into top-level applications/{appId}
-      const canonicalAppId = savedApplication.appId || createdAppRef.id;
+      const canonicalAppId = createdApp?.appId || savedApplication.appId;
       upsertTopApplication(canonicalAppId, {
         appId: canonicalAppId,
         citizenUid: user.uid,
         citizenName: formData.firstName
           ? `${formData.firstName} ${formData.lastName || ""}`.trim()
           : user.name || "Citizen",
-        citizenAppPath: `users/${user.uid}/applications/${createdAppRef.id}`,
         schemeId,
         schemeName: scheme.name,
         department:
@@ -843,16 +785,10 @@ export default function SchemeApplication() {
         submittedAt: savedApplication.dateApplied || new Date().toISOString(),
       }).catch(() => {});
 
-      syncSqlCitizenApplication({
-        appId: canonicalAppId,
-        schemeId,
-        schemeName: scheme.name,
-        department:
-          scheme.department || scheme.ministry || "Government of India",
-        encryptedPayload: savedApplication,
-      }).catch(() => {});
-
-      const historyPayload = {
+      await backend.logEvent(user.uid, {
+        title: "Consent & Application Logged",
+        body: `Submitted ${scheme.name} (${canonicalAppId}) with encrypted PII.`,
+        tone: "green",
         department: scheme.name,
         departmentId: schemeId,
         requested:
@@ -860,18 +796,8 @@ export default function SchemeApplication() {
         purpose: "Scheme application processing",
         status: "Authorized",
         type: "consent-granted",
-        createdAt: serverTimestamp(),
-      };
+      });
 
-      // Consent + encryption are recorded in both accessHistory & dataAccessHistory
-      await addDoc(
-        collection(db, "users", user.uid, "dataAccessHistory"),
-        historyPayload,
-      );
-      addDoc(
-        collection(db, "users", user.uid, "accessHistory"),
-        historyPayload,
-      ).catch(() => {});
       appendAuditLogRecord({
         actor: user.name || user.email || "Citizen",
         actorUid: user.uid,
@@ -882,12 +808,10 @@ export default function SchemeApplication() {
         severity: "Info",
       }).catch(() => {});
 
-      // Create a notification for the submission
-      await addDoc(collection(db, "users", user.uid, "notifications"), {
+      await backend.addNotification(user.uid, {
         type: "info",
+        title: "Application Submitted",
         message: `Your application for ${scheme.name} was successfully submitted.`,
-        timestamp: serverTimestamp(),
-        read: false,
       });
 
       setIsSubmitting(false);

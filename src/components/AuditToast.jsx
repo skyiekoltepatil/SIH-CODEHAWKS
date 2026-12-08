@@ -1,8 +1,7 @@
 import { useState, useEffect, useRef, useContext, useCallback } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { AuthContext } from "../context/AuthContext";
-import { db } from "../firebase";
-import { collection, onSnapshot } from "firebase/firestore";
+import backend from "../services/bharatBackend.js";
 
 const EVENT_META = {
   "consent-granted": {
@@ -70,72 +69,43 @@ export default function AuditToast() {
       return;
     }
 
-    const unsubscribe = onSnapshot(
-      collection(db, "users", user.uid, "dataAccessHistory"),
-      (snap) => {
-        // The first snapshot replays the entire history — never toast those.
-        if (!initialLoadDoneRef.current) {
-          initialLoadDoneRef.current = true;
-          return;
-        }
-
-        const added = [];
-        snap.docChanges().forEach((change) => {
-          if (change.type === "added") {
-            const data = change.doc.data();
-            if (data.type === "draft-saved") return;
-
-            // Only show toast if the event is very recent (within 10 seconds)
-            // or if it is a pending local write (createdAt is null)
-            const isRecent =
-              !data.createdAt || Date.now() - data.createdAt.toMillis() < 10000;
-            if (isRecent) {
-              added.push(change.doc.id);
-            }
-          }
+    const seenIds = new Set();
+    const unsubscribe = backend.subscribeEvents(user.uid, (rows) => {
+      const list = rows || [];
+      if (!initialLoadDoneRef.current) {
+        list.forEach((item) => {
+          if (item?.id) seenIds.add(item.id);
         });
-        if (added.length === 0) return;
+        initialLoadDoneRef.current = true;
+        return;
+      }
 
-        setToasts((prev) => {
-          const next = [...prev];
-          added.forEach((id) => {
-            if (next.some((t) => t.id === id)) return;
-            next.push({ id, type: "pending", department: "", status: "" });
-          });
-          return next.slice(-5);
+      const fresh = [];
+      for (const item of list) {
+        if (!item?.id || seenIds.has(item.id)) continue;
+        seenIds.add(item.id);
+        if (item.type === "draft-saved") continue;
+        fresh.push({
+          id: item.id,
+          type: item.type,
+          department: item.department || item.title || "System",
+          status: item.status || "",
         });
+      }
+      if (fresh.length === 0) return;
 
-        // Hydrate the toast payloads from the snapshot
-        const payloadFor = (id) => {
-          const d = snap.docs.find((docSnap) => docSnap.id === id);
-          return d
-            ? {
-                id: d.id,
-                type: d.data().type,
-                department: d.data().department || "System",
-                status: d.data().status || "",
-              }
-            : null;
-        };
+      fresh.forEach((payload) => {
+        setToasts((prev) =>
+          [...prev.filter((t) => t.id !== payload.id), payload].slice(-5),
+        );
+        const timer = setTimeout(() => {
+          timersRef.current.delete(timer);
+          dismiss(payload.id);
+        }, TOAST_LIFETIME_MS);
+        timersRef.current.add(timer);
+      });
+    });
 
-        added.forEach((id) => {
-          const payload = payloadFor(id);
-          if (!payload) return;
-          setToasts((prev) => {
-            const updated = prev.map((t) => (t.id === id ? payload : t));
-            return updated.slice(-5);
-          });
-          const timer = setTimeout(() => {
-            timersRef.current.delete(timer);
-            dismiss(id);
-          }, TOAST_LIFETIME_MS);
-          timersRef.current.add(timer);
-        });
-      },
-      (err) => console.error("AuditToast listener error:", err),
-    );
-
-    // Capture the timer set for cleanup (the ref itself is only mutated, never reassigned)
     const timers = timersRef.current;
     return () => {
       unsubscribe();

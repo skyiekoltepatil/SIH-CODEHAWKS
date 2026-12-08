@@ -1,8 +1,7 @@
 import { useState, useEffect, useContext } from "react";
 import { useNavigate } from "react-router-dom";
 import { AuthContext } from "../context/AuthContext";
-import { db } from "../firebase";
-import { collection, onSnapshot } from "firebase/firestore";
+import backend, { tsToMs } from "../services/bharatBackend.js";
 import {
   metaFor,
   statusBadge,
@@ -14,8 +13,7 @@ import "./AuditLogModal.css";
 
 /**
  * Modal that shows the user's full data access history (audit log) with
- * real-time updates. Opened from the "Audit-logged" header badge on the
- * Citizen Master Profile page.
+ * real-time updates from Docker PostgreSQL.
  */
 export default function AuditLogModal({ open, onClose }) {
   const { user } = useContext(AuthContext);
@@ -28,26 +26,13 @@ export default function AuditLogModal({ open, onClose }) {
   useEffect(() => {
     if (!open || !user?.uid) return undefined;
 
-    const unsubscribe = onSnapshot(
-      collection(db, "users", user.uid, "dataAccessHistory"),
-      (snap) => {
-        const data = [];
-        snap.forEach((docSnap) =>
-          data.push({ id: docSnap.id, ...docSnap.data() }),
-        );
-        data.sort((a, b) => {
-          const ta = a.createdAt?.toMillis?.() || 0;
-          const tb = b.createdAt?.toMillis?.() || 0;
-          return tb - ta;
-        });
-        setEntries(data);
-        setLoading(false);
-      },
-      (err) => {
-        console.error("AuditLogModal listener error:", err);
-        setLoading(false);
-      },
-    );
+    const unsubscribe = backend.subscribeEvents(user.uid, (rows) => {
+      const sorted = [...(rows || [])].sort(
+        (a, b) => tsToMs(b.createdAt) - tsToMs(a.createdAt),
+      );
+      setEntries(sorted);
+      setLoading(false);
+    });
 
     return () => unsubscribe();
   }, [open, user]);

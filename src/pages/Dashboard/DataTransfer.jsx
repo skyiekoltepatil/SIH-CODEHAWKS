@@ -423,7 +423,7 @@ export default function DataTransfer() {
                 Request submitted
               </h2>
               <p className="mt-1.5 max-w-md text-[13.5px] leading-relaxed text-ink-500 dark:text-ink-400 ">
-                Your data was shared with{" "}
+                Your latest data was shared with{" "}
                 <span className="font-semibold text-ink-800 dark:text-ink-200 ">
                   {result.departmentName}
                 </span>
@@ -431,7 +431,17 @@ export default function DataTransfer() {
                 <span className="nums font-bold text-ink-800 dark:text-ink-200 ">
                   {result.ref}
                 </span>
-                . This transfer is recorded in your audit trail.
+                .
+                {result.updatedAt && (
+                  <>
+                    {" "}
+                    Profile synced as of{" "}
+                    <span className="font-semibold text-ink-800 dark:text-ink-200">
+                      {fmtDateTime(result.updatedAt)}
+                    </span>
+                    .
+                  </>
+                )}
               </p>
               <div className="mt-5 flex flex-wrap justify-center gap-2">
                 {chosenData.map((d) => (
@@ -443,6 +453,16 @@ export default function DataTransfer() {
                   </span>
                 ))}
               </div>
+              {result.snapshot && typeof result.snapshot === "object" && (
+                <details className="mt-5 w-full max-w-2xl text-left">
+                  <summary className="cursor-pointer text-center text-[12.5px] font-semibold text-ink-600 dark:text-ink-400 hover:text-ink-900">
+                    Inspect Transferred Live Payload (Profile, Documents &amp; Schemes)
+                  </summary>
+                  <pre className="mt-3 max-h-72 overflow-auto rounded-xl border border-ink-100 dark:border-white/10 bg-white dark:bg-[#000000] p-4 text-[11.5px] text-ink-800 dark:text-ink-200">
+                    {JSON.stringify(result.snapshot, null, 2)}
+                  </pre>
+                </details>
+              )}
             </div>
           </div>
         )}

@@ -3,24 +3,13 @@ import { useNavigate } from "react-router-dom";
 import CustomSelect from "../../components/CustomSelect";
 import { AuthContext } from "../../context/AuthContext";
 import { useAuth } from "../../context/BCAuthContext";
-import { db } from "../../firebase";
-import {
-  doc,
-  getDoc,
-  setDoc,
-  collection,
-  addDoc,
-  serverTimestamp,
-} from "firebase/firestore";
-import { uploadDocument } from "../../utils/fileUpload";
+import { uploadDocument, uploadProfilePhoto } from "../../utils/fileUpload";
 import emailjs from "@emailjs/browser";
 import AuditLogModal from "../../components/AuditLogModal";
 import {
-  encryptProfile,
   decryptProfile,
   profileHasEncryptedData,
 } from "../../utils/secureVault";
-import { syncSqlUserDocument } from "../../services/cloudflareSqlApi";
 import "./CitizenProfile.css";
 
 /* ============================================================
@@ -488,22 +477,16 @@ function AddressFields({ prefix, required, get, set, errors }) {
 /* ---------------- main component ---------------- */
 
 /**
- * Persists the unified citizen profile via the active backend or encrypted Firestore fallback.
+ * Persists the unified citizen profile via Docker PostgreSQL backend.
  */
 async function saveCitizenProfile({ uid, profile, lastStep, backend }) {
-  if (backend?.saveProfile) {
-    await backend.saveProfile(uid, profile, {
-      profileSavedAt: Date.now(),
-      lastStep,
-    });
-    return;
+  if (!backend?.saveProfile) {
+    throw new Error("Backend service unavailable");
   }
-  const encrypted = await encryptProfile(profile, uid);
-  await setDoc(
-    doc(db, "users", uid),
-    { citizenProfile: { ...encrypted, lastStep } },
-    { merge: true },
-  );
+  await backend.saveProfile(uid, profile, {
+    profileSavedAt: Date.now(),
+    lastStep,
+  });
 }
 
 export default function CitizenProfile({
@@ -791,10 +774,8 @@ export default function CitizenProfile({
     const load = async () => {
       if (!user?.uid) return;
       try {
-        const snap = await getDoc(doc(db, "users", user.uid));
-        const d = snap.exists() ? snap.data() : null;
+        const d = await backend?.getUserDoc?.(user.uid);
         if (d?.citizenProfile) {
-          // Sensitive fields are stored encrypted at rest — decrypt for the session
           setEncryptionStatus(
             profileHasEncryptedData(d.citizenProfile) ? "encrypted" : "plain",
           );
@@ -802,7 +783,6 @@ export default function CitizenProfile({
           applyLoadedProfile(decrypted);
           return;
         }
-        // Fallback: hydrate from Cloudflare D1 (USERS_DB) or legacy profile schema
         if (backend?.loadProfile) {
           const fallbackProfile = await backend.loadProfile(user.uid);
           if (fallbackProfile) {
@@ -851,11 +831,12 @@ export default function CitizenProfile({
   /* ---------- audit trail ---------- */
 
   const logAuditEvent = async (event) => {
-    if (!user?.uid) return;
+    if (!user?.uid || !backend?.logEvent) return;
     try {
-      await addDoc(collection(db, "users", user.uid, "dataAccessHistory"), {
+      await backend.logEvent(user.uid, {
+        title: event.department || "Activity logged",
+        body: event.purpose || event.requested || "",
         ...event,
-        createdAt: serverTimestamp(),
       });
     } catch (err) {
       console.error("Failed to write audit event:", err);
@@ -1201,24 +1182,6 @@ export default function CitizenProfile({
         },
       );
       const docMeta = DOC_CATALOG.find((d) => d.type === docModal);
-      if (payload.url) {
-        const resolvedDocName =
-          payload.fileName || payload.name || docMeta?.label || docModal;
-        syncSqlUserDocument({
-          id: `${user.uid}_${docModal}`,
-          name: resolvedDocName,
-          docType: docModal,
-          storageProvider: payload.url.startsWith("data:")
-            ? "cloudflare-d1-inline"
-            : "firebase-storage",
-          url: payload.url,
-          fileDataUrl: payload.url.startsWith("data:") ? payload.url : null,
-          sizeBytes: docForm.file?.size || null,
-          verified: false,
-        }).catch((e) =>
-          console.warn("Cloudflare D1 document sync warning:", e),
-        );
-      }
       logAuditEvent({
         department: "Citizen Master Profile Registry",
         requested: `${docMeta?.label || docModal} uploaded${docForm.file ? ` (${docForm.file.name})` : ""}`,
@@ -1258,16 +1221,18 @@ export default function CitizenProfile({
     const nextConsents = { ...data.consents, [dept.id]: record };
     setData((prev) => ({ ...prev, consents: nextConsents }));
     await persist({ consents: nextConsents });
-    if (user?.uid) {
+    if (user?.uid && backend?.logEvent) {
       try {
-        await addDoc(collection(db, "users", user.uid, "dataAccessHistory"), {
+        await backend.logEvent(user.uid, {
+          title: "Consent granted",
+          body: `${dept.name} — ${dept.fields.map((f) => dept.fieldLabels[f]).join(", ")}`,
+          tone: "green",
           department: dept.name,
           departmentId: dept.id,
           requested: dept.fields.map((f) => dept.fieldLabels[f]).join(", "),
           purpose: dept.purpose,
           status: "Authorized",
           type: "consent-granted",
-          createdAt: serverTimestamp(),
         });
       } catch (err) {
         console.error("Failed to write access history:", err);
@@ -1290,15 +1255,17 @@ export default function CitizenProfile({
     const nextConsents = { ...data.consents, [dept.id]: record };
     setData((prev) => ({ ...prev, consents: nextConsents }));
     await persist({ consents: nextConsents });
-    if (user?.uid) {
+    if (user?.uid && backend?.logEvent) {
       try {
-        await addDoc(collection(db, "users", user.uid, "dataAccessHistory"), {
+        await backend.logEvent(user.uid, {
+          title: "Consent revoked",
+          body: `${dept.name} access revoked.`,
+          tone: "red",
           department: dept.name,
           departmentId: dept.id,
           purpose: dept.purpose,
           status: "Revoked",
           type: "consent-revoked",
-          createdAt: serverTimestamp(),
         });
       } catch (err) {
         console.error("Failed to write access history:", err);
@@ -1392,13 +1359,15 @@ export default function CitizenProfile({
         lastStep: 10,
         backend,
       });
-      await addDoc(collection(db, "users", user.uid, "dataAccessHistory"), {
+      await backend?.logEvent?.(user.uid, {
+        title: "Profile submitted",
+        body: "Master profile updated & verified in PostgreSQL registry.",
+        tone: "blue",
         department: "Citizen Master Profile Registry",
         requested: "Profile creation & self-verification",
         purpose: "Master profile registration",
         status: "Completed",
         type: "profile-submitted",
-        createdAt: serverTimestamp(),
       });
 
       onSaveComplete?.(updatedProfile);
@@ -1885,7 +1854,7 @@ export default function CitizenProfile({
                     const file = e.target.files?.[0];
                     if (!file) return;
                     try {
-                      const uploaded = await uploadDocument(file);
+                      const uploaded = await uploadProfilePhoto(file);
                       const photo = { url: uploaded.url, name: file.name };
                       set("basic.photograph", photo);
                       // Deep override so the photo is persisted immediately (closure `data` is stale here)
@@ -1897,8 +1866,8 @@ export default function CitizenProfile({
                         status: "Uploaded",
                         type: "document-uploaded",
                       });
-                    } catch {
-                      alert("Failed to upload photograph.");
+                    } catch (err) {
+                      alert(err?.message || "Failed to upload photograph.");
                     }
                   }}
                 />

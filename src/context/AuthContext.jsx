@@ -9,8 +9,8 @@ import {
   browserLocalPersistence,
   browserSessionPersistence,
 } from "firebase/auth";
-import { doc, getDoc, onSnapshot, setDoc } from "firebase/firestore";
-import { auth, db } from "../firebase";
+import { auth } from "../firebase";
+import { apiFetch, subscribeDockerEvents } from "../services/dockerApi.js";
 
 export const AuthContext = createContext();
 
@@ -146,7 +146,7 @@ const ROLE_META = {
 };
 
 /**
- * Authoritative server-backed role resolution.
+ * Authoritative server-backed role resolution via Firebase Auth token + Docker PostgreSQL.
  * Never trusts client-chosen tabs or unverified storage overrides.
  */
 async function resolveAuthoritativeRole(fbUser) {
@@ -159,47 +159,22 @@ async function resolveAuthoritativeRole(fbUser) {
     if (claims.admin === true || claims.role === "admin") return "admin";
     if (claims.officer === true || claims.role === "officer") return "officer";
   } catch {
-    // Continue to verified email & Firestore user doc check
+    // Continue to verified email & Docker PostgreSQL check
   }
 
-  // 2. Check verified custodian email allowlist (matches firestore.rules isAdmin)
+  // 2. Check verified root custodian allowlist
   const emailLower = (fbUser.email || "").toLowerCase();
   if (fbUser.emailVerified && VERIFIED_ADMIN_EMAILS.has(emailLower)) {
     return "admin";
   }
 
-  // 3. Check authoritative admins/{uid}, officers/{uid}, and users/{uid} docs.
-  //    Fired in PARALLEL: one round-trip instead of three sequential ones.
-  const [adminRes, officerRes, userRes] = await Promise.allSettled([
-    getDoc(doc(db, "admins", fbUser.uid)),
-    getDoc(doc(db, "officers", fbUser.uid)),
-    getDoc(doc(db, "users", fbUser.uid)),
-  ]);
-
-  const notSuspended = (snap) =>
-    snap.data()?.accountStatus !== "Suspended" &&
-    snap.data()?.status !== "Suspended";
-
-  if (
-    adminRes.status === "fulfilled" &&
-    adminRes.value.exists() &&
-    notSuspended(adminRes.value)
-  ) {
-    return "admin";
-  }
-
-  if (
-    officerRes.status === "fulfilled" &&
-    officerRes.value.exists() &&
-    notSuspended(officerRes.value)
-  ) {
-    return "officer";
-  }
-
-  if (userRes.status === "fulfilled" && userRes.value.exists()) {
-    const docRole = userRes.value.data()?.role;
-    if (docRole === "admin") return "admin";
-    if (docRole === "officer") return "officer";
+  // 3. Query Docker PostgreSQL backend (admins / officers / users tables)
+  try {
+    const me = await apiFetch("/api/auth/me");
+    if (me?.role === "admin") return "admin";
+    if (me?.role === "officer") return "officer";
+  } catch {
+    // Fall back gracefully if backend is unreachable
   }
 
   return "citizen";
@@ -289,25 +264,24 @@ export function AuthProvider({ children }) {
             // Offline / restricted: keep the cached (least-privilege-capped) role
           });
 
-        unsubscribeDoc = onSnapshot(
-          doc(db, "users", currentUser.uid),
-          (docSnap) => {
-            if (docSnap.exists()) {
-              const data = docSnap.data();
-              setFirebaseUser((prev) => {
-                if (!prev) return prev;
-                return {
-                  ...prev,
-                  photoURL: data.documents?.photo?.url || currentUser.photoURL,
-                };
-              });
-              if (data.role === "officer" || data.role === "admin") {
+        const syncUserFromDocker = () => {
+          apiFetch("/api/auth/me")
+            .then((me) => {
+              if (!active || !me) return;
+              const photo =
+                me.photoURL ||
+                me.userMeta?.documents?.photo?.url ||
+                currentUser.photoURL;
+              setFirebaseUser((prev) =>
+                prev ? { ...prev, photoURL: photo } : prev,
+              );
+              if (me.role === "officer" || me.role === "admin") {
                 setVerifiedRole((prev) => {
                   const chosen =
                     pendingPortalRoleRef.current ||
                     readActivePortalRole(currentUser.uid);
                   const nextAuth =
-                    prev?.authoritativeRole === "admin" ? "admin" : data.role;
+                    prev?.authoritativeRole === "admin" ? "admin" : me.role;
                   const nextEffective = chosen
                     ? capSelectedRole(chosen, nextAuth)
                     : nextAuth;
@@ -318,12 +292,19 @@ export function AuthProvider({ children }) {
                   };
                 });
               }
+            })
+            .catch(() => {});
+        };
+
+        syncUserFromDocker();
+        unsubscribeDoc = subscribeDockerEvents({
+          uid: currentUser.uid,
+          onEvent: (eventName) => {
+            if (eventName === "profile-updated") {
+              syncUserFromDocker();
             }
           },
-          () => {
-            // Firestore listener fallback if offline/rules restricted
-          },
-        );
+        });
       } else {
         setFirebaseUser(null);
         setVerifiedRole(null);
@@ -446,48 +427,40 @@ export function AuthProvider({ children }) {
     const displayName = (extra.name || email.split("@")[0] || "User").trim();
     await updateProfile(cred.user, { displayName });
 
-    // Create base citizen user doc (firestore.rules enforces role == 'citizen' for self-creation)
+    // Create base citizen user record in Docker PostgreSQL
     try {
-      await setDoc(
-        doc(db, "users", cred.user.uid),
-        {
-          uid: cred.user.uid,
-          email: email.toLowerCase(),
+      await apiFetch("/api/auth/me", {
+        method: "PATCH",
+        body: {
           name: displayName,
           displayName,
-          role: "citizen",
           authMethod: extra.authMethod || "Email & Password",
-          profile: {
+          personalDetails: {
             fullName: displayName,
-            email: email.toLowerCase(),
-            authMethod: extra.authMethod || "Email & Password",
-            createdAt: new Date().toISOString(),
+            officialEmail: email.toLowerCase(),
           },
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
         },
-        { merge: true },
-      );
+      });
     } catch {
-      // Non-blocking if offline
+      // Non-blocking if backend offline
     }
 
-    // Officer onboarding requests go to Admin approval queue — NEVER immediate access
+    // Officer onboarding requests go to Admin approval queue in PostgreSQL — NEVER immediate access
     if (targetRole === "officer") {
       try {
         const reqId = `OFF-APP-${Date.now().toString().slice(-4)}`;
-        await setDoc(doc(db, "officer_onboarding", reqId), {
-          uid: cred.user.uid,
-          officerId: reqId,
-          name: displayName,
-          email: email.toLowerCase(),
-          department: extra.deptCode || "Department Verification Cell",
-          roleRequested: "Department Officer",
-          status: "Pending Verification",
-          createdAt: new Date().toISOString(),
+        await apiFetch("/api/auth/officer-onboarding", {
+          method: "POST",
+          body: {
+            officerId: reqId,
+            name: displayName,
+            email: email.toLowerCase(),
+            department: extra.deptCode || "Department Verification Cell",
+            roleRequested: "Department Officer",
+          },
         });
       } catch {
-        // Handled cleanly in local onboarding queue by caller as well
+        // Non-blocking fallback
       }
       await firebaseSignOut(auth);
       return {
@@ -636,6 +609,11 @@ export function AuthProvider({ children }) {
     user?.uid && mfaVerifiedForUid === user.uid,
   );
 
+  const updateLocalUser = useCallback((patch) => {
+    if (!patch || typeof patch !== "object") return;
+    setFirebaseUser((prev) => (prev ? { ...prev, ...patch } : prev));
+  }, []);
+
   return (
     <AuthContext.Provider
       value={{
@@ -649,6 +627,7 @@ export function AuthProvider({ children }) {
         markPrivilegedMfaVerified,
         clearPrivilegedMfa,
         isPrivilegedMfaVerified,
+        updateLocalUser,
         logout,
         loading,
       }}

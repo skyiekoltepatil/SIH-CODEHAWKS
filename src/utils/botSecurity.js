@@ -110,33 +110,9 @@ export async function reportSuspiciousActivity(event = {}) {
     list.unshift({ ...event, at: new Date().toISOString() });
     localStorage.setItem(SUSPICIOUS_LOG_KEY, JSON.stringify(list.slice(0, 50)));
   } catch {}
-
-  const baseUrl = String(import.meta.env.VITE_SQL_API_URL || "")
-    .trim()
-    .replace(/\/+$/, "");
-  if (!baseUrl) return;
-  try {
-    await fetch(`${baseUrl}/api/security/report`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        type: event.type || "suspicious-activity",
-        identifier: event.identifier
-          ? String(event.identifier).slice(0, 64)
-          : undefined,
-        detail: String(event.detail || "Client security guard triggered").slice(
-          0,
-          240,
-        ),
-        path: typeof window !== "undefined" ? window.location.pathname : "/",
-      }),
-    });
-  } catch {
-    // Best-effort non-blocking telemetry
-  }
 }
 
-export async function verifyHumanChallengeToken(token, action = "auth") {
+export async function verifyHumanChallengeToken(token) {
   const siteKey = String(
     import.meta.env.VITE_RECAPTCHA_V2_SITE_KEY || "",
   ).trim();
@@ -154,21 +130,5 @@ export async function verifyHumanChallengeToken(token, action = "auth") {
         };
   }
 
-  const baseUrl = String(import.meta.env.VITE_SQL_API_URL || "")
-    .trim()
-    .replace(/\/+$/, "");
-  if (!baseUrl) return { ok: true, token: cleanToken };
-  const res = await fetch(`${baseUrl}/api/verify-captcha`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ token: cleanToken, action }),
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok || !data.success) {
-    return {
-      ok: false,
-      error: data?.error || "Bot verification failed. Please retry.",
-    };
-  }
-  return { ok: true };
+  return { ok: true, token: cleanToken };
 }

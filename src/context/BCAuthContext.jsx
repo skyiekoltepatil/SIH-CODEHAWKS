@@ -55,7 +55,14 @@ export function BCAuthProvider({ children }) {
 
   return (
     <BCAuthCtx.Provider
-      value={{ user, loading: false, backend, notify, confirmAction }}
+      value={{
+        user,
+        loading: false,
+        backend,
+        notify,
+        confirmAction,
+        updateLocalUser: auth?.updateLocalUser,
+      }}
     >
       {children}
       {/* ---------- Toast ---------- */}

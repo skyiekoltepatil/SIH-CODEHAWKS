@@ -4,7 +4,12 @@ import PageHead from "../../components/PageHead.jsx";
 import Icon from "../../components/icons.jsx";
 import { Btn, Card, IconTile, StatusPill } from "../../components/ui.jsx";
 import { useAuth } from "../../context/BCAuthContext.jsx";
-import { uploadDocument, openDocumentUrl } from "../../utils/fileUpload.js";
+import {
+  uploadDocument,
+  uploadProfilePhoto,
+  openDocumentUrl,
+} from "../../utils/fileUpload.js";
+import { UserAvatar } from "../../utils/userAvatar.jsx";
 import {
   validateAadhaar,
   validateIfsc,
@@ -149,7 +154,7 @@ function OtpVerify({
 }
 
 export default function Profile() {
-  const { user, backend, notify, confirmAction } = useAuth();
+  const { user, backend, notify, confirmAction, updateLocalUser } = useAuth();
   const location = useLocation();
 
   const [tab, setTab] = useState("basic");
@@ -161,17 +166,6 @@ export default function Profile() {
   const sectionRefs = useRef({});
   const photoInputRef = useRef(null);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
-
-  const getInitials = (name) => {
-    if (!name) return "BK";
-    const parts = name.trim().split(/\s+/);
-    if (parts.length >= 2) {
-      return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-    }
-    return name.length > 1
-      ? (name[0] + name[name.length - 1]).toUpperCase()
-      : name.toUpperCase();
-  };
 
   const [mobileOtp, setMobileOtp] = useState({
     sent: false,
@@ -217,14 +211,15 @@ export default function Profile() {
     }
     setUploadingPhoto(true);
     try {
-      const { url } = await uploadDocument(file);
-      if (auth.currentUser) {
-        await updateProfile(auth.currentUser, { photoURL: url });
+      const { url } = await uploadProfilePhoto(file);
+      if (auth.currentUser && url.startsWith("http") && url.length < 1800) {
+        await updateProfile(auth.currentUser, { photoURL: url }).catch(() => {});
       }
       setPath("basic.photoURL", url);
+      updateLocalUser?.({ photoURL: url });
       notify("Profile photo updated successfully!");
-    } catch {
-      notify("Failed to upload photo.", "red");
+    } catch (err) {
+      notify(err?.message || "Failed to upload photo.", "red");
     } finally {
       setUploadingPhoto(false);
     }
@@ -384,6 +379,10 @@ export default function Profile() {
     setSaving(true);
     try {
       await backend.saveProfile(user.uid, data, { profileSavedAt: Date.now() });
+      updateLocalUser?.({
+        name: data.basic?.fullName || user?.name,
+        photoURL: data.basic?.photoURL || user?.photoURL,
+      });
       await backend.logEvent(user.uid, {
         type: "profile-saved",
         title: "Profile updated",
@@ -496,23 +495,14 @@ export default function Profile() {
         );
         return;
       }
-      // A vault entry is one Firestore document (~1 MB); rules also cap the
-      // stored data URL at 1,000,000 characters.
-      if (url.length > 900000) {
-        notify(
-          "This file is too large to store securely. Please choose a smaller file (images are compressed automatically).",
-          "red",
-        );
-        return;
-      }
-      await backend.saveVaultDocument(user.uid, { name, url, size });
+      await backend.saveVaultDocument(user.uid, { name, url, size, file });
       setVault(await backend.listVaultDocuments(user.uid));
-      notify(`${name} added to your secure vault.`);
+      notify(`${name} stored securely in Docker PostgreSQL vault.`);
     } catch (ex) {
       notify(
         ex?.message?.includes("quota")
           ? "Storage quota exceeded — remove a document and try again."
-          : "Upload failed. Please try again.",
+          : ex?.message || "Upload failed. Please try again.",
         "red",
       );
     } finally {
@@ -525,15 +515,8 @@ export default function Profile() {
       `Remove "${d.name}" from your vault? This cannot be undone.`,
     );
     if (!ok) return;
-    const result = await backend.deleteVaultDocument(user.uid, d.id, d.name);
+    await backend.deleteVaultDocument(user.uid, d.id, d.name);
     setVault(await backend.listVaultDocuments(user.uid));
-    if (result?.sqlDeleted === false) {
-      notify(
-        "The encrypted cloud copy could not be deleted. Please try again.",
-        "red",
-      );
-      return;
-    }
     notify("Document removed.", "red");
   };
 
@@ -625,15 +608,13 @@ export default function Profile() {
                       className="relative flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-ink-100 dark:bg-white/10 text-[20px] font-bold text-ink-700 dark:text-ink-300 transition-opacity hover:opacity-80"
                       title="Change photo"
                     >
-                      {get("basic", "photoURL") || user?.photoURL ? (
-                        <img
-                          src={get("basic", "photoURL") || user?.photoURL}
-                          alt="User"
-                          className="h-full w-full rounded-full object-cover"
-                        />
-                      ) : (
-                        getInitials(get("basic", "fullName") || user?.name)
-                      )}
+                      <UserAvatar
+                        src={get("basic", "photoURL") || user?.photoURL}
+                        name={get("basic", "fullName") || user?.name}
+                        email={get("basic", "email") || user?.email}
+                        alt="User"
+                        className="h-full w-full text-[20px]"
+                      />
                       <span className="absolute -bottom-0.5 -right-0.5 flex h-6 w-6 items-center justify-center rounded-full bg-ink-800 text-white ring-2 ring-white">
                         <Icon
                           name={uploadingPhoto ? "clock" : "user"}

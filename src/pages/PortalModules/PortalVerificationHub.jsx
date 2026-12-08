@@ -41,7 +41,7 @@ import {
   LegendValue,
   LegendProgress,
 } from "../../components/ui/charts";
-import defaultUserAvatar from "../../assets/user.jpg";
+import { UserAvatar } from "../../utils/userAvatar.jsx";
 import indiaEmblem from "../../assets/emblem-of-india.svg";
 
 function AadhaarSvgIcon({ className = "h-6 w-8" }) {
@@ -391,10 +391,12 @@ function CitizenVerificationDetailView({
         {/* Left Profile Card */}
         <div className="min-w-0 rounded-2xl border border-slate-200/90 bg-white p-4 sm:p-6 shadow-2xs dark:border-white/10 dark:bg-[#0b101d] lg:col-span-5">
           <div className="flex items-center gap-4 border-b border-slate-100 pb-5 dark:border-white/10">
-            <img
-              src={defaultUserAvatar}
+            <UserAvatar
+              src={record.photoURL}
+              name={record.citizenName}
+              email={record.email}
               alt={record.citizenName}
-              className="h-16 w-16 shrink-0 rounded-full object-cover ring-2 ring-slate-200 dark:ring-white/15"
+              className="h-16 w-16 text-[18px] ring-2 ring-slate-200 dark:ring-white/15"
             />
             <div className="min-w-0">
               <h2 className="truncate text-[20px] font-bold text-slate-900 dark:text-white">

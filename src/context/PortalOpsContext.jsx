@@ -9,10 +9,7 @@ import {
 import { AuthContext } from "./AuthContext.jsx";
 import { loadOpsState, generateAuditHash } from "../services/portalOpsStore.js";
 import backend from "../services/bharatBackend.js";
-import {
-  fetchSqlWorkspaceState,
-  saveSqlWorkspaceState,
-} from "../services/cloudflareSqlApi.js";
+import { apiFetch } from "../services/dockerApi.js";
 import {
   listApiKeys,
   createDepartmentApiKey,
@@ -20,6 +17,12 @@ import {
   deleteApiKey,
   listMiddlewareTransfers,
   executeMiddlewareTransfer,
+  listWorkflows,
+  updateWorkflow,
+  listExceptions,
+  retryException,
+  resolveException,
+  fetchMonitoringMetrics,
 } from "../services/middlewareApi.js";
 import {
   appendAuditLogRecord,
@@ -45,6 +48,9 @@ export function PortalOpsProvider({ children }) {
   const [middlewareTransfers, setMiddlewareTransfers] = useState([]);
   const [databaseCounts, setDatabaseCounts] = useState(null);
   const [databaseSyncing, setDatabaseSyncing] = useState(false);
+  const [workflows, setWorkflows] = useState([]);
+  const [exceptions, setExceptions] = useState([]);
+  const [monitoringMetrics, setMonitoringMetrics] = useState(null);
   const workspaceHydratedRef = useRef(false);
 
   const isPrivileged = auth?.role === "admin" || auth?.role === "officer";
@@ -70,40 +76,25 @@ export function PortalOpsProvider({ children }) {
         mwTransfers,
         fsCollections,
         fsCounts,
-        sqlWorkspace,
       ] = await Promise.all([
         backend.listAllCitizensData(),
         listApiKeys(),
         listMiddlewareTransfers(),
         loadPraamanCollectionsFromFirestore(isPrivileged).catch(() => null),
         getCollectionCountsSummary().catch(() => null),
-        fetchSqlWorkspaceState().catch(() => null),
       ]);
       setLiveCitizens(citizensList || []);
       setApiKeys(keysList || []);
       setMiddlewareTransfers(mwTransfers || []);
       if (fsCounts) setDatabaseCounts(fsCounts);
 
-      if (fsCollections || sqlWorkspace?.state) {
+      if (fsCollections) {
+        if (Array.isArray(fsCollections.workflows)) setWorkflows(fsCollections.workflows);
+        if (Array.isArray(fsCollections.exceptions)) setExceptions(fsCollections.exceptions);
+        if (fsCollections.metrics) setMonitoringMetrics(fsCollections.metrics);
+
         setOps((prev) => {
           const next = { ...prev };
-          const cloudWs = sqlWorkspace?.state;
-          if (cloudWs && typeof cloudWs === "object") {
-            if (Array.isArray(cloudWs.schemes)) next.schemes = cloudWs.schemes;
-            if (cloudWs.settings)
-              next.settings = { ...prev.settings, ...cloudWs.settings };
-            if (cloudWs.policies)
-              next.policies = { ...prev.policies, ...cloudWs.policies };
-            if (Array.isArray(cloudWs.notifications))
-              next.notifications = cloudWs.notifications;
-            if (Array.isArray(cloudWs.grievances))
-              next.grievances = cloudWs.grievances;
-            if (Array.isArray(cloudWs.roles)) next.roles = cloudWs.roles;
-            if (cloudWs.rolePermissions)
-              next.rolePermissions = cloudWs.rolePermissions;
-            if (Array.isArray(cloudWs.officerVerifications))
-              next.officerVerifications = cloudWs.officerVerifications;
-          }
           if (fsCollections?.departments?.length) {
             const byId = new Map(next.departments.map((d) => [d.id, d]));
             fsCollections.departments.forEach((d) => {
@@ -118,6 +109,25 @@ export function PortalOpsProvider({ children }) {
               byId.set(id, { ...(byId.get(id) || {}), ...a, id });
             });
             next.applications = Array.from(byId.values());
+          }
+          if (fsCollections?.onboardingRequests?.length) {
+            next.officerVerifications = fsCollections.onboardingRequests.map((o) => ({
+              id: o.id,
+              uid: o.uid,
+              officerId: o.officer_id || o.id,
+              name: o.name,
+              email: o.email,
+              mobile: o.mobile || "",
+              department: o.department,
+              jurisdiction: o.jurisdiction || "Statewide",
+              roleRequested: o.role_requested || "Department Officer",
+              status: o.status,
+              remarks: o.remarks || "",
+              history: o.history || [],
+            }));
+          }
+          if (fsCollections?.grievances?.length) {
+            next.grievances = fsCollections.grievances;
           }
           if (fsCollections?.auditLogs?.length) {
             const existingIds = new Set(
@@ -157,13 +167,13 @@ export function PortalOpsProvider({ children }) {
         });
         if (res?.counts) setDatabaseCounts(res.counts);
         await refreshLiveCitizens();
-        notify(
-          `Firestore synchronized (${res.writesSucceeded}/${res.writesAttempted} records verified)`,
-          "emerald",
-        );
+      notify(
+        `Docker PostgreSQL synchronized (${res.writesSucceeded}/${res.writesAttempted} verified)`,
+        "emerald",
+      );
         return res;
       } catch (err) {
-        notify(err?.message || "Firestore sync failed", "rose");
+        notify(err?.message || "Docker PostgreSQL sync failed", "rose");
         return null;
       } finally {
         setDatabaseSyncing(false);
@@ -197,39 +207,6 @@ export function PortalOpsProvider({ children }) {
         .catch(() => {});
     }
   }, [auth?.role, auth?.user?.name, auth?.user?.uid, databaseCounts, ops]);
-
-  useEffect(() => {
-    if (
-      auth?.role !== "admin" ||
-      !workspaceHydratedRef.current ||
-      !fbAuth?.currentUser?.uid
-    ) {
-      return undefined;
-    }
-    const timer = setTimeout(() => {
-      saveSqlWorkspaceState({
-        schemes: ops.schemes,
-        settings: ops.settings,
-        policies: ops.policies,
-        notifications: ops.notifications,
-        grievances: ops.grievances,
-        roles: ops.roles,
-        rolePermissions: ops.rolePermissions,
-        officerVerifications: ops.officerVerifications,
-      }).catch(() => {});
-    }, 600);
-    return () => clearTimeout(timer);
-  }, [
-    auth?.role,
-    ops.schemes,
-    ops.settings,
-    ops.policies,
-    ops.notifications,
-    ops.grievances,
-    ops.roles,
-    ops.rolePermissions,
-    ops.officerVerifications,
-  ]);
 
   useEffect(() => {
     if (!toast) return;
@@ -461,6 +438,10 @@ export function PortalOpsProvider({ children }) {
 
   const resolveGrievance = useCallback(
     (grvId, status, officerNote, actor = "Officer Desk") => {
+      apiFetch(`/api/grievances/${encodeURIComponent(grvId)}`, {
+        method: "PATCH",
+        body: { status, officerNote },
+      }).catch(() => {});
       setOps((prev) => ({
         ...prev,
         grievances: prev.grievances.map((g) =>
@@ -719,6 +700,14 @@ export function PortalOpsProvider({ children }) {
     ) => {
       if (!requireAdmin("approve or reject system officer onboarding accounts"))
         return;
+      apiFetch(`/api/admin/onboarding/${encodeURIComponent(appId)}/decision`, {
+        method: "POST",
+        body: {
+          decision,
+          remarks,
+          roleRequested: assignedRoleOverride || undefined,
+        },
+      }).catch(() => {});
       const stamp = `${new Date().toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}, ${new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}`;
       const allowRoleOverride = Boolean(assignedRoleOverride);
       setOps((prev) => {
@@ -899,6 +888,13 @@ export function PortalOpsProvider({ children }) {
   const toggleUserStatus = useCallback(
     (userId, actor = "Admin") => {
       if (!requireAdmin("suspend or activate user accounts")) return;
+      const targetUser = ops.users.find((u) => u.id === userId);
+      const predictedStatus =
+        targetUser?.status === "Active" ? "Suspended" : "Active";
+      apiFetch(`/api/admin/users/${encodeURIComponent(targetUser?.officerId || userId)}/status`, {
+        method: "PATCH",
+        body: { status: predictedStatus },
+      }).catch(() => {});
       setOps((prev) => {
         let changedUser = null;
         let nextStatus = "Active";
@@ -921,7 +917,7 @@ export function PortalOpsProvider({ children }) {
       });
       notify("User access status updated", "blue");
     },
-    [appendAudit, notify, requireAdmin],
+    [appendAudit, notify, ops.users, requireAdmin],
   );
 
   const addScheme = useCallback(
@@ -1070,6 +1066,10 @@ export function PortalOpsProvider({ children }) {
   const updateSettings = useCallback(
     (patch, actor = "Admin") => {
       if (!requireAdmin("modify system settings")) return;
+      apiFetch("/api/admin/settings", {
+        method: "PUT",
+        body: { settings: patch },
+      }).catch(() => {});
       setOps((prev) => ({
         ...prev,
         settings: { ...prev.settings, ...patch },
@@ -1216,6 +1216,35 @@ export function PortalOpsProvider({ children }) {
     [appendAudit],
   );
 
+  const retryExceptionAction = useCallback(
+    async (excId) => {
+      await retryException(excId);
+      setExceptions(await listExceptions().catch(() => []));
+      setMonitoringMetrics(await fetchMonitoringMetrics().catch(() => null));
+      notify(`Exception ${excId} retried`, "emerald");
+    },
+    [notify],
+  );
+
+  const resolveExceptionAction = useCallback(
+    async (excId) => {
+      await resolveException(excId);
+      setExceptions(await listExceptions().catch(() => []));
+      setMonitoringMetrics(await fetchMonitoringMetrics().catch(() => null));
+      notify(`Exception ${excId} resolved`, "blue");
+    },
+    [notify],
+  );
+
+  const updateWorkflowAction = useCallback(
+    async (deptId, payload) => {
+      await updateWorkflow(deptId, payload);
+      setWorkflows(await listWorkflows().catch(() => []));
+      notify(`Workflow updated for ${payload?.departmentName || deptId}`, "emerald");
+    },
+    [notify],
+  );
+
   return (
     <PortalOpsContext.Provider
       value={{
@@ -1225,6 +1254,12 @@ export function PortalOpsProvider({ children }) {
         refreshLiveCitizens,
         apiKeys,
         middlewareTransfers,
+        workflows,
+        exceptions,
+        monitoringMetrics,
+        retryExceptionAction,
+        resolveExceptionAction,
+        updateWorkflowAction,
         createApiKeyAction,
         toggleApiKeyStatusAction,
         deleteApiKeyAction,

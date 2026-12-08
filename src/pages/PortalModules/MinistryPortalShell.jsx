@@ -16,7 +16,7 @@ import TopBar from "../../components/TopBar";
 import praamanIcon from "../../assets/Praamanprotallogo.svg";
 import logoTextLight from "../../assets/logo-text-light.png";
 import logoTextDark from "../../assets/logo-text-dark.png";
-import defaultUserAvatar from "../../assets/user.jpg";
+import { UserAvatar } from "../../utils/userAvatar.jsx";
 
 function PortalSidebar({ navItems, bottomCard, onNav }) {
   return (
@@ -367,10 +367,12 @@ export default function MinistryPortalShell({
               title="Open My Profile"
               className="hidden items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1 transition-colors hover:border-blue-300 hover:bg-slate-50 dark:border-white/15 dark:bg-white/5 dark:hover:bg-white/10 sm:flex"
             >
-              <img
-                src={user?.photoURL || defaultUserAvatar}
+              <UserAvatar
+                src={user?.photoURL}
+                name={displayName}
+                email={user?.email}
                 alt={displayName}
-                className="h-7.5 w-7.5 rounded-full object-cover"
+                className="h-7.5 w-7.5 text-[11px]"
               />
               <div className="leading-tight">
                 <p className="text-[12.5px] font-bold text-slate-900 dark:text-white">

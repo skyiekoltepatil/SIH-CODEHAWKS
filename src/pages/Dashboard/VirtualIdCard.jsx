@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useContext } from "react";
-import { db, auth } from "../../firebase";
-import { doc, onSnapshot } from "firebase/firestore";
+import { auth } from "../../firebase";
 import { AuthContext } from "../../context/AuthContext";
+import backend from "../../services/bharatBackend.js";
+import { UserAvatar } from "../../utils/userAvatar.jsx";
 import "./VirtualIdCard.css";
 
 export default function VirtualIdCard() {
@@ -12,30 +13,19 @@ export default function VirtualIdCard() {
   useEffect(() => {
     let unsubscribeSnapshot = null;
 
-    const setupListener = (uid) => {
-      const docRef = doc(db, "users", uid);
-      unsubscribeSnapshot = onSnapshot(
-        docRef,
-        (docSnap) => {
-          if (docSnap.exists()) {
-            setUserData({ uid, ...docSnap.data() });
-          }
+    const unsubscribeAuth = auth.onAuthStateChanged((fbUser) => {
+      if (unsubscribeSnapshot) {
+        unsubscribeSnapshot();
+        unsubscribeSnapshot = null;
+      }
+      if (fbUser) {
+        unsubscribeSnapshot = backend.subscribeUserDoc(fbUser.uid, (docData) => {
+          if (docData) setUserData({ uid: fbUser.uid, ...docData });
           setLoading(false);
-        },
-        (error) => {
-          console.error("Error fetching real-time user data:", error);
-          setLoading(false);
-        },
-      );
-    };
-
-    const unsubscribeAuth = auth.onAuthStateChanged((user) => {
-      if (user) {
-        setupListener(user.uid);
+        });
       } else {
         setUserData(null);
         setLoading(false);
-        if (unsubscribeSnapshot) unsubscribeSnapshot();
       }
     });
 
@@ -81,18 +71,20 @@ export default function VirtualIdCard() {
           {/* Body */}
           <div className="id-card-body">
             <div className="id-card-photo">
-              {user?.photoURL ? (
-                <img
-                  src={user.photoURL}
-                  alt="Student Photo"
-                  style={{ width: "100%", height: "100%", objectFit: "cover" }}
-                />
-              ) : (
-                <img
-                  src={`https://ui-avatars.com/api/?name=${encodeURIComponent(userData?.personalDetails?.firstName || user?.name || "Student")}&background=0D8ABC&color=fff&size=120`}
-                  alt="Student Photo"
-                />
-              )}
+              <UserAvatar
+                src={userData?.photoURL || user?.photoURL}
+                name={
+                  [
+                    userData?.personalDetails?.firstName,
+                    userData?.personalDetails?.lastName,
+                  ]
+                    .filter(Boolean)
+                    .join(" ") || user?.name
+                }
+                email={user?.email}
+                alt="Citizen Photo"
+                className="h-full w-full !rounded-none text-[28px]"
+              />
             </div>
 
             <div className="id-card-details">

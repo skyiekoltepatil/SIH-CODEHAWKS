@@ -1279,6 +1279,7 @@ export async function handleUserMessageAsync(msg, ctx = {}) {
           department: { id: dept.id, name: dept.name },
           fields: record.allowedFields,
           snapshot: record.payloadPreview,
+          skipMiddlewareBridge: true,
         });
       } catch {
         // Non-blocking audit mirror

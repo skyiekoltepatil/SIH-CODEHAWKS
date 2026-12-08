@@ -1,7 +1,7 @@
 import { schemesData } from "../data.js";
 
 // Clean structural state with zero hardcoded demo citizens/officers/logs.
-// Live records hydrate from Firebase Auth, Firestore, and Cloudflare D1.
+// Live records hydrate from Firebase Auth and Cloud Firestore.
 try {
   localStorage.removeItem("praaman_ops_workspace_v6");
 } catch {}
@@ -565,7 +565,7 @@ const DEFAULT_STATE = {
   ],
 };
 
-// Operational admin/officer state is stored in Cloudflare D1 & Firestore,
+// Operational admin/officer state is stored in Cloud Firestore,
 // never persisted to localStorage on local devices.
 try {
   localStorage.removeItem("praaman_ops_workspace_v6");
@@ -577,7 +577,7 @@ export function loadOpsState() {
 }
 
 export function saveOpsState() {
-  // No-op: operational data is synced to Cloudflare D1 / Firestore instead of local device storage
+  // No-op: operational data is synced to Cloud Firestore instead of local device storage
 }
 
 export function generateAuditHash(prevHash, payloadText) {
