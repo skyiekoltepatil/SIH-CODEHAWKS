@@ -213,43 +213,63 @@ export const uploadProfilePhoto = async (file) => {
 
   const baseUrl = getBackendBaseUrl();
   if (baseUrl && auth?.currentUser) {
-    const token = await getFirebaseBearerToken();
-    const blob = dataUrlToBlob(compressedDataUrl, "image/jpeg") || file;
-    const formData = new FormData();
-    formData.append("file", blob, file.name || "avatar.jpg");
-    formData.append("name", file.name || "avatar.jpg");
+    try {
+      let token = await getFirebaseBearerToken();
+      const blob = dataUrlToBlob(compressedDataUrl, "image/jpeg") || file;
+      const buildFormData = () => {
+        const formData = new FormData();
+        formData.append("file", blob, file.name || "avatar.jpg");
+        formData.append("name", file.name || "avatar.jpg");
+        return formData;
+      };
 
-    const avatarRes = await fetch(`${baseUrl}/api/citizen/avatar`, {
-      method: "POST",
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-      body: formData,
-    });
+      let avatarRes = await fetch(`${baseUrl}/api/citizen/avatar`, {
+        method: "POST",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        body: buildFormData(),
+      });
 
-    if (avatarRes.ok) {
-      const body = await avatarRes.json();
-      if (body?.url) {
-        return { name: file.name, url: body.url, size: blob.size, storage: "docker-postgres" };
+      if (avatarRes.status === 401) {
+        token = await getFirebaseBearerToken(true);
+        if (token) {
+          avatarRes = await fetch(`${baseUrl}/api/citizen/avatar`, {
+            method: "POST",
+            headers: { Authorization: `Bearer ${token}` },
+            body: buildFormData(),
+          });
+        }
       }
-    } else if (avatarRes.status === 404) {
-      // Fallback for servers that only expose /api/citizen/documents + /api/auth/me
-      const uploadedDoc = await uploadDocument(file, "Profile Photo");
-      if (uploadedDoc?.url) {
-        await fetch(`${baseUrl}/api/auth/me`, {
-          method: "PATCH",
-          headers: {
-            "Content-Type": "application/json",
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          },
-          body: JSON.stringify({
-            photoURL: uploadedDoc.url,
-            documents: { photo: { url: uploadedDoc.url, name: file.name } },
-          }),
-        }).catch(() => {});
-        return uploadedDoc;
+
+      if (avatarRes.ok) {
+        const body = await avatarRes.json().catch(() => null);
+        if (body?.url) {
+          return {
+            name: file.name,
+            url: body.url,
+            size: blob.size,
+            storage: "docker-postgres",
+          };
+        }
+      } else if (avatarRes.status === 404) {
+        // Fallback for servers that only expose /api/citizen/documents + /api/auth/me
+        const uploadedDoc = await uploadDocument(file, "Profile Photo");
+        if (uploadedDoc?.url) {
+          await fetch(`${baseUrl}/api/auth/me`, {
+            method: "PATCH",
+            headers: {
+              "Content-Type": "application/json",
+              ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            },
+            body: JSON.stringify({
+              photoURL: uploadedDoc.url,
+              documents: { photo: { url: uploadedDoc.url, name: file.name } },
+            }),
+          }).catch(() => {});
+          return uploadedDoc;
+        }
       }
-    } else {
-      const errBody = await avatarRes.json().catch(() => ({}));
-      throw new Error(errBody?.error || `Upload failed (HTTP ${avatarRes.status})`);
+    } catch {
+      // Fall back cleanly to compressed data URL below when backend is unreachable
     }
   }
 
