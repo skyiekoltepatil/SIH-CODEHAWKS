@@ -652,10 +652,10 @@ export const dataOptions = [
   },
   {
     key: "education",
-    label: "Education Details",
-    sub: "Income certificate data",
+    label: "Education & Employment",
+    sub: "Qualification, institution, year & occupation",
     icon: "grad",
-    verified: false,
+    verified: true,
   },
   {
     key: "income",
@@ -673,10 +673,17 @@ export const dataOptions = [
   },
   {
     key: "docs",
-    label: "Other Documents",
-    sub: "Not verified documents",
+    label: "Document Vault",
+    sub: "Verified & uploaded documents",
     icon: "doc",
-    verified: false,
+    verified: true,
+  },
+  {
+    key: "schemes",
+    label: "Schemes & Applications",
+    sub: "Enrolled & applied welfare schemes",
+    icon: "award",
+    verified: true,
   },
 ];
 
