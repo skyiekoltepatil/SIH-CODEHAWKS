@@ -2,9 +2,9 @@ import { useLocation } from "react-router-dom";
 import React, { useState, useEffect, useContext } from "react";
 import CustomSelect from "../../components/CustomSelect";
 import { AuthContext } from "../../context/AuthContext";
-import { db } from "../../firebase";
-import { collection, getDocs } from "firebase/firestore";
+import backend, { tsToMs } from "../../services/bharatBackend.js";
 import { openDocumentUrl } from "../../utils/fileUpload";
+import { UserAvatar } from "../../utils/userAvatar.jsx";
 import "./Applications.css";
 
 export default function Applications() {
@@ -51,19 +51,10 @@ export default function Applications() {
     const fetchApplications = async () => {
       if (user?.uid) {
         try {
-          const appsRef = collection(db, "users", user.uid, "applications");
-          const querySnapshot = await getDocs(appsRef);
-          const appsData = [];
-          querySnapshot.forEach((docSnap) => {
-            appsData.push({ id: docSnap.id, ...docSnap.data() });
-          });
-
-          appsData.sort((a, b) => {
-            const timeA = a.timestamp?.toMillis?.() || 0;
-            const timeB = b.timestamp?.toMillis?.() || 0;
-            return timeB - timeA;
-          });
-
+          const appsData = await backend.listApplications(user.uid);
+          appsData.sort(
+            (a, b) => tsToMs(b.timestamp || b.dateApplied) - tsToMs(a.timestamp || a.dateApplied),
+          );
           setApplicationsData(appsData);
         } catch (error) {
           console.error("Error fetching applications:", error);
@@ -287,8 +278,10 @@ export default function Applications() {
                                     Applicant Profile
                                   </h5>
                                   <div className="acs2-profile-info">
-                                    <img
-                                      src="https://randomuser.me/api/portraits/men/32.jpg"
+                                    <UserAvatar
+                                      src={user?.photoURL}
+                                      name={user?.name || app.citizenName}
+                                      email={user?.email}
                                       alt="Profile"
                                       className="acs2-profile-img"
                                     />
