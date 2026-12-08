@@ -1,0 +1,48 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: praaman-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${PGUSER:-praaman}
+      POSTGRES_PASSWORD: ${PGPASSWORD:-praaman_db_2026}
+      POSTGRES_DB: ${PGDATABASE:-praaman_interop}
+    ports:
+      - "${PGHOST_PORT:-5433}:5432"
+    volumes:
+      - praaman_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${PGUSER:-praaman} -d ${PGDATABASE:-praaman_interop}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: praaman-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PORT: ${PORT:-5050}
+      PGHOST: postgres
+      PGPORT: 5432
+      PGUSER: ${PGUSER:-praaman}
+      PGPASSWORD: ${PGPASSWORD:-praaman_db_2026}
+      PGDATABASE: ${PGDATABASE:-praaman_interop}
+      FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID:-sih-codehawks}
+      VAULT_SIGNING_SECRET: ${VAULT_SIGNING_SECRET:-praaman-docker-hmac-secret-2026}
+      CORS_ORIGINS: ${CORS_ORIGINS:-*}
+    ports:
+      - "${PORT:-5050}:5050"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:${PORT:-5050}/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  praaman_pgdata:
