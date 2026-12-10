@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { BrowserRouter as Router, Routes, Route } from "react-router-dom";
+import { BrowserRouter as Router, Routes, Route, Navigate } from "react-router-dom";
 import MainLayout from "./components/MainLayout";
 import Home from "./pages/Home";
 import Login from "./pages/Login";
@@ -25,9 +25,6 @@ const Applications = lazy(() => import("./pages/Dashboard/Applications"));
 const Profile = lazy(() => import("./pages/Dashboard/Profile"));
 const AIAssistant = lazy(() => import("./pages/Dashboard/AIAssistant"));
 const VirtualIdCard = lazy(() => import("./pages/Dashboard/VirtualIdCard"));
-const DashboardOverview = lazy(
-  () => import("./pages/Dashboard/DashboardOverview"),
-);
 const SchemeApplication = lazy(
   () => import("./pages/Dashboard/SchemeApplication"),
 );
@@ -345,7 +342,10 @@ function App() {
                       }
                     >
                       <Route index element={<BcDashboard />} />
-                      <Route path="overview" element={<DashboardOverview />} />
+                      <Route
+                        path="overview"
+                        element={<Navigate to="/dashboard" replace />}
+                      />
                       <Route path="applications" element={<Applications />} />
                       <Route path="profile" element={<Profile />} />
                       <Route
@@ -378,6 +378,10 @@ function App() {
                     <Route
                       path="mock-d"
                       element={<ExternalMockRedirect siteKey="d" />}
+                    />
+                    <Route
+                      path="mock-e"
+                      element={<ExternalMockRedirect siteKey="e" />}
                     />
                   </Route>
                 </Routes>
