@@ -36,16 +36,6 @@ export const tsToMs = (ts) =>
   ts?.toMillis?.() ??
   (ts?.seconds ? ts.seconds * 1000 : ts ? new Date(ts).getTime() : 0);
 
-export const fmtDate = (ts) => {
-  const ms = tsToMs(ts);
-  if (!ms) return "—";
-  return new Date(ms).toLocaleDateString("en-IN", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
-};
-
 export const fmtDateTime = (ts) => {
   const ms = tsToMs(ts);
   if (!ms) return "—";
@@ -102,8 +92,6 @@ export function validateAadhaar(aadhaar) {
   return c === 0;
 }
 
-export const validatePan = (v) =>
-  /^[A-Z]{5}[0-9]{4}[A-Z]{1}$/.test((v || "").toUpperCase());
 export const validateIfsc = (v) =>
   /^[A-Z]{4}0[A-Z0-9]{6}$/.test((v || "").toUpperCase());
 export const validatePin = (v) => /^\d{6}$/.test(v || "");
@@ -168,11 +156,8 @@ export const backend = {
   },
 
   async changePassword(currentPw, newPw) {
-    const {
-      EmailAuthProvider,
-      reauthenticateWithCredential,
-      updatePassword,
-    } = await import("firebase/auth");
+    const { EmailAuthProvider, reauthenticateWithCredential, updatePassword } =
+      await import("firebase/auth");
     const cu = fbAuth.currentUser;
     if (!cu) throw new Error("Not signed in");
     await reauthenticateWithCredential(
@@ -205,7 +190,10 @@ export const backend = {
           ...(bundle.userMeta?.documents || {}),
         },
         citizenProfile:
-          bundle.userMeta?.citizenProfile || bundle.citizenProfile || bundle.rawProfile || null,
+          bundle.userMeta?.citizenProfile ||
+          bundle.citizenProfile ||
+          bundle.rawProfile ||
+          null,
       };
     } catch {
       return null;
@@ -249,7 +237,60 @@ export const backend = {
       const bundle = await apiFetch("/api/citizen/me");
       const rawCp = bundle?.userMeta?.citizenProfile || bundle?.citizenProfile;
       if (rawCp && Object.keys(rawCp).length > 0) {
-        return await decryptProfile(rawCp, uid);
+        const decrypted = await decryptProfile(rawCp, uid);
+        const aiPatchAt = Number(bundle?.userMeta?.lastAiProfilePatchAt || 0);
+        const savedAtMs = Date.parse(rawCp.savedAt || "") || 0;
+        if (aiPatchAt > savedAtMs && bundle?.personalDetails) {
+          return {
+            ...decrypted,
+            basic: {
+              ...(decrypted.basic || {}),
+              fullName:
+                bundle.personalDetails.fullName ||
+                decrypted.basic?.fullName ||
+                "",
+              dob: bundle.personalDetails.dob || decrypted.basic?.dob || "",
+              gender:
+                bundle.personalDetails.gender || decrypted.basic?.gender || "",
+              mobile:
+                bundle.contactDetails?.phoneNumber ||
+                bundle.personalDetails.mobile ||
+                decrypted.basic?.mobile ||
+                "",
+              email:
+                bundle.personalDetails.officialEmail ||
+                bundle.email ||
+                decrypted.basic?.email ||
+                "",
+            },
+            identity: {
+              ...(decrypted.identity || {}),
+              ...(bundle.identityDetails || {}),
+            },
+            address: {
+              ...(decrypted.address || {}),
+              ...(bundle.contactDetails || {}),
+              current: {
+                ...(decrypted.address?.current || {}),
+                ...(bundle.contactDetails || {}),
+              },
+            },
+            education: {
+              ...(decrypted.education || {}),
+              ...(bundle.educationEmployment || {}),
+            },
+            employment: {
+              ...(decrypted.employment || {}),
+              ...(bundle.educationEmployment || {}),
+            },
+            bank: { ...(decrypted.bank || {}), ...(bundle.bankDetails || {}) },
+            family: {
+              ...(decrypted.family || {}),
+              ...(bundle.familyDetails || {}),
+            },
+          };
+        }
+        return decrypted;
       }
       if (bundle?.exists && bundle.personalDetails) {
         return {
@@ -257,16 +298,25 @@ export const backend = {
             fullName: bundle.personalDetails.fullName || bundle.fullName || "",
             dob: bundle.personalDetails.dob || "",
             gender: bundle.personalDetails.gender || "",
-            mobile: bundle.contactDetails?.phoneNumber || bundle.personalDetails.mobile || "",
+            mobile:
+              bundle.contactDetails?.phoneNumber ||
+              bundle.personalDetails.mobile ||
+              "",
             email: bundle.personalDetails.officialEmail || bundle.email || "",
           },
           identity: {
             docType: bundle.identityDetails?.docType || "Aadhaar",
-            docNumber: bundle.identityDetails?.aadhaarNumber || bundle.identityDetails?.docNumber || "",
+            docNumber:
+              bundle.identityDetails?.aadhaarNumber ||
+              bundle.identityDetails?.docNumber ||
+              "",
             verified: Boolean(bundle.identityDetails?.aadhaarVerified),
           },
           address: {
-            line1: bundle.contactDetails?.address || bundle.contactDetails?.line1 || "",
+            line1:
+              bundle.contactDetails?.address ||
+              bundle.contactDetails?.line1 ||
+              "",
             district: bundle.contactDetails?.district || "",
             state: bundle.contactDetails?.state || "",
             pincode: bundle.contactDetails?.pincode || "",
@@ -291,7 +341,9 @@ export const backend = {
     const citizenProfilePayload = {
       ...encryptedCp,
       savedAt: nowIso(),
-      ...(extraPatch?.lastStep !== undefined ? { lastStep: extraPatch.lastStep } : {}),
+      ...(extraPatch?.lastStep !== undefined
+        ? { lastStep: extraPatch.lastStep }
+        : {}),
     };
 
     const basic = profile?.basic || {};
@@ -333,7 +385,8 @@ export const backend = {
         },
         educationEmployment: {
           level: education.level || "",
-          highestQualification: education.level || education.highestQualification || "",
+          highestQualification:
+            education.level || education.highestQualification || "",
           institution: education.institution || "",
           passingYear: education.passingYear || "",
           occupation: employment.jobRole || education.occupation || "",
@@ -403,10 +456,13 @@ export const backend = {
   },
 
   async revokeConsent(_uid, consentId, deptName) {
-    await apiFetch(`/api/citizen/consents/${encodeURIComponent(consentId)}/revoke`, {
-      method: "POST",
-      body: { deptName },
-    });
+    await apiFetch(
+      `/api/citizen/consents/${encodeURIComponent(consentId)}/revoke`,
+      {
+        method: "POST",
+        body: { deptName },
+      },
+    );
   },
 
   async transferData(uid, { department, fields = [], snapshot }) {
@@ -463,7 +519,10 @@ export const backend = {
     return data?.documents || [];
   },
 
-  async saveVaultDocument(uid, { name, url, size, file = null, docType = "Identity", sha256 = null }) {
+  async saveVaultDocument(
+    uid,
+    { name, url, size, file = null, docType = "Identity", sha256 = null },
+  ) {
     if (!uid || !hasLiveFirebaseUser()) {
       throw new Error("Sign in before uploading documents.");
     }
@@ -590,7 +649,10 @@ export const backend = {
     const unsub = subscribeDockerEvents({
       uid,
       onEvent: (eventName) => {
-        if (eventName === "notification" || eventName === "application-updated") {
+        if (
+          eventName === "notification" ||
+          eventName === "application-updated"
+        ) {
           refresh();
         }
       },
@@ -624,7 +686,9 @@ export const backend = {
 
   async getChatSession(uid, sessionId) {
     if (!uid || !sessionId || !hasLiveFirebaseUser()) return null;
-    return apiFetch(`/api/citizen/chats/${encodeURIComponent(sessionId)}`).catch(() => null);
+    return apiFetch(
+      `/api/citizen/chats/${encodeURIComponent(sessionId)}`,
+    ).catch(() => null);
   },
 
   async saveChatSession(uid, session) {
@@ -707,7 +771,8 @@ export const backend = {
             }),
           );
           const basic = decryptedProfile?.basic || b.personalDetails || {};
-          const identity = decryptedProfile?.identity || b.identityDetails || {};
+          const identity =
+            decryptedProfile?.identity || b.identityDetails || {};
           const address =
             decryptedProfile?.address?.current ||
             decryptedProfile?.address ||
@@ -740,7 +805,8 @@ export const backend = {
             district:
               [address.district, address.state].filter(Boolean).join(", ") ||
               "Registered Citizen",
-            status: identity.verified || b.digilockerLinked ? "Verified" : "Pending",
+            status:
+              identity.verified || b.digilockerLinked ? "Verified" : "Pending",
             lifeCert: `Quality ${b.qualityScore ?? 100}% · PostgreSQL`,
             authMethod: b.authMethod || "Firebase Auth",
             qualityScore: b.qualityScore ?? 100,
