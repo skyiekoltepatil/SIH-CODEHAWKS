@@ -302,6 +302,40 @@ export default function Profile() {
     })();
   }, [user, backend, location.key]);
 
+  /* ---------- real-time sync when AI assistant updates profile ---------- */
+  useEffect(() => {
+    if (!user) return;
+    const onProfileUpdated = async (ev) => {
+      const cp =
+        ev?.detail?.profile ||
+        (await backend.loadProfile(user.uid).catch(() => null));
+      if (!cp) return;
+      setData((prev) => ({
+        ...prev,
+        ...cp,
+        basic: { ...prev.basic, ...(cp.basic || {}) },
+        identity: { ...prev.identity, ...(cp.identity || {}) },
+        address: {
+          ...prev.address,
+          ...(cp.address || {}),
+          line1: cp.address?.line1 || cp.address?.current?.line1 || prev.address?.line1 || "",
+          village: cp.address?.village || cp.address?.current?.village || prev.address?.village || "",
+          district: cp.address?.district || cp.address?.current?.district || prev.address?.district || "",
+          state: cp.address?.state || cp.address?.current?.state || prev.address?.state || "",
+          pincode: cp.address?.pincode || cp.address?.current?.pincode || prev.address?.pincode || "",
+        },
+        bank: { ...prev.bank, ...(cp.bank || {}) },
+        family: { ...prev.family, ...(cp.family || {}) },
+        education: { ...prev.education, ...(cp.education || {}) },
+        employment: { ...prev.employment, ...(cp.employment || {}) },
+      }));
+      setDirty(false);
+    };
+    window.addEventListener("praaman:profile-updated", onProfileUpdated);
+    return () =>
+      window.removeEventListener("praaman:profile-updated", onProfileUpdated);
+  }, [user, backend]);
+
   /* ---------- "Complete Profile" deep-link: highlight first pending section ---------- */
   useEffect(() => {
     const target = location.state?.highlightSection;

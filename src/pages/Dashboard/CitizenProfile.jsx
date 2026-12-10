@@ -4,6 +4,12 @@ import CustomSelect from "../../components/CustomSelect";
 import { AuthContext } from "../../context/AuthContext";
 import { useAuth } from "../../context/BCAuthContext";
 import { uploadDocument, uploadProfilePhoto } from "../../utils/fileUpload";
+import {
+  apiFetch,
+  DEFAULT_CLOUD_BACKEND_URL,
+  getBackendBaseUrl,
+  getFirebaseBearerToken,
+} from "../../services/dockerApi.js";
 import emailjs from "@emailjs/browser";
 import AuditLogModal from "../../components/AuditLogModal";
 import {
@@ -508,6 +514,15 @@ export default function CitizenProfile({
   const [submitting, setSubmitting] = useState(false);
   const [showSuccess, setShowSuccess] = useState(false);
   const [errors, setErrors] = useState({});
+  const [siteECode, setSiteECode] = useState(() => {
+    if (typeof window === "undefined") return "";
+    return new URLSearchParams(window.location.search).get("siteECode") || "";
+  });
+  const [cloningSiteE, setCloningSiteE] = useState(false);
+  const [siteEMsg, setSiteEMsg] = useState("");
+  const [siteEModal, setSiteEModal] = useState(null);
+  const [siteEBusyAction, setSiteEBusyAction] = useState("");
+  const siteEHandledRef = useRef(false);
 
   const photoInputRef = useRef(null);
   const topRef = useRef(null);
@@ -801,7 +816,75 @@ export default function CitizenProfile({
       }
     };
     load();
+    const onAiProfileUpdated = (e) => {
+      if (e?.detail?.profile) {
+        applyLoadedProfile(e.detail.profile);
+      } else {
+        load();
+      }
+    };
+    window.addEventListener("praaman:profile-updated", onAiProfileUpdated);
+    return () => {
+      window.removeEventListener("praaman:profile-updated", onAiProfileUpdated);
+    };
   }, [user?.uid, backend]);
+
+  const mergeClonedSiteEData = (prev, profileData) => {
+    if (!profileData || typeof profileData !== "object") return prev;
+    return {
+      ...prev,
+      basic: {
+        ...prev.basic,
+        ...(profileData.basic || {}),
+        nameAsPerId:
+          profileData.basic?.nameAsPerId ||
+          profileData.basic?.fullName ||
+          prev.basic.nameAsPerId,
+      },
+      identity: {
+        ...prev.identity,
+        ...(profileData.identity || {}),
+      },
+      address: {
+        ...prev.address,
+        current: {
+          ...prev.address.current,
+          ...(profileData.address?.current || profileData.address || {}),
+        },
+      },
+      family: {
+        ...prev.family,
+        father: {
+          ...prev.family.father,
+          name: profileData.family?.fatherName || profileData.family?.father?.name || prev.family.father.name,
+        },
+        mother: {
+          ...prev.family.mother,
+          name: profileData.family?.motherName || profileData.family?.mother?.name || prev.family.mother.name,
+        },
+        annualIncome: profileData.family?.annualIncome || prev.family.annualIncome,
+      },
+      education: {
+        ...prev.education,
+        entries: [
+          {
+            ...(prev.education.entries?.[0] || {}),
+            level: profileData.education?.level || prev.education.entries?.[0]?.level || "",
+            institution: profileData.education?.institution || prev.education.entries?.[0]?.institution || "",
+            passingYear: profileData.education?.passingYear || prev.education.entries?.[0]?.passingYear || "",
+          },
+        ],
+      },
+      employment: {
+        ...prev.employment,
+        ...(profileData.employment || {}),
+      },
+      bank: {
+        ...prev.bank,
+        ...(profileData.bank || {}),
+      },
+    };
+  };
 
   const persist = async (
     overrides = {},
@@ -827,6 +910,201 @@ export default function CitizenProfile({
       return false;
     }
   };
+
+  const saveSiteEDraftRecord = async (mergedPayload, syncCode = "", { silent = false } = {}) => {
+    if (!user?.uid || !mergedPayload) return false;
+    try {
+      localStorage.setItem(
+        `praaman_site_e_draft_${user.uid}`,
+        JSON.stringify({
+          syncCode,
+          savedAt: new Date().toISOString(),
+          status: "draft",
+          data: mergedPayload,
+        }),
+      );
+    } catch {}
+    const ok = await persist({ ...mergedPayload, submitted: false }, step, {
+      throwOnError: false,
+    });
+    if (!silent) {
+      setSiteEMsg(
+        ok
+          ? `Draft saved automatically from Site E (${syncCode || "Synced"}).`
+          : `Saved local draft from Site E (${syncCode || "Synced"}).`,
+      );
+      bcAuth?.notify?.("Site E cloned data saved as draft", "blue");
+    }
+    return ok;
+  };
+
+  const handleCloseSiteEModalAutoDraft = async () => {
+    if (!siteEModal) return;
+    if (!siteEHandledRef.current) {
+      siteEHandledRef.current = true;
+      await saveSiteEDraftRecord(siteEModal.mergedData, siteEModal.syncCode, {
+        silent: false,
+      });
+    }
+    setSiteEModal(null);
+  };
+
+  const handleSaveSiteEDraft = async () => {
+    if (!siteEModal || siteEBusyAction) return;
+    setSiteEBusyAction("draft");
+    siteEHandledRef.current = true;
+    try {
+      await saveSiteEDraftRecord(siteEModal.mergedData, siteEModal.syncCode, {
+        silent: false,
+      });
+      setSiteEModal(null);
+    } finally {
+      setSiteEBusyAction("");
+    }
+  };
+
+  const handleUpdateProfileFromSiteE = async () => {
+    if (!siteEModal || siteEBusyAction) return;
+    setSiteEBusyAction("update");
+    siteEHandledRef.current = true;
+    try {
+      const ok = await persist({ ...siteEModal.mergedData, submitted: true }, 10, {
+        throwOnError: false,
+      });
+      try {
+        if (user?.uid) {
+          localStorage.removeItem(`praaman_site_e_draft_${user.uid}`);
+        }
+      } catch {}
+      setShowSuccess(Boolean(ok));
+      setSiteEMsg(
+        ok
+          ? `Profile updated in cloud database with data cloned from Mock Site E (${siteEModal.syncCode}).`
+          : "Profile update failed — saved locally as draft.",
+      );
+      bcAuth?.notify?.(
+        ok ? "Profile updated with Site E cloned data" : "Saved as draft",
+        ok ? "green" : "blue",
+      );
+      setSiteEModal(null);
+    } finally {
+      setSiteEBusyAction("");
+    }
+  };
+
+  const siteECloseRef = useRef(handleCloseSiteEModalAutoDraft);
+  useEffect(() => {
+    siteECloseRef.current = handleCloseSiteEModalAutoDraft;
+  });
+
+  useEffect(() => {
+    if (!siteEModal?.open) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") {
+        siteECloseRef.current();
+      }
+    };
+    const onBeforeUnload = () => {
+      if (!siteEHandledRef.current && user?.uid && siteEModal?.mergedData) {
+        siteEHandledRef.current = true;
+        try {
+          localStorage.setItem(
+            `praaman_site_e_draft_${user.uid}`,
+            JSON.stringify({
+              syncCode: siteEModal.syncCode,
+              savedAt: new Date().toISOString(),
+              status: "draft",
+              data: siteEModal.mergedData,
+            }),
+          );
+        } catch {}
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("beforeunload", onBeforeUnload);
+    };
+  }, [siteEModal, user?.uid]);
+
+  const handleCloneFromSiteE = async (codeOverride = null) => {
+    const code = String(codeOverride ?? siteECode).trim().toUpperCase();
+    setCloningSiteE(true);
+    setSiteEMsg("");
+    try {
+      let res = null;
+      try {
+        res = await apiFetch("/api/middleware/site-e/clone", {
+          method: "POST",
+          body: { syncCode: code },
+        });
+      } catch (localErr) {
+        const base = getBackendBaseUrl();
+        if (
+          base !== DEFAULT_CLOUD_BACKEND_URL &&
+          /404|not found|no mock site e/i.test(String(localErr?.message || ""))
+        ) {
+          const token = await getFirebaseBearerToken().catch(() => "");
+          if (token) {
+            const cloudRes = await fetch(
+              `${DEFAULT_CLOUD_BACKEND_URL}/api/middleware/site-e/clone`,
+              {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                  Authorization: `Bearer ${token}`,
+                },
+                body: JSON.stringify({ syncCode: code }),
+              },
+            );
+            if (cloudRes.ok) {
+              res = await cloudRes.json();
+            } else {
+              throw localErr;
+            }
+          } else {
+            throw localErr;
+          }
+        } else {
+          throw localErr;
+        }
+      }
+      if (res?.profileData) {
+        const mergedData = mergeClonedSiteEData(data, res.profileData);
+        setData(mergedData);
+        const resolvedCode = res.syncCode || code;
+        setSiteECode(resolvedCode);
+        siteEHandledRef.current = false;
+        setSiteEModal({
+          open: true,
+          syncCode: resolvedCode,
+          fullName: res.fullName || res.profileData?.basic?.fullName || "Citizen",
+          sourceFiles: Array.isArray(res.sourceFiles) ? res.sourceFiles : [],
+          profileData: res.profileData,
+          mergedData,
+        });
+      }
+    } catch (err) {
+      setSiteEMsg(err?.message || "No staged Mock Site E record found.");
+    } finally {
+      setCloningSiteE(false);
+    }
+  };
+
+  const cloneSiteERef = useRef(handleCloneFromSiteE);
+  useEffect(() => {
+    cloneSiteERef.current = handleCloneFromSiteE;
+  });
+
+  useEffect(() => {
+    if (!user?.uid || typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const code = params.get("siteECode");
+    if (code) {
+      cloneSiteERef.current(code);
+    }
+  }, [user?.uid]);
 
   /* ---------- audit trail ---------- */
 
@@ -1678,6 +1956,71 @@ export default function CitizenProfile({
           </div>
         </div>
       )}
+
+      {/* Mock Site E Clone Strip */}
+      <div
+        style={{
+          display: "flex",
+          flexWrap: "wrap",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: "10px",
+          padding: "12px 16px",
+          marginBottom: "14px",
+          borderRadius: "12px",
+          border: "1px solid #c7d2fe",
+          background: "#eef2ff",
+        }}
+      >
+        <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+          <span style={{ fontWeight: 700, fontSize: "13px", color: "#3730a3" }}>
+            <i className="fa-solid fa-file-import"></i> Clone from Mock Site E
+          </span>
+          <input
+            type="text"
+            value={siteECode}
+            onChange={(e) => setSiteECode(e.target.value)}
+            placeholder="Sync Code (e.g. STE-XXXXXX) or leave blank for email match"
+            style={{
+              padding: "6px 10px",
+              borderRadius: "8px",
+              border: "1px solid #a5b4fc",
+              fontSize: "12.5px",
+              minWidth: "240px",
+              background: "#fff",
+              color: "#0f172a",
+            }}
+          />
+          <button
+            type="button"
+            disabled={cloningSiteE}
+            onClick={() => handleCloneFromSiteE()}
+            style={{
+              padding: "7px 14px",
+              borderRadius: "8px",
+              border: "none",
+              background: "#4f46e5",
+              color: "#fff",
+              fontWeight: 600,
+              fontSize: "12.5px",
+              cursor: "pointer",
+            }}
+          >
+            {cloningSiteE ? "Fetching..." : "Fetch & Clone"}
+          </button>
+          <a
+            href="/mock-e"
+            style={{ fontSize: "12.5px", fontWeight: 600, color: "#4338ca", textDecoration: "underline" }}
+          >
+            Open Mock Site E
+          </a>
+        </div>
+        {siteEMsg && (
+          <span style={{ fontSize: "12px", fontWeight: 600, color: "#1e1b4b" }}>
+            {siteEMsg}
+          </span>
+        )}
+      </div>
 
       {/* Stepper */}
       <div className="cp-stepper" role="navigation" aria-label="Profile steps">
@@ -3005,6 +3348,148 @@ export default function CitizenProfile({
                 onClick={saveDocModal}
               >
                 Save Document
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {siteEModal?.open && (
+        <div
+          className="cp-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="site-e-clone-modal-title"
+          onClick={handleCloseSiteEModalAutoDraft}
+          style={{ zIndex: 1000 }}
+        >
+          <div
+            className="cp-modal"
+            onClick={(e) => e.stopPropagation()}
+            style={{ maxWidth: "540px", width: "92vw" }}
+          >
+            <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: "12px" }}>
+              <div>
+                <span
+                  style={{
+                    display: "inline-block",
+                    fontSize: "11px",
+                    fontWeight: 700,
+                    textTransform: "uppercase",
+                    letterSpacing: "0.06em",
+                    padding: "3px 10px",
+                    borderRadius: "999px",
+                    background: "#eef2ff",
+                    color: "#3730a3",
+                    marginBottom: "8px",
+                  }}
+                >
+                  Sync Code: {siteEModal.syncCode}
+                </span>
+                <h3 id="site-e-clone-modal-title" style={{ margin: 0 }}>
+                  <i className="fa-solid fa-clone" style={{ color: "#4f46e5" }}></i>{" "}
+                  Data Cloned from Site E
+                </h3>
+              </div>
+              <button
+                type="button"
+                aria-label="Close popup and save draft"
+                title="Close (auto-saves as draft)"
+                onClick={handleCloseSiteEModalAutoDraft}
+                style={{
+                  border: "1px solid #e2e8f0",
+                  background: "#f8fafc",
+                  color: "#0f172a",
+                  borderRadius: "8px",
+                  width: "34px",
+                  height: "34px",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  cursor: "pointer",
+                  fontSize: "15px",
+                }}
+              >
+                <i className="fa-solid fa-xmark"></i>
+              </button>
+            </div>
+
+            <p style={{ fontSize: "13px", color: "#475569", margin: "10px 0 14px" }}>
+              Data cloned from Site E for <strong>{siteEModal.fullName}</strong>. Choose to{" "}
+              <strong>Update Profile</strong> in the cloud database or <strong>Save as Draft</strong>.
+              Closing this popup automatically saves your draft.
+            </p>
+
+            <div
+              style={{
+                background: "#f8fafc",
+                border: "1px solid #e2e8f0",
+                borderRadius: "10px",
+                padding: "12px 14px",
+                fontSize: "12.5px",
+                display: "grid",
+                gap: "6px",
+                marginBottom: "14px",
+                color: "#0f172a",
+              }}
+            >
+              <div>
+                <strong>Email:</strong> {siteEModal.mergedData?.basic?.email || "—"}
+              </div>
+              <div>
+                <strong>Mobile:</strong> {siteEModal.mergedData?.basic?.mobile || "—"}
+              </div>
+              <div>
+                <strong>Identity:</strong>{" "}
+                {siteEModal.mergedData?.identity?.docNumber || siteEModal.mergedData?.identity?.panNumber || "—"}
+              </div>
+              <div>
+                <strong>Address:</strong>{" "}
+                {[
+                  siteEModal.mergedData?.address?.current?.line1,
+                  siteEModal.mergedData?.address?.current?.district,
+                  siteEModal.mergedData?.address?.current?.state,
+                  siteEModal.mergedData?.address?.current?.pincode,
+                ]
+                  .filter(Boolean)
+                  .join(", ") || "—"}
+              </div>
+              <div>
+                <strong>Bank / Education:</strong>{" "}
+                {[
+                  siteEModal.mergedData?.bank?.bankName,
+                  siteEModal.mergedData?.education?.entries?.[0]?.level,
+                ]
+                  .filter(Boolean)
+                  .join(" · ") || "—"}
+              </div>
+              {siteEModal.sourceFiles.length > 0 && (
+                <div>
+                  <strong>Source Docs:</strong>{" "}
+                  {siteEModal.sourceFiles.map((f) => f.fileName || f.kind).join(", ")}
+                </div>
+              )}
+            </div>
+
+            <div className="cp-modal-actions" style={{ justifyContent: "space-between", gap: "10px" }}>
+              <button
+                type="button"
+                className="cp-btn cp-btn-outline"
+                disabled={Boolean(siteEBusyAction)}
+                onClick={handleSaveSiteEDraft}
+              >
+                <i className="fa-solid fa-floppy-disk"></i>{" "}
+                {siteEBusyAction === "draft" ? "Saving Draft..." : "Save as Draft"}
+              </button>
+              <button
+                type="button"
+                className="cp-btn cp-btn-primary"
+                disabled={Boolean(siteEBusyAction)}
+                onClick={handleUpdateProfileFromSiteE}
+                style={{ background: "#4f46e5", borderColor: "#4f46e5" }}
+              >
+                <i className="fa-solid fa-cloud-arrow-up"></i>{" "}
+                {siteEBusyAction === "update" ? "Updating Profile..." : "Update Profile"}
               </button>
             </div>
           </div>

@@ -1,14 +1,25 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { Link } from "react-router-dom";
+import { ThumbsDown, ThumbsUp } from "lucide-react";
 import Icon from "../../components/icons.jsx";
 import { useAuth } from "../../context/BCAuthContext.jsx";
 import {
   handleUserMessageAsync,
   handleQuickCommand,
+  streamAiAssistantReply,
+  fetchAiCapabilities,
+  sendAiFeedback,
 } from "../../services/chatbot.js";
+import { syncToolResultToClient } from "../../services/aiActions.js";
+import {
+  getWebLlmState,
+  hasWebGpuSupport,
+  loadWebLlmEngine,
+} from "../../services/webLlmClient.js";
 import { maskAadhaar, maskAccount } from "../../services/bharatBackend.js";
 import praamanIcon from "../../assets/praaman-icon.png";
 import CitizenProfile from "./CitizenProfile.jsx";
+import CitizenProfileModal from "../../components/CitizenProfileModal.jsx";
 import {
   speakMultilingual,
   stopSpeech,
@@ -438,6 +449,7 @@ export default function AIAssistant() {
   const [deleteConfirmSession, setDeleteConfirmSession] = useState(null);
   const [showClearAllModal, setShowClearAllModal] = useState(false);
   const [showClearCurrentModal, setShowClearCurrentModal] = useState(false);
+  const [showTenStepModal, setShowTenStepModal] = useState(false);
   const [activeMenuSessionId, setActiveMenuSessionId] = useState(null);
 
   const [input, setInput] = useState("");
@@ -448,6 +460,29 @@ export default function AIAssistant() {
   const [activeFormMsgId, setActiveFormMsgId] = useState(null);
   const [speakingMsgId, setSpeakingMsgId] = useState(null);
   const [copiedMsgId, setCopiedMsgId] = useState(null);
+  const [expandedThoughts, setExpandedThoughts] = useState({});
+  const [feedbackSent, setFeedbackSent] = useState({});
+  const [aiCaps, setAiCaps] = useState(null);
+  const [preferWebGpu, setPreferWebGpu] = useState(() => getWebLlmState().ready);
+  const [webGpuProgress, setWebGpuProgress] = useState(null);
+
+  useEffect(() => {
+    fetchAiCapabilities().then((c) => setAiCaps(c));
+  }, []);
+
+  const handleEnableWebGpu = async () => {
+    try {
+      setWebGpuProgress({ progress: 1, text: "Initializing browser WebGPU..." });
+      await loadWebLlmEngine({
+        onProgress: (p) => setWebGpuProgress(p),
+      });
+      setPreferWebGpu(true);
+      setWebGpuProgress(null);
+    } catch (err) {
+      console.error("WebGPU load error:", err);
+      setWebGpuProgress(null);
+    }
+  };
 
   const chatScrollRef = useRef(null);
   const inputRef = useRef(null);
@@ -515,15 +550,23 @@ export default function AIAssistant() {
   // Real-time synchronization of chat history with registered user account in Firestore
   useEffect(() => {
     if (!user?.uid) {
-      const local = loadInitialSessions(null);
-      setSessions(local);
-      setActiveSessionId(local[0]?.id || "");
-      setSyncStatus("guest");
-      return;
+      let alive = true;
+      Promise.resolve().then(() => {
+        if (!alive) return;
+        const local = loadInitialSessions(null);
+        setSessions(local);
+        setActiveSessionId(local[0]?.id || "");
+        setSyncStatus("guest");
+      });
+      return () => {
+        alive = false;
+      };
     }
 
     let isSubscribed = true;
-    setSyncStatus("syncing");
+    Promise.resolve().then(() => {
+      if (isSubscribed) setSyncStatus("syncing");
+    });
 
     // Subscribe to cloud chat sessions from the user's registered account in Firestore
     const unsubscribe = backend.subscribeChatSessions(
@@ -608,7 +651,8 @@ export default function AIAssistant() {
   }, [activeSession]);
 
   const updateSessionMessages = useCallback(
-    (targetSessionId, updater) => {
+    (targetSessionId, updater, options = {}) => {
+      const { persist = true } = options;
       setSessions((prevSessions) => {
         let targetSessionToSave = null;
         const nextSessions = prevSessions.map((session) => {
@@ -644,7 +688,7 @@ export default function AIAssistant() {
           return updated;
         });
 
-        if (user?.uid && targetSessionToSave && backend?.saveChatSession) {
+        if (persist && user?.uid && targetSessionToSave && backend?.saveChatSession) {
           backend
             .saveChatSession(user.uid, targetSessionToSave, user.email)
             .catch((err) => {
@@ -655,7 +699,7 @@ export default function AIAssistant() {
         return nextSessions;
       });
     },
-    [user?.uid, user?.email, backend],
+    [user, backend],
   );
 
   const setMessages = useCallback(
@@ -1200,25 +1244,25 @@ Here is a summary of your updated personal records:
   };
 
   const handleSend = useCallback(
-    async (customText = null) => {
-      const rawText = customText !== null ? customText : input;
+    async (customText = null, sendOpts = {}) => {
+      const rawText = typeof customText === "string" ? customText : input;
       const text = String(rawText || "").trim();
       const currentAttachments = [...attachments];
 
       if ((!text && currentAttachments.length === 0) || isTyping) return;
 
-      // Check if user uploaded a JSON file via attachment
+      // Only trigger raw JSON template overwrite directly if ONLY a JSON file was dropped without text instructions
       const jsonAtt = currentAttachments.find(
         (a) => a.type === "json" && a.file,
       );
-      if (jsonAtt) {
+      if (jsonAtt && !text && currentAttachments.length === 1) {
         setInput("");
         setAttachments([]);
         await handleJsonUpload(jsonAtt.file);
         return;
       }
 
-      // Check if user pasted a raw JSON string
+      // Check if user pasted a standalone raw JSON object string
       if (text.startsWith("{") && text.endsWith("}")) {
         try {
           const parsed = JSON.parse(text);
@@ -1264,102 +1308,291 @@ Here is a summary of your updated personal records:
         timestamp: timeStr,
       };
 
+      const priorHistory = (activeSession?.messages || []).slice(-8);
       updateSessionMessages(targetSessionId, (prev) => [...prev, userMsg]);
       setIsTyping(true);
 
-      setTimeout(async () => {
-        try {
-          let reply =
-            handleQuickCommand(text, chatContext) ||
-            (await handleUserMessageAsync(text, chatContext));
+      const quickReply = !sendOpts.requestedApproach
+        ? handleQuickCommand(text, chatContext)
+        : null;
+      const isPureInlineEditorToggle =
+        !sendOpts.requestedApproach &&
+        currentAttachments.length === 0 &&
+        /\b(open form|show form|open profile form|update manually|edit manually)\b/i.test(
+          text,
+        );
+      const useDirectBridge = Boolean(quickReply) || isPureInlineEditorToggle;
 
-          let replyText = reply?.text || "I've received your inquiry.";
-          const isManualFormRequest =
-            !!reply?.showInlineForm ||
-            /\b(manual|manually|10-step|10 step|open form|show form|profile form|fill form|update manually|edit manually|open profile form)\b/i.test(
-              text,
-            );
-
-          const isProfileGuide =
-            !isManualFormRequest &&
-            (!!reply?.isProfileGuide ||
-              /\b(profile|my profile|update profile|update my profile|edit profile|personal profile|citizen profile|how do i update my profile|how do i update profile|personal details)\b/i.test(
+      if (useDirectBridge) {
+        setTimeout(async () => {
+          try {
+            let reply = quickReply || (await handleUserMessageAsync(text, chatContext));
+            let replyText = reply?.text || "I've received your inquiry.";
+            const isManualFormRequest =
+              !!reply?.showInlineForm ||
+              /\b(manual|manually|10-step|10 step|open form|show form|profile form|fill form|update manually|edit manually|open profile form)\b/i.test(
                 text,
-              ));
+              );
+            const isProfileGuide =
+              !isManualFormRequest &&
+              (!!reply?.isProfileGuide ||
+                /\b(profile|my profile|update profile|update my profile|edit profile|personal profile|citizen profile|how do i update my profile|how do i update profile|personal details)\b/i.test(
+                  text,
+                ));
 
-          if (currentAttachments.length > 0) {
-            const fileNames = currentAttachments.map((a) => a.name).join(", ");
-            const types = currentAttachments.map((a) => a.type);
+            const aiMsg = {
+              id: `ai-${Date.now()}`,
+              role: "ai",
+              text: replyText,
+              promptText: text,
+              isProfileGuide,
+              showInlineForm: isManualFormRequest,
+              actionBtn: reply?.actionBtn,
+              timestamp: new Date().toLocaleTimeString([], {
+                hour: "2-digit",
+                minute: "2-digit",
+              }),
+            };
 
-            let docContext = "";
-            if (types.includes("image")) {
-              docContext = `I have received your image (${fileNames}). I can inspect this image for identity proof verification, Aadhaar specifications, or income certificate compliance for government schemes.`;
-            } else if (types.includes("pdf")) {
-              docContext = `I have received your PDF document (${fileNames}). I can help review this against scheme eligibility criteria and required attestation checklists.`;
-            } else if (types.includes("docx")) {
-              docContext = `I have received your Word document (${fileNames}). The document has been logged for eligibility and application verification.`;
-            } else if (types.includes("zip")) {
-              docContext = `I have received your ZIP archive (${fileNames}). It contains bundled application documents ready for batch validation and portal submission.`;
-            } else {
-              docContext = `I have received your file (${fileNames}) for verification.`;
+            if (isManualFormRequest) {
+              setActiveFormMsgId(aiMsg.id);
             }
 
-            if (text) {
-              replyText = `${docContext}\n\nRegarding your question: "${text}"\n${replyText}`;
-            } else {
-              replyText = `${docContext}\n\nWould you like me to verify if these documents match any specific government scheme (e.g., Ayushman Bharat PM-JAY, PM Awas Yojana, or Central Sector Scholarships)?`;
-            }
+            updateSessionMessages(targetSessionId, (prev) => [...prev, aiMsg]);
+          } catch (err) {
+            console.error("AI error:", err);
+          } finally {
+            setIsTyping(false);
           }
+        }, 250);
+        return;
+      }
 
-          const hasSchemeAction =
-            !reply?.actionBtn &&
-            !isProfileGuide &&
-            !isManualFormRequest &&
-            (text.toLowerCase().includes("eligib") ||
-              text.toLowerCase().includes("scheme") ||
-              text.toLowerCase().includes("योजना") ||
-              currentAttachments.length > 0);
+      const aiMsgId = `ai-${Date.now()}`;
+      const initSteps = [
+        {
+          phase: "intake_orchestrator",
+          label: currentAttachments.length
+            ? "Reading Documents for LLM Planner"
+            : "Preparing Reasoning & Tool Context",
+          detail: currentAttachments.length
+            ? `Extracting ${currentAttachments.length} document(s) so the AI can resolve fields and decide tools...`
+            : "Sending prompt, profile summary, apps, and schemes to AI provider chain...",
+        },
+      ];
+      const placeholderMsg = {
+        id: aiMsgId,
+        role: "ai",
+        text: "",
+        promptText: text,
+        thinkingSteps: initSteps,
+        toolResults: [],
+        isStreaming: true,
+        timestamp: new Date().toLocaleTimeString([], {
+          hour: "2-digit",
+          minute: "2-digit",
+        }),
+      };
+      updateSessionMessages(
+        targetSessionId,
+        (prev) => [...prev, placeholderMsg],
+        { persist: false },
+      );
 
-          const aiMsg = {
-            id: `ai-${Date.now()}`,
-            role: "ai",
-            text: replyText,
-            isProfileGuide,
-            showInlineForm: isManualFormRequest,
-            actionBtn:
-              reply?.actionBtn ||
-              (hasSchemeAction
-                ? {
-                    label: "View eligible schemes",
-                    to: "/schemes",
-                  }
-                : undefined),
-            timestamp: new Date().toLocaleTimeString([], {
-              hour: "2-digit",
-              minute: "2-digit",
-            }),
-          };
+      try {
+        let currentProfileRef = cp;
+        const streamedToolResults = [];
 
-          if (isManualFormRequest) {
-            setActiveFormMsgId(aiMsg.id);
-          }
+        const reply = await streamAiAssistantReply({
+          message:
+            text ||
+            (currentAttachments.length > 0
+              ? `Read attached document(s): ${currentAttachments.map((a) => a.name).join(", ")}`
+              : ""),
+          history: priorHistory,
+          chatContext,
+          attachments: currentAttachments,
+          requestedApproach: sendOpts.requestedApproach || "",
+          preferWebGpu,
+          onThinking: (_step, allSteps) => {
+            updateSessionMessages(
+              targetSessionId,
+              (prev) =>
+                prev.map((m) =>
+                  m.id === aiMsgId
+                    ? { ...m, thinkingSteps: allSteps, isStreaming: true }
+                    : m,
+                ),
+              { persist: false },
+            );
+          },
+          onToolStart: (tools) => {
+            updateSessionMessages(
+              targetSessionId,
+              (prev) =>
+                prev.map((m) =>
+                  m.id === aiMsgId
+                    ? {
+                        ...m,
+                        thinkingSteps: [
+                          ...(m.thinkingSteps || []),
+                          {
+                            phase: "tool_start",
+                            label: `Running Validated Tools (${tools.join(", ")})`,
+                            detail: "Checking formats, ownership, and saving to PostgreSQL...",
+                          },
+                        ],
+                      }
+                    : m,
+                ),
+              { persist: false },
+            );
+          },
+          onToolResult: async (toolRes, allResults) => {
+            streamedToolResults.push(toolRes);
+            currentProfileRef = await syncToolResultToClient({
+              toolResult: toolRes,
+              user,
+              existingProfile: currentProfileRef,
+              onProfileUpdated: (nextCp) => setCp(nextCp),
+              onApplicationCreated: (createdApp) =>
+                setApps((prev) => [createdApp, ...(Array.isArray(prev) ? prev : [])]),
+            });
+            updateSessionMessages(
+              targetSessionId,
+              (prev) =>
+                prev.map((m) =>
+                  m.id === aiMsgId
+                    ? { ...m, toolResults: allResults || [...streamedToolResults] }
+                    : m,
+                ),
+              { persist: false },
+            );
+          },
+          onToken: (_token, fullText) => {
+            updateSessionMessages(
+              targetSessionId,
+              (prev) =>
+                prev.map((m) =>
+                  m.id === aiMsgId
+                    ? { ...m, text: fullText, isStreaming: true }
+                    : m,
+                ),
+              { persist: false },
+            );
+          },
+        });
 
-          updateSessionMessages(targetSessionId, (prev) => [...prev, aiMsg]);
-        } catch (err) {
-          console.error("AI error:", err);
-        } finally {
-          setIsTyping(false);
+        let replyText = reply?.text || "I've received your inquiry.";
+        const effectiveTools =
+          Array.isArray(reply?.toolResults) && reply.toolResults.length > 0
+            ? reply.toolResults
+            : streamedToolResults;
+        const didProfileUpdate = effectiveTools.some(
+          (a) => (a.tool === "update_profile" || a.tool === "fill_form") && a.ok,
+        );
+        const isManualFormRequest =
+          !!reply?.showInlineForm ||
+          (!didProfileUpdate &&
+            /\b(manual|manually|10-step|10 step|open form|show form|profile form|update manually|edit manually|open profile form)\b/i.test(
+              text,
+            ));
+
+        const isProfileGuide =
+          !isManualFormRequest &&
+          !didProfileUpdate &&
+          (!!reply?.isProfileGuide ||
+            /\b(my profile|update my profile|edit profile|how do i update my profile|how do i update profile)\b/i.test(
+              text,
+            ));
+
+        const hasSchemeAction =
+          !reply?.actionBtn &&
+          !didProfileUpdate &&
+          !isProfileGuide &&
+          !isManualFormRequest &&
+          (text.toLowerCase().includes("eligib") ||
+            text.toLowerCase().includes("scheme") ||
+            text.toLowerCase().includes("योजना"));
+
+        const finalAiMsg = {
+          id: aiMsgId,
+          role: "ai",
+          text: replyText,
+          promptText: text,
+          thinkingSteps: reply?.thinkingSteps || initSteps,
+          toolResults: effectiveTools,
+          engine: reply?.engine || "hybrid-live-db",
+          engineDisplay:
+            reply?.engineDisplay ||
+            (reply?.offlineMode ? "Offline mode, limited answers" : aiCaps?.engineDisplay || "Live AI"),
+          offlineMode: Boolean(reply?.offlineMode),
+          intent: reply?.intent || "general_copilot",
+          approach: reply?.approach || "conversational",
+          learningCount: reply?.learningCount || 0,
+          isStreaming: false,
+          isProfileGuide,
+          isProfileUpdated: didProfileUpdate,
+          showInlineForm: isManualFormRequest,
+          suggestions: reply?.suggestions,
+          actionBtn:
+            reply?.actionBtn ||
+            (hasSchemeAction
+              ? {
+                  label: "View eligible schemes",
+                  to: "/schemes",
+                }
+              : undefined),
+          timestamp: new Date().toLocaleTimeString([], {
+            hour: "2-digit",
+            minute: "2-digit",
+          }),
+        };
+
+        if (isManualFormRequest) {
+          setActiveFormMsgId(aiMsgId);
         }
-      }, 500);
+
+        updateSessionMessages(
+          targetSessionId,
+          (prev) => prev.map((m) => (m.id === aiMsgId ? finalAiMsg : m)),
+          { persist: true },
+        );
+      } catch (err) {
+        console.error("AI error:", err);
+        updateSessionMessages(
+          targetSessionId,
+          (prev) =>
+            prev.map((m) =>
+              m.id === aiMsgId
+                ? {
+                    ...m,
+                    isStreaming: false,
+                    text:
+                      m.text ||
+                      "Sorry, I could not finish reasoning right now. Please try again.",
+                  }
+                : m,
+            ),
+          { persist: true },
+        );
+      } finally {
+        setIsTyping(false);
+      }
     },
     [
       input,
       attachments,
       isTyping,
+      activeSession,
       chatContext,
       activeSessionId,
       updateSessionMessages,
       handleJsonUpload,
+      user,
+      cp,
+      preferWebGpu,
+      aiCaps,
     ],
   );
 
@@ -1596,7 +1829,7 @@ Here is a summary of your updated personal records:
         ref={fileInputRef}
         type="file"
         multiple
-        accept="image/*,.pdf,.docx,.doc,.json,.zip,.tar,.gz,.7z,application/pdf,application/json,application/zip,application/x-zip-compressed,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/msword"
+        accept="image/*,.pdf,.docx,.doc,.json,.txt,.csv,.zip,.tar,.gz,.7z,application/pdf,application/json,text/plain,text/csv,application/zip,application/x-zip-compressed,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/msword"
         onChange={handleFileSelect}
         className="hidden"
         id="ai-file-upload"
@@ -1626,21 +1859,61 @@ Here is a summary of your updated personal records:
             Praaman AI
           </span>
         </div>
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white dark:bg-white/10 shadow-xs border border-ink-100 dark:border-white/10 p-1.5">
-            <img
-              src={praamanIcon}
-              alt="Praaman AI"
-              className="h-full w-full object-contain"
-            />
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white dark:bg-white/10 shadow-xs border border-ink-100 dark:border-white/10 p-1.5">
+              <img
+                src={praamanIcon}
+                alt="Praaman AI"
+                className="h-full w-full object-contain"
+              />
+            </div>
+            <div>
+              <h1 className="text-[26px] sm:text-[28px] font-bold tracking-tight text-ink-900 dark:text-white leading-tight">
+                Praaman AI
+              </h1>
+              <p className="text-[13.5px] text-ink-500 dark:text-ink-400">
+                Your personal government services and citizen profile guide.
+              </p>
+            </div>
           </div>
-          <div>
-            <h1 className="text-[26px] sm:text-[28px] font-bold tracking-tight text-ink-900 dark:text-white leading-tight">
-              Praaman AI
-            </h1>
-            <p className="text-[13.5px] text-ink-500 dark:text-ink-400">
-              Your personal government services and citizen profile guide.
-            </p>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11.5px] font-semibold ${
+                preferWebGpu && getWebLlmState().ready
+                  ? "border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300"
+                  : aiCaps && !aiCaps.offlineMode
+                    ? "border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-800 dark:bg-blue-950/50 dark:text-blue-300"
+                    : "border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-300"
+              }`}
+            >
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  preferWebGpu && getWebLlmState().ready
+                    ? "bg-emerald-500"
+                    : aiCaps && !aiCaps.offlineMode
+                      ? "bg-blue-500"
+                      : "bg-amber-500"
+                }`}
+              />
+              {preferWebGpu && getWebLlmState().ready
+                ? `Browser WebGPU (${getWebLlmState().modelId})`
+                : aiCaps?.engineDisplay || "Checking AI engine..."}
+            </span>
+
+            {aiCaps?.offlineMode && hasWebGpuSupport() && !getWebLlmState().ready && (
+              <button
+                type="button"
+                onClick={handleEnableWebGpu}
+                disabled={Boolean(webGpuProgress)}
+                className="rounded-full border border-blue-300 bg-white px-3 py-1 text-[11.5px] font-semibold text-blue-700 hover:bg-blue-50 dark:border-blue-700 dark:bg-white/5 dark:text-blue-300 cursor-pointer"
+              >
+                {webGpuProgress
+                  ? `Loading WebGPU (${webGpuProgress.progress}%)...`
+                  : "Load WebGPU LLM"}
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -1995,8 +2268,121 @@ Here is a summary of your updated personal records:
                                 {msg.title}
                               </p>
                             )}
-                            <p className="whitespace-pre-line text-ink-800 dark:text-ink-200">
-                              {msg.text}
+
+                            {/* Live Zero-Key Sovereign AI Reasoning Trace */}
+                            {isAi &&
+                              Array.isArray(msg.thinkingSteps) &&
+                              msg.thinkingSteps.length > 0 && (
+                                <details
+                                  open={
+                                    expandedThoughts[msg.id] !== undefined
+                                      ? expandedThoughts[msg.id]
+                                      : Boolean(msg.isStreaming)
+                                  }
+                                  onToggle={(e) => {
+                                    const isOpenNow = e.currentTarget.open;
+                                    setExpandedThoughts((prev) =>
+                                      prev[msg.id] === isOpenNow
+                                        ? prev
+                                        : { ...prev, [msg.id]: isOpenNow },
+                                    );
+                                  }}
+                                  className="mb-3 rounded-xl border border-blue-200/80 dark:border-blue-800/40 bg-white/85 dark:bg-black/35 px-3 py-2 text-[12px]"
+                                >
+                                  <summary className="cursor-pointer select-none font-semibold text-blue-700 dark:text-blue-300">
+                                    <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 align-middle">
+                                      <span>
+                                        {msg.isStreaming
+                                          ? "Thinking in real time (Private · Zero-Key Shield)..."
+                                          : `Reasoning trace (${msg.thinkingSteps.length} steps · Zero-Key Shield)`}
+                                      </span>
+                                      <span
+                                        className={`rounded-full px-2 py-0.5 text-[10.5px] font-medium ${
+                                          msg.offlineMode
+                                            ? "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
+                                            : "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+                                        }`}
+                                      >
+                                        {msg.engineDisplay ||
+                                          (msg.engine === "ollama"
+                                            ? "Local Ollama"
+                                            : msg.engine === "groq"
+                                              ? "Groq Free"
+                                              : msg.engine === "gemini"
+                                                ? "Gemini Free"
+                                                : msg.engine === "webgpu"
+                                                  ? "Browser WebGPU"
+                                                  : "Offline mode, limited answers")}
+                                      </span>
+                                    </span>
+                                  </summary>
+                                  <ol className="mt-2 space-y-1.5 border-t border-blue-100/80 dark:border-white/10 pt-2 text-[11.5px] text-ink-600 dark:text-ink-300">
+                                    {msg.thinkingSteps.map((step, sIdx) => (
+                                      <li key={`${step.phase || "step"}-${sIdx}`} className="flex items-start gap-2">
+                                        <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-blue-500" />
+                                        <div>
+                                          <span className="font-semibold text-ink-800 dark:text-ink-100">
+                                            {step.label}:
+                                          </span>{" "}
+                                          <span>{step.detail}</span>
+                                        </div>
+                                      </li>
+                                    ))}
+                                  </ol>
+                                </details>
+                              )}
+
+                            {/* Verified Server Tool Execution Chips */}
+                            {isAi &&
+                              Array.isArray(msg.toolResults) &&
+                              msg.toolResults.length > 0 && (
+                                <div className="mb-3 flex flex-wrap gap-1.5">
+                                  {msg.toolResults.map((tr, tIdx) => (
+                                    <span
+                                      key={`${tr.tool || "tool"}-${tIdx}`}
+                                      className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold ${
+                                        tr.ok
+                                          ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800/50 dark:bg-emerald-950/40 dark:text-emerald-300"
+                                          : "border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-800/50 dark:bg-rose-950/40 dark:text-rose-300"
+                                      }`}
+                                    >
+                                      <span>{tr.ok ? "✓" : "⚠"}</span>
+                                      <span>
+                                        {tr.tool === "update_profile" || tr.tool === "fill_form"
+                                          ? tr.ok
+                                            ? `Updated ${(tr.updatedFields || []).slice(0, 3).join(", ")}`
+                                            : tr.error || "Profile update rejected"
+                                          : tr.tool === "apply_scheme"
+                                            ? tr.ok
+                                              ? `Applied ${tr.schemeId} (${tr.appId})`
+                                              : tr.error || "Application failed"
+                                            : tr.tool === "transfer_data"
+                                              ? tr.ok
+                                                ? `Transferred to ${tr.departmentName} (${tr.transferId})`
+                                                : tr.error || "Transfer failed"
+                                              : tr.tool === "ask_clarification"
+                                                ? "Clarification requested"
+                                                : tr.error || tr.tool}
+                                      </span>
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+
+                            <p
+                              aria-live={msg.isStreaming ? "polite" : undefined}
+                              className="whitespace-pre-line text-ink-800 dark:text-ink-200"
+                            >
+                              {msg.text ||
+                                (msg.isStreaming
+                                  ? "Synthesizing private response..."
+                                  : "")}
+                              {msg.isStreaming && msg.text && (
+                                <span
+                                  aria-hidden="true"
+                                  className="inline-block w-1.5 h-4 ml-1 align-middle bg-blue-600 animate-pulse rounded-xs"
+                                />
+                              )}
                             </p>
 
                             {/* Direct Fitted Form (triggered via 'Update manually' / 'open form') */}
@@ -2163,13 +2549,25 @@ Here is a summary of your updated personal records:
 
                             {/* Action Button inside AI Bubble */}
                             {msg.actionBtn && (
-                              <Link
-                                to={msg.actionBtn.to}
-                                className="inline-flex items-center gap-2 rounded-lg bg-[#1d4ed8] hover:bg-blue-700 text-white px-4 py-2 text-[12.5px] font-semibold transition-colors mt-3.5 w-fit shadow-xs"
-                              >
-                                <Icon name="external" className="h-3.5 w-3.5" />
-                                <span>{msg.actionBtn.label}</span>
-                              </Link>
+                              msg.actionBtn.to === "/dashboard/citizen-profile" ||
+                              /10-step/i.test(msg.actionBtn.label || "") ? (
+                                <button
+                                  type="button"
+                                  onClick={() => setShowTenStepModal(true)}
+                                  className="inline-flex items-center gap-2 rounded-lg bg-[#1d4ed8] hover:bg-blue-700 text-white px-4 py-2 text-[12.5px] font-semibold transition-colors mt-3.5 w-fit shadow-xs cursor-pointer"
+                                >
+                                  <Icon name="external" className="h-3.5 w-3.5" />
+                                  <span>{msg.actionBtn.label}</span>
+                                </button>
+                              ) : (
+                                <Link
+                                  to={msg.actionBtn.to}
+                                  className="inline-flex items-center gap-2 rounded-lg bg-[#1d4ed8] hover:bg-blue-700 text-white px-4 py-2 text-[12.5px] font-semibold transition-colors mt-3.5 w-fit shadow-xs"
+                                >
+                                  <Icon name="external" className="h-3.5 w-3.5" />
+                                  <span>{msg.actionBtn.label}</span>
+                                </Link>
+                              )
                             )}
                           </div>
 
@@ -2243,6 +2641,91 @@ Here is a summary of your updated personal records:
                                 </span>
                               </button>
 
+                              {!msg.isStreaming && index > 0 && (
+                                <>
+                                  <button
+                                    type="button"
+                                    aria-label="Thumbs up"
+                                    title="Helpful"
+                                    onClick={() => {
+                                      setFeedbackSent((prev) => ({
+                                        ...prev,
+                                        [msg.id]: "helpful",
+                                      }));
+                                      sendAiFeedback({
+                                        mode: "helpful",
+                                        topic: msg.intent || "general",
+                                      });
+                                    }}
+                                    className={`inline-flex items-center justify-center rounded-lg p-1.5 transition-colors cursor-pointer ${
+                                      feedbackSent[msg.id] === "helpful"
+                                        ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+                                        : "text-ink-500 hover:bg-ink-100 dark:text-ink-400 dark:hover:bg-white/10"
+                                    }`}
+                                  >
+                                    <ThumbsUp className="h-3.5 w-3.5" aria-hidden="true" />
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    aria-label="Thumbs down"
+                                    title="Not helpful"
+                                    onClick={() => {
+                                      setFeedbackSent((prev) => ({
+                                        ...prev,
+                                        [msg.id]: "not_helpful",
+                                      }));
+                                      sendAiFeedback({
+                                        mode: "not_helpful",
+                                        topic: msg.intent || "general",
+                                      });
+                                    }}
+                                    className={`inline-flex items-center justify-center rounded-lg p-1.5 transition-colors cursor-pointer ${
+                                      feedbackSent[msg.id] === "not_helpful"
+                                        ? "bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300"
+                                        : "text-ink-500 hover:bg-ink-100 dark:text-ink-400 dark:hover:bg-white/10"
+                                    }`}
+                                  >
+                                    <ThumbsDown className="h-3.5 w-3.5" aria-hidden="true" />
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      sendAiFeedback({
+                                        mode: "simpler",
+                                        topic: msg.intent || "general",
+                                      });
+                                      handleSend(
+                                        `I didn't quite get that — explain in simpler everyday words what to do${
+                                          msg.promptText ? ` for: ${msg.promptText}` : ""
+                                        }`,
+                                        { requestedApproach: "simple_eli5" },
+                                      );
+                                    }}
+                                    className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium text-ink-500 hover:bg-blue-50 hover:text-blue-700 dark:text-ink-400 dark:hover:bg-white/10 cursor-pointer"
+                                  >
+                                    <span>Explain simply</span>
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      sendAiFeedback({
+                                        mode: "different_style",
+                                        topic: msg.intent || "general",
+                                      });
+                                      handleSend(
+                                        msg.promptText || "Explain this in a different approach",
+                                      );
+                                    }}
+                                    className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium text-ink-500 hover:bg-blue-50 hover:text-blue-700 dark:text-ink-400 dark:hover:bg-white/10 cursor-pointer"
+                                  >
+                                    <span>Try another style</span>
+                                  </button>
+                                </>
+                              )}
+
                               <span className="nums ml-auto text-[11px] text-ink-400 dark:text-ink-500">
                                 {msg.timestamp}
                               </span>
@@ -2296,7 +2779,7 @@ Here is a summary of your updated personal records:
               );
             })}
 
-            {isTyping && (
+            {isTyping && !messages.some((m) => m.isStreaming) && (
               <div className="flex items-start gap-3.5">
                 <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white dark:bg-white/10 shadow-xs border border-ink-100 dark:border-white/10 p-1.5">
                   <img
@@ -2369,28 +2852,32 @@ Here is a summary of your updated personal records:
               </div>
             )}
 
-            <div className="flex items-center gap-3 rounded-full border border-ink-200 dark:border-white/20 bg-white dark:bg-[#141414] px-4 py-2.5 focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-500/20 transition-all">
+            <div className="flex items-end gap-3 rounded-3xl border border-ink-200 dark:border-white/20 bg-white dark:bg-[#141414] px-4 py-2.5 focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-500/20 transition-all">
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="text-ink-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors p-1 rounded-lg hover:bg-blue-50 dark:hover:bg-white/10 cursor-pointer"
+                className="mb-1 text-ink-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors p-1 rounded-lg hover:bg-blue-50 dark:hover:bg-white/10 cursor-pointer"
                 title="Attach images, JSON, ZIP, PDF, or DOCX"
               >
                 <Icon name="paperclip" className="h-4 w-4 -rotate-45" />
               </button>
 
-              <input
+              <textarea
                 ref={inputRef}
-                type="text"
+                rows={1}
                 value={input}
-                onChange={(e) => setInput(e.target.value)}
+                onChange={(e) => {
+                  setInput(e.target.value);
+                  e.target.style.height = "auto";
+                  e.target.style.height = `${Math.min(e.target.scrollHeight, 140)}px`;
+                }}
                 onKeyDown={handleKeyDown}
                 placeholder={
                   attachments.length > 0
-                    ? "Add a message about your attached files..."
-                    : "Ask about updating profile, schemes or services..."
+                    ? "Add a message about your attached files... (Shift+Enter for new line)"
+                    : "Ask about updating profile, schemes or services... (Shift+Enter for new line)"
                 }
-                className="flex-1 bg-transparent text-[13.5px] text-ink-900 dark:text-white placeholder:text-ink-400 dark:placeholder:text-ink-500 focus:outline-none"
+                className="flex-1 max-h-36 resize-none overflow-y-auto bg-transparent py-1 text-[13.5px] leading-snug text-ink-900 dark:text-white placeholder:text-ink-400 dark:placeholder:text-ink-500 focus:outline-none"
               />
 
               <button
@@ -2508,6 +2995,12 @@ Here is a summary of your updated personal records:
           </div>
         </div>
       )}
+
+      {/* Live 10-Step Citizen Profile Window inside AI */}
+      <CitizenProfileModal
+        open={showTenStepModal}
+        onClose={() => setShowTenStepModal(false)}
+      />
 
       {/* Clear Current Chat Confirmation Modal */}
       {showClearCurrentModal && (

@@ -1,24 +1,35 @@
 import { auth } from "../firebase.js";
 
+export const DEFAULT_CLOUD_BACKEND_URL =
+  "https://praaman-api-production.up.railway.app";
+
 /**
  * Resolves the PRAAMAN Docker Interoperability Backend URL.
- * - Uses VITE_API_BASE_URL when configured (required for cloud deployments like Vercel -> Railway/Render).
- * - Falls back to http://localhost:5050 during local development.
+ * - On localhost/127.0.0.1: uses VITE_API_BASE_URL if set, or http://localhost:5050.
+ * - On deployed cloud hosts (Vercel/Firebase): uses VITE_API_BASE_URL if non-local,
+ *   otherwise falls back to the production Railway backend URL.
  */
 export function getBackendBaseUrl() {
   const configured = String(import.meta.env?.VITE_API_BASE_URL || "")
     .trim()
     .replace(/\/+$/, "");
-  if (configured) return configured;
 
-  if (
+  const isLocalHost =
     typeof window !== "undefined" &&
     (window.location.hostname === "localhost" ||
-      window.location.hostname === "127.0.0.1")
-  ) {
-    return "http://localhost:5050";
+      window.location.hostname === "127.0.0.1");
+
+  if (isLocalHost) {
+    return configured || "http://localhost:5050";
   }
-  return "";
+
+  if (
+    configured &&
+    !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(configured)
+  ) {
+    return configured;
+  }
+  return DEFAULT_CLOUD_BACKEND_URL;
 }
 
 export async function getFirebaseBearerToken(forceRefresh = false) {
@@ -64,7 +75,8 @@ export async function apiFetch(
 
   let fetchBody = body;
   if (body !== undefined && !(body instanceof FormData)) {
-    reqHeaders["Content-Type"] = reqHeaders["Content-Type"] || "application/json";
+    reqHeaders["Content-Type"] =
+      reqHeaders["Content-Type"] || "application/json";
     fetchBody = typeof body === "string" ? body : JSON.stringify(body);
   }
 
@@ -83,7 +95,9 @@ export async function apiFetch(
 
   if (!res.ok) {
     const message =
-      (data && typeof data === "object" && (data.error || data.reason || data.message)) ||
+      (data &&
+        typeof data === "object" &&
+        (data.error || data.reason || data.message)) ||
       (typeof data === "string" && data) ||
       `Backend HTTP ${res.status}`;
     const err = new Error(message);
@@ -93,21 +107,6 @@ export async function apiFetch(
   }
 
   return data;
-}
-
-export async function checkBackendHealth() {
-  const baseUrl = getBackendBaseUrl();
-  if (!baseUrl) return { ok: false, configured: false };
-  try {
-    const res = await fetch(`${baseUrl}/health`, {
-      cache: "no-store",
-      signal: AbortSignal.timeout(3500),
-    });
-    const data = await res.json().catch(() => ({}));
-    return { ...data, ok: Boolean(res.ok && data?.ok), baseUrl };
-  } catch (err) {
-    return { ok: false, error: err?.message || "Unreachable", baseUrl };
-  }
 }
 
 export function subscribeDockerEvents({ uid = null, onEvent, onStatus } = {}) {

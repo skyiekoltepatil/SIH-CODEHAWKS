@@ -56,21 +56,6 @@ export async function sha256Hex(input) {
   ).join("");
 }
 
-export function timingSafeHexEqual(aHex, bHex) {
-  if (
-    typeof aHex !== "string" ||
-    typeof bHex !== "string" ||
-    aHex.length !== bHex.length
-  ) {
-    return false;
-  }
-  let diff = 0;
-  for (let i = 0; i < aHex.length; i++) {
-    diff |= aHex.charCodeAt(i) ^ bHex.charCodeAt(i);
-  }
-  return diff === 0;
-}
-
 export async function generateEsignAttestation({
   uid,
   provider,
@@ -213,87 +198,3 @@ export async function decryptApplication(app, uid) {
     );
   return clone;
 }
-
-export const isEncryptedApplication = (app) =>
-  looksEncrypted(app?.applicantAadhaar) ||
-  looksEncrypted(app?.bankDetails?.accountNumber);
-
-/* ============================================================
-   Consent ledger — per-department consent shared across the app
-   ============================================================ */
-
-export const CONSENT_DEPARTMENTS = [
-  {
-    id: "scholarship",
-    name: "Scholarship Department",
-    icon: "fa-graduation-cap",
-    purpose: "Scholarship application processing",
-    duration:
-      "For the duration required to process the application (max 180 days)",
-    fields: ["basic", "education", "bank"],
-    fieldLabels: {
-      basic: "Basic identity (name, DOB)",
-      education: "Education information",
-      bank: "Bank verification (status only)",
-    },
-  },
-  {
-    id: "education",
-    name: "Education Department",
-    icon: "fa-book",
-    purpose: "Certificate verification",
-    duration: "Single verification (7 days)",
-    fields: ["identity", "education"],
-    fieldLabels: {
-      identity: "Identity document (masked)",
-      education: "Education certificates",
-    },
-  },
-  {
-    id: "health",
-    name: "Health Department",
-    icon: "fa-heart-pulse",
-    purpose: "Health scheme eligibility",
-    duration: "Until scheme processing completes (max 90 days)",
-    fields: ["basic", "address", "family"],
-    fieldLabels: {
-      basic: "Basic identity (name, DOB)",
-      address: "Address information",
-      family: "Family information",
-    },
-  },
-  {
-    id: "revenue",
-    name: "Revenue / Income Department",
-    icon: "fa-landmark",
-    purpose: "Income certificate issuance",
-    duration: "Single issuance (30 days)",
-    fields: ["basic", "address", "family", "employment", "bank"],
-    fieldLabels: {
-      basic: "Basic identity (name, DOB)",
-      address: "Address information",
-      family: "Family information",
-      employment: "Employment information",
-      bank: "Bank verification (status only)",
-    },
-  },
-  {
-    id: "utility",
-    name: "Utility Services Board",
-    icon: "fa-bolt",
-    purpose: "Subsidy application",
-    duration: "Until subsidy is processed (max 60 days)",
-    fields: ["basic", "address", "bank"],
-    fieldLabels: {
-      basic: "Basic identity (name, DOB)",
-      address: "Address information",
-      bank: "Bank verification (status only)",
-    },
-  },
-];
-
-/** Human summary of a consent record for the audit log. */
-export const consentSummary = (record) =>
-  record
-    ? `${record.fieldsShared?.map((f) => record.fieldLabels?.[f] || f).join(", ") || "selected fields"} — ${record.purpose}`
-    : "Consent record";

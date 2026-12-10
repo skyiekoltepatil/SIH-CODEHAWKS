@@ -184,7 +184,7 @@ export function PortalOpsProvider({ children }) {
 
   useEffect(() => {
     if (isPrivileged) {
-      refreshLiveCitizens();
+      Promise.resolve().then(() => refreshLiveCitizens());
     }
   }, [isPrivileged, refreshLiveCitizens, auth?.user?.uid]);
 

@@ -31,5 +31,9 @@ dev-dist
 *.sln
 *.sw?
 .vercel
+.cache
+.freebuff/
+backend/node_modules
+backend/.env
 .env*
 !.env.example

@@ -4,6 +4,7 @@ const DEFAULT_URLS = {
   b: import.meta.env.VITE_MOCK_SITE_B_URL || "http://localhost:5174",
   c: import.meta.env.VITE_MOCK_SITE_C_URL || "http://localhost:5175",
   d: import.meta.env.VITE_MOCK_SITE_D_URL || "http://localhost:5176",
+  e: import.meta.env.VITE_MOCK_SITE_E_URL || "http://localhost:5177",
 };
 
 const SITE_META = {
@@ -24,6 +25,12 @@ const SITE_META = {
     approach: "Approach 3 · PRAAMAN Federated SSO",
     accent: "#7c3aed",
     soft: "#f5f3ff",
+  },
+  e: {
+    title: "Mock Site E — Smart Document Intake & Clone Portal",
+    approach: "Approach 4 · Document Auto-Fill → Main PRAAMAN Clone",
+    accent: "#4f46e5",
+    soft: "#eef2ff",
   },
 };
 

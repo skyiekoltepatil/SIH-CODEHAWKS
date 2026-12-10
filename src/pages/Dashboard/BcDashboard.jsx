@@ -182,6 +182,38 @@ export default function Dashboard() {
     // must not trigger a second full data fetch.
   }, [user?.uid, backend]);
 
+  /* Real-time refresh when AI assistant or other panels update profile/apps */
+  useEffect(() => {
+    const uid = user?.uid;
+    if (!uid) return;
+    const onProfileUpdated = async (ev) => {
+      const next =
+        ev?.detail?.profile ||
+        (await backend.loadProfile(uid).catch(() => null));
+      if (!next) return;
+      setCp(next);
+      const summary = {
+        uid,
+        completion: computeCompletion(next),
+        name: next?.basic?.fullName || "",
+        photoURL: next?.basic?.photoURL || "",
+        savedAt: next?.savedAt || new Date().toISOString(),
+      };
+      setCachedSummary(summary);
+      writeCachedSummary(uid, summary);
+    };
+    const onAppsUpdated = async () => {
+      const list = await backend.listApplications(uid).catch(() => null);
+      if (Array.isArray(list)) setApps(list);
+    };
+    window.addEventListener("praaman:profile-updated", onProfileUpdated);
+    window.addEventListener("praaman:applications-updated", onAppsUpdated);
+    return () => {
+      window.removeEventListener("praaman:profile-updated", onProfileUpdated);
+      window.removeEventListener("praaman:applications-updated", onAppsUpdated);
+    };
+  }, [user?.uid, backend]);
+
   const completion = useMemo(
     () =>
       cp

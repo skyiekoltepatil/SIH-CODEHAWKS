@@ -1336,8 +1336,21 @@ html.dark body {
 
   /* Floating widget adjustments */
   .floating-chat-widget {
-    width: min(430px, calc(100vw - 2rem));
-    height: min(615px, calc(100dvh - 2.5rem));
+    width: min(560px, calc(100vw - 2rem));
+    height: min(740px, calc(100dvh - 2rem));
+    transition: width 0.2s ease, height 0.2s ease;
+  }
+
+  .floating-chat-widget.floating-chat-expanded {
+    width: min(760px, calc(100vw - 2rem));
+    height: min(860px, calc(100dvh - 1.5rem));
+  }
+
+  dialog.floating-chat-panel::backdrop {
+    background: transparent !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    pointer-events: none;
   }
 
   dialog.floating-chat-panel {
@@ -1359,10 +1372,11 @@ html.dark body {
   }
 
   @media (max-width: 640px) {
-    .floating-chat-widget {
+    .floating-chat-widget,
+    .floating-chat-widget.floating-chat-expanded {
       width: auto;
       height: min(
-        560px,
+        640px,
         calc(
           100dvh - 1.5rem - env(safe-area-inset-top, 0px) -
             env(safe-area-inset-bottom, 0px)
@@ -1801,7 +1815,7 @@ html.dark body {
 dialog:modal {
   overscroll-behavior: contain;
 }
-dialog::backdrop {
+dialog:modal::backdrop {
   overflow: hidden;
   overscroll-behavior: contain;
   background: rgba(6, 14, 31, 0.56);

@@ -6,6 +6,7 @@ import authAndUsersRouter from "./routes/authAndUsers.js";
 import citizenVaultRouter from "./routes/citizenVault.js";
 import applicationsRouter from "./routes/applicationsAndWorkflows.js";
 import middlewareRouter from "./routes/middlewareAndConnectors.js";
+import aiAssistantRouter from "./routes/aiAssistant.js";
 
 const app = express();
 app.set("trust proxy", 1);
@@ -66,6 +67,7 @@ app.use("/api", authAndUsersRouter);
 app.use("/api", citizenVaultRouter);
 app.use("/api", applicationsRouter);
 app.use("/api", middlewareRouter);
+app.use("/api", aiAssistantRouter);
 
 await ensureSchema();
 

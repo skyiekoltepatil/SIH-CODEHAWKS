@@ -13,17 +13,31 @@ import {
   ChevronDown,
   ChevronRight,
   Maximize2,
+  Minimize2,
   Mic,
+  Paperclip,
   RotateCcw,
   Sparkles,
+  ThumbsDown,
+  ThumbsUp,
   X,
 } from "lucide-react";
 import { AuthContext } from "../context/AuthContext";
 import { auth } from "../firebase";
+import CitizenProfileModal from "./CitizenProfileModal";
 import {
   handleQuickCommand,
   handleUserMessageAsync,
+  streamAiAssistantReply,
+  fetchAiCapabilities,
+  sendAiFeedback,
 } from "../services/chatbot";
+import { syncToolResultToClient } from "../services/aiActions";
+import {
+  getWebLlmState,
+  hasWebGpuSupport,
+  loadWebLlmEngine,
+} from "../services/webLlmClient";
 import backend from "../services/bharatBackend.js";
 import { Mascot } from "page-mascot";
 import assistantMascot from "../assets/praaman-assistant.png";
@@ -71,10 +85,38 @@ export default function FloatingAIAssistant() {
   const [loading, setLoading] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [userApplications, setUserApplications] = useState([]);
+  const [userProfile, setUserProfile] = useState({});
   const [appsLoading, setAppsLoading] = useState(true);
+  const [expandedThoughts, setExpandedThoughts] = useState({});
+  const [isExpandedWindow, setIsExpandedWindow] = useState(false);
+  const [attachments, setAttachments] = useState([]);
+  const [feedbackSent, setFeedbackSent] = useState({});
+  const [aiCaps, setAiCaps] = useState(null);
+  const [preferWebGpu, setPreferWebGpu] = useState(() => getWebLlmState().ready);
+  const [webGpuProgress, setWebGpuProgress] = useState(null);
+  const [showTenStepModal, setShowTenStepModal] = useState(false);
+
+  useEffect(() => {
+    if (isOpen && !aiCaps) {
+      fetchAiCapabilities().then((c) => setAiCaps(c));
+    }
+  }, [isOpen, aiCaps]);
+
+  const handleEnableWebGpu = async () => {
+    try {
+      setWebGpuProgress({ progress: 1, text: "Loading WebGPU..." });
+      await loadWebLlmEngine({ onProgress: (p) => setWebGpuProgress(p) });
+      setPreferWebGpu(true);
+      setWebGpuProgress(null);
+    } catch (err) {
+      console.error("WebGPU error:", err);
+      setWebGpuProgress(null);
+    }
+  };
 
   const dialogRef = useRef(null);
   const inputRef = useRef(null);
+  const fileInputRef = useRef(null);
   const messagesEndRef = useRef(null);
   const recognitionRef = useRef(null);
   const sendRef = useRef(null);
@@ -89,33 +131,57 @@ export default function FloatingAIAssistant() {
 
   useEffect(() => {
     let alive = true;
-    const fetchUserApps = async () => {
+    const fetchUserContext = async () => {
       if (!user?.uid || !auth.currentUser) {
         if (alive) setAppsLoading(false);
         return;
       }
       try {
-        const apps = await backend.listApplications(user.uid);
-        if (alive) setUserApplications(apps || []);
+        const [apps, profile] = await Promise.all([
+          backend.listApplications(user.uid),
+          backend.loadProfile(user.uid),
+        ]);
+        if (alive) {
+          setUserApplications(apps || []);
+          setUserProfile(profile || {});
+        }
       } catch (err) {
-        console.error("Failed to load user applications for askPRAAMAN:", err);
+        console.error("Failed to load user context for askPRAAMAN:", err);
       } finally {
         if (alive) setAppsLoading(false);
       }
     };
-    fetchUserApps();
+    fetchUserContext();
+
+    const onProfileUpdated = (e) => {
+      if (alive && e?.detail?.profile) setUserProfile(e.detail.profile);
+    };
+    const onAppsUpdated = (e) => {
+      if (alive && e?.detail) {
+        setUserApplications((prev) => [e.detail, ...(Array.isArray(prev) ? prev : [])]);
+      }
+    };
+    window.addEventListener("praaman:profile-updated", onProfileUpdated);
+    window.addEventListener("praaman:applications-updated", onAppsUpdated);
+
     return () => {
       alive = false;
+      window.removeEventListener("praaman:profile-updated", onProfileUpdated);
+      window.removeEventListener("praaman:applications-updated", onAppsUpdated);
     };
   }, [user?.uid]);
 
   const chatContext = useMemo(
     () => ({
       sessionId: `floating-${user?.uid || "guest"}`,
-      user,
+      user: {
+        ...user,
+        name: userProfile?.basic?.fullName || user?.name || "Citizen",
+        profile: userProfile,
+      },
       applications: userApplications,
     }),
-    [user, userApplications],
+    [user, userProfile, userApplications],
   );
 
   useEffect(() => {
@@ -178,84 +244,286 @@ export default function FloatingAIAssistant() {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, loading]);
 
+  const handleAttachmentSelect = (e) => {
+    const files = Array.from(e.target.files || []);
+    if (!files.length) return;
+    setAttachments((prev) => [
+      ...prev,
+      ...files.map((file) => ({
+        id: `att-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        file,
+        name: file.name,
+        size: `${Math.max(1, Math.round(file.size / 1024))} KB`,
+        type: /\.(docx|doc)$/i.test(file.name)
+          ? "docx"
+          : /\.pdf$/i.test(file.name)
+            ? "pdf"
+            : /\.json$/i.test(file.name)
+              ? "json"
+              : file.type.startsWith("image/")
+                ? "image"
+                : "doc",
+      })),
+    ]);
+    e.target.value = "";
+  };
+
   const sendMessage = useCallback(
-    (rawText) => {
-      const text = String(rawText ?? input).trim();
-      if (!text || loading) return;
+    async (rawText, sendOpts = {}) => {
+      const candidate = typeof rawText === "string" ? rawText : input;
+      const text = String(candidate || "").trim();
+      const currentAttachments = [...attachments];
+      if ((!text && currentAttachments.length === 0) || loading) return;
 
       setInput("");
+      setAttachments([]);
       const timestamp = new Date().toLocaleTimeString([], {
         hour: "2-digit",
         minute: "2-digit",
       });
-      const userMsg = { id: `u-${Date.now()}`, role: "user", text, timestamp };
+      const userMsg = {
+        id: `u-${Date.now()}`,
+        role: "user",
+        text:
+          text ||
+          (currentAttachments.length === 1
+            ? `Uploaded ${currentAttachments[0].name}`
+            : `Uploaded ${currentAttachments.length} files`),
+        attachments: currentAttachments.map((a) => ({ id: a.id, name: a.name, type: a.type })),
+        timestamp,
+      };
+      const priorHistory = messages.slice(-8);
 
       setMessages((prev) => [...prev, userMsg]);
       setLoading(true);
 
-      setTimeout(async () => {
-        try {
-          const reply =
-            handleQuickCommand(text, chatContext) ||
-            (await handleUserMessageAsync(text, chatContext));
+      const syncToCloud = (nextList) => {
+        if (user?.uid && auth.currentUser && backend?.saveChatSession) {
+          backend
+            .saveChatSession(
+              user.uid,
+              {
+                id: `floating-chat-${user.uid}`,
+                title: `askPRAAMAN: ${(text || "Document").slice(0, 28)}`,
+                createdAt: new Date().toISOString(),
+                updatedAt: new Date().toISOString(),
+                messages: nextList,
+              },
+              user.email,
+            )
+            .catch((err) =>
+              console.error("Failed to sync askPRAAMAN chat:", err),
+            );
+        }
+      };
 
-          const aiMsg = {
-            id: `a-${Date.now()}`,
-            role: "ai",
-            text:
-              reply.text ||
-              "I'm not sure how to help with that. Try asking about schemes, KYC, or application tracking.",
-            suggestions:
-              Array.isArray(reply.suggestions) && reply.suggestions.length > 0
-                ? reply.suggestions
-                : undefined,
-            timestamp: new Date().toLocaleTimeString([], {
-              hour: "2-digit",
-              minute: "2-digit",
-            }),
-          };
-
-          setMessages((prev) => {
-            const nextList = [...prev, aiMsg];
-            if (user?.uid && auth.currentUser && backend?.saveChatSession) {
-              backend
-                .saveChatSession(
-                  user.uid,
-                  {
-                    id: `floating-chat-${user.uid}`,
-                    title: `askPRAAMAN: ${text.slice(0, 28)}`,
-                    createdAt: new Date().toISOString(),
-                    updatedAt: new Date().toISOString(),
-                    messages: nextList,
-                  },
-                  user.email,
-                )
-                .catch((err) =>
-                  console.error("Failed to sync askPRAAMAN chat:", err),
-                );
-            }
-            return nextList;
-          });
-        } catch (err) {
-          console.error("askPRAAMAN reply error:", err);
-          setMessages((prev) => [
-            ...prev,
-            {
-              id: `err-${Date.now()}`,
+      const quickReply = !sendOpts.requestedApproach
+        ? handleQuickCommand(text, chatContext)
+        : null;
+      if (quickReply && currentAttachments.length === 0) {
+        setTimeout(async () => {
+          try {
+            const reply = quickReply || (await handleUserMessageAsync(text, chatContext));
+            const aiMsg = {
+              id: `a-${Date.now()}`,
               role: "ai",
-              text: "Sorry, something went wrong. Please try again.",
+              promptText: text,
+              text:
+                reply.text ||
+                "I'm not sure how to help with that. Try asking about schemes, KYC, or application tracking.",
+              suggestions:
+                Array.isArray(reply.suggestions) && reply.suggestions.length > 0
+                  ? reply.suggestions
+                  : undefined,
               timestamp: new Date().toLocaleTimeString([], {
                 hour: "2-digit",
                 minute: "2-digit",
               }),
-            },
-          ]);
-        } finally {
-          setLoading(false);
-        }
-      }, 280);
+            };
+
+            setMessages((prev) => {
+              const nextList = [...prev, aiMsg];
+              syncToCloud(nextList);
+              return nextList;
+            });
+          } catch (err) {
+            console.error("askPRAAMAN reply error:", err);
+          } finally {
+            setLoading(false);
+          }
+        }, 200);
+        return;
+      }
+
+      const aiMsgId = `a-${Date.now()}`;
+      const initSteps = [
+        {
+          phase: "intake_orchestrator",
+          label: currentAttachments.length
+            ? "Reading Documents for AI Planner"
+            : "Understanding Request & Tool Context",
+          detail: currentAttachments.length
+            ? `Extracting ${currentAttachments.length} file(s) so the AI can resolve fields and run tools...`
+            : "Connecting to active AI provider chain...",
+        },
+      ];
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: aiMsgId,
+          role: "ai",
+          promptText: text,
+          text: "",
+          thinkingSteps: initSteps,
+          toolResults: [],
+          isStreaming: true,
+          timestamp: new Date().toLocaleTimeString([], {
+            hour: "2-digit",
+            minute: "2-digit",
+          }),
+        },
+      ]);
+
+      try {
+        let profileRef = userProfile;
+        const streamedToolResults = [];
+
+        const reply = await streamAiAssistantReply({
+          message:
+            text ||
+            (currentAttachments.length > 0
+              ? `Read uploaded document(s): ${currentAttachments.map((a) => a.name).join(", ")}`
+              : ""),
+          history: priorHistory,
+          chatContext,
+          attachments: currentAttachments,
+          requestedApproach: sendOpts.requestedApproach || "",
+          preferWebGpu,
+          onThinking: (_step, allSteps) => {
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === aiMsgId
+                  ? { ...m, thinkingSteps: allSteps, isStreaming: true }
+                  : m,
+              ),
+            );
+          },
+          onToolStart: (tools) => {
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === aiMsgId
+                  ? {
+                      ...m,
+                      thinkingSteps: [
+                        ...(m.thinkingSteps || []),
+                        {
+                          phase: "tool_start",
+                          label: `Validating Tools (${tools.join(", ")})`,
+                          detail: "Applying schema/format checks and updating PostgreSQL...",
+                        },
+                      ],
+                    }
+                  : m,
+              ),
+            );
+          },
+          onToolResult: async (toolRes, allResults) => {
+            streamedToolResults.push(toolRes);
+            profileRef = await syncToolResultToClient({
+              toolResult: toolRes,
+              user,
+              existingProfile: profileRef,
+              onProfileUpdated: (nextCp) => setUserProfile(nextCp),
+              onApplicationCreated: (createdApp) =>
+                setUserApplications((prev) => [
+                  createdApp,
+                  ...(Array.isArray(prev) ? prev : []),
+                ]),
+            });
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === aiMsgId
+                  ? { ...m, toolResults: allResults || [...streamedToolResults] }
+                  : m,
+              ),
+            );
+          },
+          onToken: (_token, fullText) => {
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === aiMsgId
+                  ? { ...m, text: fullText, isStreaming: true }
+                  : m,
+              ),
+            );
+          },
+        });
+
+        const finalAiMsg = {
+          id: aiMsgId,
+          role: "ai",
+          promptText: text,
+          text:
+            reply.text ||
+            "I'm not sure how to help with that. Try asking about schemes, KYC, or application tracking.",
+          thinkingSteps: reply.thinkingSteps || initSteps,
+          toolResults:
+            Array.isArray(reply.toolResults) && reply.toolResults.length > 0
+              ? reply.toolResults
+              : streamedToolResults,
+          engine: reply.engine || "hybrid-live-db",
+          engineDisplay:
+            reply.engineDisplay ||
+            (reply.offlineMode ? "Offline mode, limited answers" : aiCaps?.engineDisplay || "Live AI"),
+          offlineMode: Boolean(reply.offlineMode),
+          intent: reply.intent || "general_copilot",
+          actionBtn: reply.actionBtn,
+          isStreaming: false,
+          suggestions:
+            Array.isArray(reply.suggestions) && reply.suggestions.length > 0
+              ? reply.suggestions
+              : undefined,
+          timestamp: new Date().toLocaleTimeString([], {
+            hour: "2-digit",
+            minute: "2-digit",
+          }),
+        };
+
+        setMessages((prev) => {
+          const nextList = prev.map((m) => (m.id === aiMsgId ? finalAiMsg : m));
+          syncToCloud(nextList);
+          return nextList;
+        });
+      } catch (err) {
+        console.error("askPRAAMAN reply error:", err);
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === aiMsgId
+              ? {
+                  ...m,
+                  isStreaming: false,
+                  text:
+                    m.text ||
+                    "Sorry, something went wrong. Please try again.",
+                }
+              : m,
+          ),
+        );
+      } finally {
+        setLoading(false);
+      }
     },
-    [input, loading, chatContext, user],
+    [
+      input,
+      attachments,
+      loading,
+      messages,
+      chatContext,
+      user,
+      userProfile,
+      preferWebGpu,
+      aiCaps,
+    ],
   );
 
   useEffect(() => {
@@ -318,7 +586,9 @@ export default function FloatingAIAssistant() {
         id={dialogId}
         popover={SUPPORTS_POPOVER ? "manual" : undefined}
         aria-labelledby={titleId}
-        className="floating-chat-panel floating-chat-widget overflow-hidden rounded-2xl border border-slate-200/90 bg-white text-slate-900 shadow-[0_22px_55px_rgba(15,35,88,0.26)] dark:border-white/15 dark:bg-[#0b101d] dark:text-slate-100"
+        className={`floating-chat-panel floating-chat-widget ${
+          isExpandedWindow ? "floating-chat-expanded" : ""
+        } overflow-hidden rounded-2xl border border-slate-200/90 bg-white text-slate-900 shadow-[0_22px_55px_rgba(15,35,88,0.22)] dark:border-white/15 dark:bg-[#0b101d] dark:text-slate-100`}
       >
         <div className="flex h-full min-h-0 w-full flex-col overflow-hidden rounded-2xl">
           {/* Royal Blue Header */}
@@ -346,9 +616,40 @@ export default function FloatingAIAssistant() {
               <span className="rounded-full border border-white/40 bg-white/10 px-2 py-0.5 text-[9.5px] font-bold tracking-wider uppercase text-white">
                 BETA
               </span>
+              <span
+                title={
+                  preferWebGpu && getWebLlmState().ready
+                    ? `Browser WebGPU (${getWebLlmState().modelId})`
+                    : aiCaps?.engineDisplay || "AI Engine"
+                }
+                className={`hidden min-[460px]:inline-flex max-w-[170px] truncate rounded-full px-2 py-0.5 text-[9.5px] font-semibold ${
+                  preferWebGpu && getWebLlmState().ready
+                    ? "bg-emerald-400/25 text-emerald-100 border border-emerald-300/40"
+                    : aiCaps && !aiCaps.offlineMode
+                      ? "bg-white/15 text-white border border-white/30"
+                      : "bg-amber-400/25 text-amber-100 border border-amber-300/40"
+                }`}
+              >
+                {preferWebGpu && getWebLlmState().ready
+                  ? "WebGPU Live"
+                  : aiCaps?.offlineMode
+                    ? "Offline Fallback"
+                    : aiCaps?.activeProvider?.toUpperCase() || "LIVE"}
+              </span>
             </div>
 
             <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
+              {aiCaps?.offlineMode && hasWebGpuSupport() && !getWebLlmState().ready && (
+                <button
+                  type="button"
+                  onClick={handleEnableWebGpu}
+                  disabled={Boolean(webGpuProgress)}
+                  className="rounded-lg bg-white/15 px-2 py-1 text-[10px] font-semibold text-white hover:bg-white/25 cursor-pointer"
+                  title="Load local WebGPU model in Chrome"
+                >
+                  {webGpuProgress ? `${webGpuProgress.progress}%` : "WebGPU"}
+                </button>
+              )}
               {messages.length > 0 && (
                 <button
                   type="button"
@@ -360,15 +661,28 @@ export default function FloatingAIAssistant() {
                   <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
               )}
+              <button
+                type="button"
+                onClick={() => setIsExpandedWindow((prev) => !prev)}
+                aria-label={isExpandedWindow ? "Restore default AI size" : "Expand AI window"}
+                title={isExpandedWindow ? "Compact size" : "Larger window"}
+                className="inline-flex h-9 w-9 sm:h-8 sm:w-8 items-center justify-center rounded-lg text-white/85 transition-colors hover:bg-white/15 hover:text-white cursor-pointer"
+              >
+                {isExpandedWindow ? (
+                  <Minimize2 className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : (
+                  <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+              </button>
               {user && role === "citizen" && (
                 <Link
                   to="/dashboard/ai-assistant"
                   onClick={() => setIsOpen(false)}
-                  aria-label="Open full AI Assistant workspace"
-                  title="Open full workspace"
+                  aria-label="Open full AI Assistant page"
+                  title="Open full AI page"
                   className="inline-flex h-9 w-9 sm:h-8 sm:w-8 items-center justify-center rounded-lg text-white/85 transition-colors hover:bg-white/15 hover:text-white"
                 >
-                  <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
                 </Link>
               )}
               <button
@@ -476,15 +790,183 @@ export default function FloatingAIAssistant() {
                               : "rounded-br-xs bg-[#1d4ed8] text-white shadow-xs"
                           }`}
                         >
-                          {formatMessageParts(msg.text)}
+                          {isAi &&
+                            Array.isArray(msg.thinkingSteps) &&
+                            msg.thinkingSteps.length > 0 && (
+                              <details
+                                open={
+                                  expandedThoughts[msg.id] !== undefined
+                                    ? expandedThoughts[msg.id]
+                                    : Boolean(msg.isStreaming)
+                                }
+                                onToggle={(e) => {
+                                  const isOpenNow = e.currentTarget.open;
+                                  setExpandedThoughts((prev) =>
+                                    prev[msg.id] === isOpenNow
+                                      ? prev
+                                      : { ...prev, [msg.id]: isOpenNow },
+                                  );
+                                }}
+                                className="mb-2 rounded-lg border border-blue-200/70 bg-blue-50/50 px-2.5 py-1.5 text-[11px] dark:border-blue-800/40 dark:bg-blue-950/30"
+                              >
+                                <summary className="cursor-pointer select-none font-semibold text-[#1d4ed8] dark:text-blue-300">
+                                  {msg.isStreaming
+                                    ? "Thinking privately (Zero-Key)..."
+                                    : `Reasoning (${msg.thinkingSteps.length} steps · Zero-Key)`}
+                                </summary>
+                                <ul className="mt-1.5 space-y-1 border-t border-blue-200/50 pt-1.5 text-[10.5px] text-slate-600 dark:border-white/10 dark:text-slate-300">
+                                  {msg.thinkingSteps.map((step, sIdx) => (
+                                    <li key={`${step.phase || "s"}-${sIdx}`}>
+                                      <span className="font-semibold text-slate-800 dark:text-slate-100">
+                                        {step.label}:
+                                      </span>{" "}
+                                      {step.detail}
+                                    </li>
+                                  ))}
+                                </ul>
+                              </details>
+                            )}
+                          {isAi &&
+                            Array.isArray(msg.toolResults) &&
+                            msg.toolResults.length > 0 && (
+                              <div className="mb-2 flex flex-wrap gap-1">
+                                {msg.toolResults.map((tr, tIdx) => (
+                                  <span
+                                    key={`${tr.tool || "t"}-${tIdx}`}
+                                    className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10.5px] font-semibold ${
+                                      tr.ok
+                                        ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800/50 dark:bg-emerald-950/40 dark:text-emerald-300"
+                                        : "border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-800/50 dark:bg-rose-950/40 dark:text-rose-300"
+                                    }`}
+                                  >
+                                    <span>{tr.ok ? "✓" : "⚠"}</span>
+                                    <span>
+                                      {tr.tool === "update_profile" || tr.tool === "fill_form"
+                                        ? tr.ok
+                                          ? `Updated ${(tr.updatedFields || []).slice(0, 2).join(", ")}`
+                                          : tr.error || "Validation error"
+                                        : tr.tool === "apply_scheme"
+                                          ? tr.ok
+                                            ? `Applied ${tr.appId}`
+                                            : tr.error || "Apply error"
+                                          : tr.tool === "transfer_data"
+                                            ? tr.ok
+                                              ? `Sent ${tr.transferId}`
+                                              : tr.error || "Transfer failed"
+                                            : tr.tool === "ask_clarification"
+                                              ? "Clarification"
+                                              : tr.error || tr.tool}
+                                    </span>
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                          {Array.isArray(msg.attachments) && msg.attachments.length > 0 && (
+                            <div className="mb-1.5 flex flex-wrap gap-1">
+                              {msg.attachments.map((att) => (
+                                <span
+                                  key={att.id}
+                                  className="rounded-md bg-white/20 px-2 py-0.5 text-[10.5px] font-medium"
+                                >
+                                  📎 {att.name}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                          <div aria-live={msg.isStreaming ? "polite" : undefined}>
+                            {msg.text
+                              ? formatMessageParts(msg.text)
+                              : msg.isStreaming
+                                ? "Analyzing securely..."
+                                : null}
+                          </div>
+                          {isAi && msg.actionBtn && (
+                            msg.actionBtn.to === "/dashboard/citizen-profile" ||
+                            /10-step/i.test(msg.actionBtn.label || "") ? (
+                              <button
+                                type="button"
+                                onClick={() => setShowTenStepModal(true)}
+                                className="mt-2 inline-flex items-center gap-1 rounded-lg bg-[#1d4ed8] px-3 py-1 text-[11.5px] font-semibold text-white hover:bg-[#1e40af] cursor-pointer"
+                              >
+                                {msg.actionBtn.label}
+                              </button>
+                            ) : (
+                              <Link
+                                to={msg.actionBtn.to}
+                                onClick={() => setIsOpen(false)}
+                                className="mt-2 inline-flex items-center gap-1 rounded-lg bg-[#1d4ed8] px-3 py-1 text-[11.5px] font-semibold text-white hover:bg-[#1e40af]"
+                              >
+                                {msg.actionBtn.label}
+                              </Link>
+                            )
+                          )}
                         </div>
+                        {isAi && !msg.isStreaming && (
+                          <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                            <button
+                              type="button"
+                              aria-label="Thumbs up"
+                              title="Helpful"
+                              onClick={() => {
+                                setFeedbackSent((p) => ({ ...p, [msg.id]: "helpful" }));
+                                sendAiFeedback({ mode: "helpful", topic: msg.intent || "general" });
+                              }}
+                              className={`inline-flex items-center justify-center rounded-full border p-1 cursor-pointer transition ${
+                                feedbackSent[msg.id] === "helpful"
+                                  ? "border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300"
+                                  : "border-slate-200 text-slate-500 hover:bg-slate-50 dark:border-white/15 dark:text-slate-400"
+                              }`}
+                            >
+                              <ThumbsUp className="h-3 w-3" aria-hidden="true" />
+                            </button>
+                            <button
+                              type="button"
+                              aria-label="Thumbs down"
+                              title="Not helpful"
+                              onClick={() => {
+                                setFeedbackSent((p) => ({ ...p, [msg.id]: "not_helpful" }));
+                                sendAiFeedback({ mode: "not_helpful", topic: msg.intent || "general" });
+                              }}
+                              className={`inline-flex items-center justify-center rounded-full border p-1 cursor-pointer transition ${
+                                feedbackSent[msg.id] === "not_helpful"
+                                  ? "border-rose-300 bg-rose-50 text-rose-700 dark:border-rose-700 dark:bg-rose-950/50 dark:text-rose-300"
+                                  : "border-slate-200 text-slate-500 hover:bg-slate-50 dark:border-white/15 dark:text-slate-400"
+                              }`}
+                            >
+                              <ThumbsDown className="h-3 w-3" aria-hidden="true" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                sendAiFeedback({ mode: "simpler", topic: msg.intent || "general" });
+                                sendMessage(
+                                  "I don't understand, explain simply step by step what to do",
+                                  { requestedApproach: "simple_eli5" },
+                                );
+                              }}
+                              className="rounded-full border border-slate-200 px-2 py-0.5 text-[10.5px] font-medium text-slate-600 hover:bg-blue-50 hover:text-blue-700 dark:border-white/15 dark:text-slate-300 cursor-pointer"
+                            >
+                              Explain simply
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                sendAiFeedback({ mode: "different_style", topic: msg.intent || "general" });
+                                sendMessage(msg.promptText || "Explain differently");
+                              }}
+                              className="rounded-full border border-slate-200 px-2 py-0.5 text-[10.5px] font-medium text-slate-600 hover:bg-blue-50 hover:text-blue-700 dark:border-white/15 dark:text-slate-300 cursor-pointer"
+                            >
+                              Different style
+                            </button>
+                          </div>
+                        )}
                         {isAi && msg.suggestions && (
                           <div className="mt-1.5 flex flex-wrap gap-1.5">
                             {msg.suggestions.slice(0, 3).map((chip, cIdx) => (
                               <button
                                 key={cIdx}
                                 type="button"
-                                onClick={() => sendMessage(chip.label)}
+                                onClick={() => sendMessage(chip.command || chip.label)}
                                 className="rounded-full border border-blue-200/80 bg-blue-50/70 px-2.5 py-1 text-[11px] font-semibold text-[#1d4ed8] transition hover:bg-blue-100 dark:border-blue-500/30 dark:bg-blue-500/15 dark:text-blue-300 cursor-pointer"
                               >
                                 {chip.label}
@@ -497,7 +979,7 @@ export default function FloatingAIAssistant() {
                   );
                 })}
 
-                {loading && (
+                {loading && !messages.some((m) => m.isStreaming) && (
                   <div className="flex items-center gap-2 text-[12px] text-slate-400">
                     <img
                       src={assistantMascot}
@@ -521,7 +1003,47 @@ export default function FloatingAIAssistant() {
             }}
             className="shrink-0 border-t border-slate-200/80 bg-white px-3 pb-2.5 pt-2.5 sm:px-4 sm:pt-3 dark:border-white/10 dark:bg-[#0b101d]"
           >
+            <input
+              ref={fileInputRef}
+              type="file"
+              multiple
+              accept="image/*,.pdf,.docx,.doc,.json,.txt,.csv"
+              onChange={handleAttachmentSelect}
+              className="hidden"
+            />
+            {attachments.length > 0 && (
+              <div className="mb-2 flex flex-wrap gap-1.5">
+                {attachments.map((att) => (
+                  <span
+                    key={att.id}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-[11px] font-medium text-blue-800 dark:border-blue-700/50 dark:bg-blue-950/50 dark:text-blue-200"
+                  >
+                    <span className="max-w-[140px] truncate">{att.name}</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setAttachments((prev) => prev.filter((a) => a.id !== att.id))
+                      }
+                      aria-label={`Remove ${att.name}`}
+                      className="text-blue-500 hover:text-rose-600 cursor-pointer"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
             <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                aria-label="Attach document (PDF, DOCX, Image, JSON)"
+                title="Attach document (PDF, DOCX, Image, JSON)"
+                className="flex h-11 w-11 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-full bg-[#eef3ff] text-[#2563eb] transition hover:bg-blue-100 dark:bg-blue-500/15 dark:text-blue-400 dark:hover:bg-blue-500/25 cursor-pointer"
+              >
+                <Paperclip className="h-4.5 w-4.5" aria-hidden="true" />
+              </button>
+
               <button
                 type="button"
                 onClick={toggleVoice}
@@ -538,28 +1060,40 @@ export default function FloatingAIAssistant() {
                 <Mic className="h-4.5 w-4.5" aria-hidden="true" />
               </button>
 
-              <input
+              <textarea
                 ref={inputRef}
                 id="ask-praaman-input"
-                type="text"
+                rows={1}
                 value={input}
-                onChange={(e) => setInput(e.target.value)}
+                onChange={(e) => {
+                  setInput(e.target.value);
+                  e.target.style.height = "auto";
+                  e.target.style.height = `${Math.min(e.target.scrollHeight, 112)}px`;
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    if (!loading && (input.trim() || attachments.length > 0)) {
+                      sendMessage();
+                    }
+                  }
+                }}
                 placeholder={
                   isListening
                     ? "Listening..."
-                    : "Try: Find schemes I'm eligible for"
+                    : "Ask anything (Shift+Enter for new line)"
                 }
                 aria-label="Ask PRAAMAN AI Assistant"
                 disabled={loading}
-                className="min-w-0 flex-1 rounded-full border border-slate-200 bg-white px-4 py-2.5 sm:py-2 text-[14px] sm:text-[13.5px] text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-blue-500 dark:border-white/15 dark:bg-white/5 dark:text-white dark:placeholder:text-slate-500"
+                className="min-w-0 flex-1 max-h-28 resize-none overflow-y-auto rounded-2xl border border-slate-200 bg-white px-4 py-2.5 sm:py-2 text-[14px] sm:text-[13.5px] leading-snug text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-blue-500 dark:border-white/15 dark:bg-white/5 dark:text-white dark:placeholder:text-slate-500"
               />
 
               <button
                 type="submit"
-                disabled={loading || !input.trim()}
+                disabled={loading || (!input.trim() && attachments.length === 0)}
                 aria-label="Send message"
                 className={`flex h-11 w-11 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-full transition ${
-                  input.trim() && !loading
+                  (input.trim() || attachments.length > 0) && !loading
                     ? "bg-[#1d4ed8] text-white hover:bg-[#1e40af] cursor-pointer"
                     : "bg-slate-200 text-slate-400 dark:bg-white/10 dark:text-slate-500 cursor-not-allowed"
                 }`}
@@ -573,6 +1107,13 @@ export default function FloatingAIAssistant() {
           </form>
         </div>
       </dialog>
+
+      {/* Live 10-Step Citizen Profile Window inside AI */}
+      <CitizenProfileModal
+        open={showTenStepModal}
+        onClose={() => setShowTenStepModal(false)}
+        onOpenFullPage={() => setIsOpen(false)}
+      />
 
       {/* Responsive askPRAAMAN Floating Launcher: compact circular FAB on phones, edge-docked expandable tab on tablet/desktop */}
       {!isOpen && (

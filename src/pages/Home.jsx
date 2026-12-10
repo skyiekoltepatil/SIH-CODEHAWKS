@@ -2,7 +2,7 @@ import React, { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import Icon from "../components/icons.jsx";
 import { Btn, Card, IconTile } from "../components/ui.jsx";
-import { schemeTabs, schemes } from "../data/bharatData.js";
+import { schemeTabs, schemes } from "../data.js";
 import banner1 from "../assets/banners/hero_bg_schemes.jpg";
 import banner2 from "../assets/banners/hero_bg_languages.jpg";
 import banner3 from "../assets/banners/hero_bg_ai.jpg";

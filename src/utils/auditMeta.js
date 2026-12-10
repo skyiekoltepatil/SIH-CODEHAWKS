@@ -56,7 +56,7 @@ export const TYPE_FILTERS = [
   "draft-saved",
 ];
 
-export const STATUS_META = {
+const STATUS_META = {
   Authorized: "al-badge-green",
   Revoked: "al-badge-red",
   Completed: "al-badge-blue",
@@ -78,10 +78,4 @@ export const formatTs = (ts) => {
     minute: "2-digit",
     second: "2-digit",
   });
-};
-
-export const eventTimeMs = (e) => {
-  const ts = e?.createdAt;
-  if (!ts) return null;
-  return ts.toMillis ? ts.toMillis() : new Date(ts).getTime();
 };

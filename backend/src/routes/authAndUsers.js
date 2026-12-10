@@ -20,6 +20,8 @@ router.get("/auth/me", requireFirebaseAuth, async (req, res) => {
        VALUES ($1, $2, $3, $4, $5, NOW(), NOW())
        ON CONFLICT (uid) DO UPDATE SET
          email = CASE WHEN EXCLUDED.email <> '' THEN EXCLUDED.email ELSE users.email END,
+         name = CASE WHEN users.name IN ('', 'User', 'Citizen') AND EXCLUDED.name <> '' THEN EXCLUDED.name ELSE users.name END,
+         display_name = CASE WHEN users.display_name IN ('', 'User', 'Citizen') AND EXCLUDED.display_name <> '' THEN EXCLUDED.display_name ELSE users.display_name END,
          role = CASE WHEN users.role IN ('admin', 'officer') THEN users.role ELSE EXCLUDED.role END,
          updated_at = NOW()`,
       [uid, email, displayName, displayName, role],
