@@ -4,7 +4,14 @@ import {
   resolveDepartmentBridge,
   executeMiddlewareTransfer,
 } from "./middlewareApi";
-import backend from "./bharatBackend";
+import backend, { maskAadhaar } from "./bharatBackend";
+import { getBackendBaseUrl, getFirebaseBearerToken } from "./dockerApi";
+import { extractDocumentsForAi } from "./aiActions";
+import {
+  getWebLlmState,
+  hasWebGpuSupport,
+  runWebLlmAgentTurn,
+} from "./webLlmClient";
 
 // ===========================================================================
 // 0. HELPERS & ANTI-REPETITION APPROACH ENGINE
@@ -71,11 +78,11 @@ const APP_MODULES = [
       "portal",
     ],
     title: "Citizen Dashboard & Overview",
-    route: "/dashboard/overview",
+    route: "/dashboard",
     summary:
       "Your command center showing profile completion %, active applications, approved benefits, and quick shortcuts.",
     steps: [
-      "Open **Dashboard Overview** (`/dashboard/overview`) from the left sidebar.",
+      "Open **Dashboard Overview** (`/dashboard`) from the left sidebar.",
       "Check your **Profile Completion Meter** — click any incomplete tile to jump directly to that section.",
       "Review recent notifications, e-KYC status, and active scheme cards.",
     ],
@@ -1373,4 +1380,383 @@ export function handleQuickCommand(cmd, ctx = {}) {
   if (intent === "data_transfer_command")
     return respondMiddlewareGuideSync(fakeMsg, lang, ctx);
   return respondWholeAppTopic(intent, fakeMsg, lang, ctx);
+}
+
+/**
+ * Strips raw PII from decrypted client profile before sending over network to /api/ai/chat.
+ */
+export function redactClientProfileForAi(profile = {}) {
+  const cp = profile || {};
+  const basic = cp.basic || {};
+  const addr = cp.address?.current || cp.address || {};
+  const identity = cp.identity || {};
+  const bank = cp.bank || {};
+  const edu = cp.education || {};
+  const emp = cp.employment || {};
+  const fam = cp.family || {};
+
+  let age = null;
+  if (basic.dob) {
+    const dt = new Date(basic.dob);
+    if (!Number.isNaN(dt.getTime())) {
+      const now = new Date();
+      let computed = now.getFullYear() - dt.getFullYear();
+      const mDiff = now.getMonth() - dt.getMonth();
+      if (mDiff < 0 || (mDiff === 0 && now.getDate() < dt.getDate())) {
+        computed -= 1;
+      }
+      if (computed >= 0 && computed <= 120) age = computed;
+    }
+  }
+
+  const rawDocNum = String(identity.docNumber || identity.aadhaarNumber || "");
+  const safeMask =
+    identity.aadhaarMask ||
+    (rawDocNum.replace(/\D/g, "").length >= 4 ? maskAadhaar(rawDocNum) : "");
+
+  return {
+    basic: {
+      fullName: basic.fullName || "",
+      gender: basic.gender || "",
+      age,
+      domicile: basic.domicile || addr.state || "",
+      preferredLanguage: basic.preferredLanguage || "",
+    },
+    address: {
+      district: addr.district || "",
+      state: addr.state || "",
+    },
+    identity: {
+      aadhaarMask: safeMask,
+      verified: Boolean(identity.verified || identity.aadhaarVerified || safeMask),
+      panProvided: Boolean(identity.panNumber),
+    },
+    bank: {
+      bankName: bank.bankName || "",
+      ifscPrefix: bank.ifsc ? String(bank.ifsc).slice(0, 4) : "",
+      verified: Boolean(bank.verified || (bank.bankName && bank.ifsc)),
+      accountProvided: Boolean(bank.accountNumber),
+    },
+    education: {
+      level: edu.level || edu.highestQualification || "",
+      highestQualification: edu.highestQualification || edu.level || "",
+      institution: edu.institution || "",
+      occupation: edu.occupation || emp.jobRole || "",
+    },
+    employment: {
+      status: emp.status || emp.employmentStatus || "",
+      jobRole: emp.jobRole || emp.occupation || "",
+      annualIncome: emp.annualIncome || bank.annualIncome || "",
+    },
+    family: {
+      memberCount: Array.isArray(fam.members)
+        ? fam.members.length
+        : Number(fam.memberCount || fam.count || (fam.fatherName || fam.motherName ? 2 : 0)),
+    },
+    land: cp.land?.acres || cp.land?.surveyNumber ? { hasLand: true } : {},
+    digilockerLinked: Boolean(cp.digilockerLinked),
+  };
+}
+
+/**
+ * Real-time Zero-Key Streaming AI Client (SSE via POST /api/ai/chat) with automatic
+ * fallback to deterministic local guidance when offline or unreachable.
+ */
+export async function fetchAiCapabilities() {
+  try {
+    const res = await fetch(`${getBackendBaseUrl()}/api/ai/capabilities`);
+    if (res.ok) {
+      const json = await res.json();
+      return {
+        ...json,
+        webgpuSupportedClientSide: hasWebGpuSupport(),
+      };
+    }
+  } catch {
+    // offline fallback
+  }
+  return {
+    offlineMode: true,
+    activeProvider: "offline-fallback",
+    activeModel: "praaman-offline-rules",
+    engine: "hybrid-live-db",
+    engineDisplay: "Offline mode, limited answers",
+    webgpuSupportedClientSide: hasWebGpuSupport(),
+  };
+}
+
+export async function sendAiFeedback({ mode = "helpful", topic = "general", note = "" } = {}) {
+  try {
+    const token = await getFirebaseBearerToken();
+    if (!token) return null;
+    const res = await fetch(`${getBackendBaseUrl()}/api/ai/feedback`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ mode, topic, note }),
+    });
+    return res.ok ? await res.json() : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function streamAiAssistantReply({
+  message,
+  history = [],
+  chatContext = {},
+  attachments = [],
+  executedActions = [],
+  requestedApproach = "",
+  preferWebGpu = false,
+  onThinking,
+  onToolStart,
+  onToolResult,
+  onToken,
+  onDone,
+  signal,
+} = {}) {
+  const cleanMsg = String(message || "").trim();
+  const baseLang =
+    detectLanguage(cleanMsg) ||
+    (typeof window !== "undefined" && window.localStorage?.getItem("site_language")) ||
+    "en";
+
+  const safeHistory = (Array.isArray(history) ? history : [])
+    .filter((m) => m && m.text)
+    .slice(-16)
+    .map((m) => ({
+      role: m.role === "user" ? "user" : "ai",
+      text: String(m.text).slice(0, 900),
+    }));
+
+  const safeAttachments = (Array.isArray(attachments) ? attachments : []).map((a) => ({
+    name: a?.name || "document",
+    type: a?.type || "doc",
+    size: a?.size || "",
+  }));
+
+  const safeApps = Array.isArray(chatContext.applications)
+    ? chatContext.applications.slice(0, 20).map((a) => ({
+        appId: a.appId || a.id || "",
+        schemeId: a.schemeId || "",
+        schemeName: a.schemeName || "",
+        department: a.department || "",
+        status: a.status || "Pending",
+        currentStep: a.currentStep || 1,
+        totalSteps: a.totalSteps || 4,
+        steps: Array.isArray(a.steps) ? a.steps : [],
+        slaHours: a.slaHours || 72,
+        remarks: a.remarks || a.desc || "",
+        dateApplied: a.dateApplied || "",
+      }))
+    : [];
+
+  const redactedProfile = chatContext.user?.profile
+    ? redactClientProfileForAi(chatContext.user.profile)
+    : null;
+
+  // Read-only intake of document text + pre-hint (NO premature mutation; LLM decides tools)
+  const intake =
+    attachments.length > 0
+      ? await extractDocumentsForAi({ attachments, message: cleanMsg })
+      : { documentsText: [], regexPreHint: null };
+
+  // Optional Browser WebGPU Engine (@mlc-ai/web-llm) when activated and loaded
+  const webGpuState = getWebLlmState();
+  if (preferWebGpu && webGpuState.ready) {
+    try {
+      const thinkingList = [];
+      const webRes = await runWebLlmAgentTurn({
+        message: cleanMsg,
+        history: safeHistory,
+        documentsText: intake.documentsText,
+        sanitizedProfile: redactedProfile || {},
+        applications: safeApps,
+        user: chatContext.user,
+        onThinking: (st) => {
+          thinkingList.push(st);
+          onThinking?.(st, [...thinkingList]);
+        },
+        onToolStart,
+        onToolResult,
+        onToken,
+      });
+      const finalWeb = {
+        text: webRes.text,
+        thinkingSteps: thinkingList,
+        engine: "webgpu",
+        model: webRes.model,
+        engineDisplay: webRes.engineDisplay,
+        offlineMode: false,
+        toolResults: webRes.toolResults || [],
+        lang: baseLang,
+      };
+      onDone?.(finalWeb);
+      return finalWeb;
+    } catch (webErr) {
+      onThinking?.(
+        {
+          phase: "webgpu_fallback",
+          label: "Browser WebGPU Fallback",
+          detail: `${webErr?.message || "WebGPU failed"} — switching to server provider chain...`,
+        },
+        [],
+      );
+    }
+  }
+
+  const bodyPayload = {
+    message: cleanMsg,
+    lang: baseLang,
+    history: safeHistory,
+    documentsText: intake.documentsText,
+    clientProfile: redactedProfile,
+    clientApplications: safeApps,
+    attachments: safeAttachments,
+    executedActions: Array.isArray(executedActions) ? executedActions : [],
+    requestedApproach: String(requestedApproach || ""),
+  };
+
+  const callSse = async (forceRefreshToken = false) => {
+    const headers = { "Content-Type": "application/json" };
+    if (chatContext.user?.uid) {
+      const token = await getFirebaseBearerToken(forceRefreshToken).catch(() => null);
+      if (token) headers.Authorization = `Bearer ${token}`;
+    }
+
+    return fetch(`${getBackendBaseUrl()}/api/ai/chat`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(bodyPayload),
+      signal,
+    });
+  };
+
+  try {
+    let response = await callSse(false);
+    if (response.status === 401 && chatContext.user?.uid) {
+      response = await callSse(true);
+    }
+
+    if (!response.ok || !response.body) {
+      throw new Error(`AI stream HTTP ${response.status}`);
+    }
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let accumulatedText = "";
+    const thinkingSteps = [];
+    const toolResults = [];
+    let doneMeta = {};
+
+    const processEventBlock = (block) => {
+      if (!block.trim()) return;
+      let eventType = "message";
+      const dataLines = [];
+      for (const rawLine of block.split(/\r?\n/)) {
+        if (rawLine.startsWith("event:")) {
+          eventType = rawLine.slice(6).trim();
+        } else if (rawLine.startsWith("data:")) {
+          dataLines.push(rawLine.slice(5).trim());
+        }
+      }
+      if (dataLines.length === 0) return;
+
+      let parsed;
+      try {
+        parsed = JSON.parse(dataLines.join("\n"));
+      } catch {
+        return;
+      }
+
+      if (eventType === "thinking") {
+        thinkingSteps.push(parsed);
+        onThinking?.(parsed, [...thinkingSteps]);
+      } else if (eventType === "tool_start") {
+        onToolStart?.(parsed?.tools || []);
+      } else if (eventType === "tool_result") {
+        toolResults.push(parsed);
+        onToolResult?.(parsed, [...toolResults]);
+      } else if (eventType === "token" && parsed?.token) {
+        accumulatedText += parsed.token;
+        onToken?.(parsed.token, accumulatedText);
+      } else if (eventType === "done") {
+        doneMeta = parsed || {};
+      } else if (eventType === "error") {
+        throw new Error(parsed?.error || "SSE AI error");
+      }
+    };
+
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const blocks = buffer.split(/\r?\n\r?\n/);
+      buffer = blocks.pop() || "";
+      for (const block of blocks) {
+        processEventBlock(block);
+      }
+    }
+    if (buffer.trim()) processEventBlock(buffer);
+
+    if (!accumulatedText.trim()) {
+      throw new Error("Empty SSE AI output");
+    }
+
+    const finalToolResults =
+      Array.isArray(doneMeta.toolResults) && doneMeta.toolResults.length > 0
+        ? doneMeta.toolResults
+        : toolResults;
+
+    const result = {
+      text: accumulatedText,
+      thinkingSteps:
+        Array.isArray(doneMeta.thinkingSteps) && doneMeta.thinkingSteps.length > 0
+          ? doneMeta.thinkingSteps
+          : thinkingSteps,
+      toolResults: finalToolResults,
+      engine: doneMeta.engine || "hybrid-live-db",
+      model: doneMeta.model || "praaman-offline-rules",
+      engineDisplay: doneMeta.engineDisplay || "Offline mode, limited answers",
+      offlineMode: Boolean(doneMeta.offlineMode),
+      approach: doneMeta.approach || "conversational",
+      intent: doneMeta.intent || "general_copilot",
+      learningCount: doneMeta.learningCount || 0,
+      actionBtn: doneMeta.actionBtn || undefined,
+      suggestions: doneMeta.suggestions || undefined,
+      isProfileGuide: Boolean(doneMeta.isProfileGuide),
+      showInlineForm: Boolean(doneMeta.showInlineForm),
+      piiShield: doneMeta.piiShield || { zeroExternalApiKey: true },
+      lang: baseLang,
+    };
+    onDone?.(result);
+    return result;
+  } catch (err) {
+    if (err?.name === "AbortError") throw err;
+    const localStep = {
+      phase: "offline_fallback",
+      label: "Offline mode, limited answers",
+      detail: "Server unavailable; answering from on-device fallback rules.",
+    };
+    onThinking?.(localStep, [localStep]);
+    const fallback = await handleUserMessageAsync(cleanMsg, chatContext);
+    const fullText = fallback?.text || "I'm ready to help with PRAAMAN services.";
+    onToken?.(fullText, fullText);
+    const wrapped = {
+      ...fallback,
+      thinkingSteps: [localStep],
+      toolResults: [],
+      engine: "local-browser-fallback",
+      model: "praaman-client-rules",
+      engineDisplay: "Offline mode, limited answers",
+      offlineMode: true,
+      piiShield: { zeroExternalApiKey: true },
+    };
+    onDone?.(wrapped);
+    return wrapped;
+  }
 }
