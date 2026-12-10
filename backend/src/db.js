@@ -350,8 +350,10 @@ CREATE TABLE IF NOT EXISTS department_api_keys (
   usage_count INT NOT NULL DEFAULT 0,
   last_used_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  expires_at TIMESTAMPTZ
+  expires_at TIMESTAMPTZ,
+  saved_secret TEXT NOT NULL DEFAULT ''
 );
+ALTER TABLE department_api_keys ADD COLUMN IF NOT EXISTS saved_secret TEXT NOT NULL DEFAULT '';
 
 CREATE TABLE IF NOT EXISTS department_transfers (
   transfer_id TEXT PRIMARY KEY,
@@ -440,6 +442,18 @@ CREATE TABLE IF NOT EXISTS ai_chat_sessions (
   PRIMARY KEY (uid, session_id)
 );
 
+CREATE TABLE IF NOT EXISTS ai_learning_memory (
+  uid TEXT PRIMARY KEY,
+  preferred_approach TEXT NOT NULL DEFAULT '',
+  simplification_level TEXT NOT NULL DEFAULT 'standard',
+  learned_facts JSONB NOT NULL DEFAULT '[]'::jsonb,
+  topics_asked JSONB NOT NULL DEFAULT '{}'::jsonb,
+  feedback_signals JSONB NOT NULL DEFAULT '[]'::jsonb,
+  recent_approaches JSONB NOT NULL DEFAULT '[]'::jsonb,
+  interaction_count INT NOT NULL DEFAULT 0,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 CREATE TABLE IF NOT EXISTS audit_logs (
   id TEXT PRIMARY KEY,
   actor TEXT NOT NULL DEFAULT 'System',
@@ -459,6 +473,18 @@ CREATE TABLE IF NOT EXISTS audit_logs (
 CREATE TABLE IF NOT EXISTS portal_settings (
   key TEXT PRIMARY KEY,
   value JSONB NOT NULL DEFAULT '{}'::jsonb,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS site_e_submissions (
+  sync_code TEXT PRIMARY KEY,
+  target_uid TEXT NOT NULL DEFAULT '',
+  target_email TEXT NOT NULL DEFAULT '',
+  full_name TEXT NOT NULL DEFAULT '',
+  profile_data JSONB NOT NULL DEFAULT '{}'::jsonb,
+  source_files JSONB NOT NULL DEFAULT '[]'::jsonb,
+  status TEXT NOT NULL DEFAULT 'Staged',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
