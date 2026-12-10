@@ -8,11 +8,9 @@
 
 import { auth } from "../firebase.js";
 import { apiFetch, getBackendBaseUrl } from "./dockerApi.js";
-import { sha256Hex, timingSafeHexEqual } from "../utils/secureVault.js";
 
 const KEY_REGISTRY_LS = "praaman_middleware_api_keys_v1";
 const TRANSFER_LOG_LS = "praaman_middleware_transfers_v1";
-const SITE_B_INBOX_LS = "praaman_site_b_inbox_v1";
 
 function readJsonLs(key, fallback) {
   try {
@@ -48,7 +46,14 @@ export const LINKED_DEPARTMENTS = [
     name: "Scholarship Department",
     ministry: "Ministry of Education · NSP",
     endpoint: "/api/middleware/transfer?dept=scholarship",
-    defaultScopes: ["basic", "education", "employment", "bank", "documents", "schemes"],
+    defaultScopes: [
+      "basic",
+      "education",
+      "employment",
+      "bank",
+      "documents",
+      "schemes",
+    ],
   },
   {
     id: "education",
@@ -56,7 +61,13 @@ export const LINKED_DEPARTMENTS = [
     name: "Education Department",
     ministry: "State Higher & Technical Education",
     endpoint: "/api/middleware/transfer?dept=education",
-    defaultScopes: ["identity", "education", "employment", "documents", "schemes"],
+    defaultScopes: [
+      "identity",
+      "education",
+      "employment",
+      "documents",
+      "schemes",
+    ],
   },
   {
     id: "health",
@@ -72,7 +83,15 @@ export const LINKED_DEPARTMENTS = [
     name: "Revenue / Income Department",
     ministry: "State Revenue & e-District",
     endpoint: "/api/middleware/transfer?dept=revenue",
-    defaultScopes: ["basic", "address", "family", "employment", "bank", "documents", "schemes"],
+    defaultScopes: [
+      "basic",
+      "address",
+      "family",
+      "employment",
+      "bank",
+      "documents",
+      "schemes",
+    ],
   },
   {
     id: "utility",
@@ -104,7 +123,15 @@ export const LINKED_DEPARTMENTS = [
     name: "State DB (MahaOnline)",
     ministry: "State e-Governance Hub",
     endpoint: "/api/middleware/transfer?dept=statedb",
-    defaultScopes: ["basic", "address", "identity", "education", "employment", "documents", "schemes"],
+    defaultScopes: [
+      "basic",
+      "address",
+      "identity",
+      "education",
+      "employment",
+      "documents",
+      "schemes",
+    ],
   },
 ];
 
@@ -116,14 +143,19 @@ export function extractScopedCitizenPayload(profile = {}, allowedScopes = []) {
   const cp = profile?.citizenProfile || profile || {};
   const basic = cp.basic || profile?.personalDetails || {};
   const identity = cp.identity || profile?.identityDetails || {};
-  const address = cp.address?.current || cp.address || profile?.contactDetails || {};
+  const address =
+    cp.address?.current || cp.address || profile?.contactDetails || {};
   const family = cp.family || profile?.familyDetails || {};
   const education = cp.education || profile?.educationDetails || {};
   const employment = cp.employment || {};
   const bank = cp.bank || profile?.bankDetails || {};
   const docs = cp.documents || profile?.documents || {};
   const schemes = cp.schemes || profile?.schemes || profile?.applications || [];
-  shared.updatedAt = cp.savedAt || cp.updatedAt || profile?.updatedAt || new Date().toISOString();
+  shared.updatedAt =
+    cp.savedAt ||
+    cp.updatedAt ||
+    profile?.updatedAt ||
+    new Date().toISOString();
 
   const maskTail = (val) => {
     const clean = String(val || "").replace(/\s+/g, "");
@@ -133,7 +165,10 @@ export function extractScopedCitizenPayload(profile = {}, allowedScopes = []) {
 
   if (scopeSet.has("basic")) {
     shared.basic = {
-      fullName: basic.fullName || `${basic.firstName || ""} ${basic.lastName || ""}`.trim() || "Citizen",
+      fullName:
+        basic.fullName ||
+        `${basic.firstName || ""} ${basic.lastName || ""}`.trim() ||
+        "Citizen",
       dob: basic.dob || "—",
       gender: basic.gender || "—",
       email: basic.email || "",
@@ -173,7 +208,11 @@ export function extractScopedCitizenPayload(profile = {}, allowedScopes = []) {
 
   if (scopeSet.has("education")) {
     const firstEntry = education.entries?.[0] || {};
-    const level = education.level || education.highestQualification || firstEntry.level || "—";
+    const level =
+      education.level ||
+      education.highestQualification ||
+      firstEntry.level ||
+      "—";
     shared.education = {
       level,
       highestQualification: level,
@@ -197,7 +236,9 @@ export function extractScopedCitizenPayload(profile = {}, allowedScopes = []) {
       bankName: bank.bankName || "—",
       ifsc: bank.ifsc || bank.ifscCode || "—",
       verified: Boolean(bank.verified),
-      accountNumberMasked: bank.accountNumber ? `••••${String(bank.accountNumber).slice(-4)}` : "Masked",
+      accountNumberMasked: bank.accountNumber
+        ? `••••${String(bank.accountNumber).slice(-4)}`
+        : "Masked",
     };
   } else blocked.push("bank");
 
@@ -260,8 +301,9 @@ export async function createDepartmentApiKey({
   createdBy = "Admin",
 }) {
   const dept =
-    LINKED_DEPARTMENTS.find((d) => d.id === departmentId || d.name === departmentName) ||
-    LINKED_DEPARTMENTS[0];
+    LINKED_DEPARTMENTS.find(
+      (d) => d.id === departmentId || d.name === departmentName,
+    ) || LINKED_DEPARTMENTS[0];
   const res = await apiFetch("/api/middleware/keys", {
     method: "POST",
     body: {
@@ -293,29 +335,6 @@ export async function deleteApiKey(keyId) {
   await apiFetch(`/api/middleware/keys/${encodeURIComponent(keyId)}`, {
     method: "DELETE",
   });
-}
-
-export async function verifyDepartmentApiKey(
-  rawKey,
-  { requiredDirection = null, departmentId = null } = {},
-) {
-  if (!rawKey || typeof rawKey !== "string" || !rawKey.startsWith("prm_gw_")) {
-    return { valid: false, reason: "Invalid API key format (expected prm_gw_...)" };
-  }
-  try {
-    return await apiFetch("/api/middleware/keys/verify", {
-      method: "POST",
-      apiKey: rawKey.trim(),
-      body: { requiredDirection, departmentId },
-      allowUnauthenticated: true,
-    });
-  } catch {
-    const providedHash = await sha256Hex(rawKey.trim());
-    const keys = readJsonLs(KEY_REGISTRY_LS, []);
-    const matched = keys.find((k) => timingSafeHexEqual(providedHash, k.keyHash));
-    if (!matched) return { valid: false, reason: "API key not recognized" };
-    return { valid: matched.status === "Active", keyRecord: matched };
-  }
 }
 
 export async function resolveDepartmentBridge(deptQuery) {
@@ -350,7 +369,8 @@ export async function executeMiddlewareTransfer({
 }) {
   const bridge = await resolveDepartmentBridge(departmentId);
   const deptId = bridge?.dept?.id || departmentId;
-  const endpoint = direction === "pull" ? "/api/middleware/pull" : "/api/middleware/transfer";
+  const endpoint =
+    direction === "pull" ? "/api/middleware/pull" : "/api/middleware/transfer";
 
   const res = await apiFetch(endpoint, {
     method: "POST",
@@ -372,18 +392,6 @@ export async function executeMiddlewareTransfer({
   const prevLogs = readJsonLs(TRANSFER_LOG_LS, []);
   writeJsonLs(TRANSFER_LOG_LS, [record, ...prevLogs].slice(0, 100));
 
-  if (direction === "push") {
-    const prevSiteB = readJsonLs(SITE_B_INBOX_LS, []);
-    writeJsonLs(SITE_B_INBOX_LS, [record, ...prevSiteB].slice(0, 50));
-    try {
-      if (typeof BroadcastChannel !== "undefined") {
-        const bc = new BroadcastChannel("praaman_site_b_inbox");
-        bc.postMessage({ type: "transfer", record });
-        bc.close();
-      }
-    } catch {}
-  }
-
   return record;
 }
 
@@ -398,10 +406,6 @@ export async function listMiddlewareTransfers() {
     } catch {}
   }
   return readJsonLs(TRANSFER_LOG_LS, []);
-}
-
-export function listSiteBInbox() {
-  return readJsonLs(SITE_B_INBOX_LS, []);
 }
 
 /* ---------------- SIH 26129 Interoperability Helpers ---------------- */
@@ -439,13 +443,6 @@ export async function resolveException(id) {
 
 export async function fetchMonitoringMetrics() {
   return apiFetch("/api/monitoring/metrics");
-}
-
-export async function validateMasterQuality(profile) {
-  return apiFetch("/api/data-quality/validate", {
-    method: "POST",
-    body: profile,
-  });
 }
 
 export async function exportLegacyCsv(uid) {

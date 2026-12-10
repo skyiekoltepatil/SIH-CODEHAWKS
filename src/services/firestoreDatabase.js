@@ -11,55 +11,6 @@ import { apiFetch } from "./dockerApi.js";
 
 const hasSignedInFirebaseUser = () => Boolean(auth?.currentUser?.uid);
 
-export const INITIAL_ADMIN_RECORDS = [
-  {
-    id: "ADMIN_UID_001",
-    uid: "ADMIN_UID_001",
-    name: "Bhushan Kolte",
-    email: "bhushankolte20@gmail.com",
-    badgeId: "ADM-ROOT-0001",
-    designation: "Chief Systems Architect & Root Custodian",
-    department: "National Identity Middleware Control Plane",
-    accountStatus: "Active",
-    status: "Active",
-    permissions: {
-      dashboard: true,
-      applications: true,
-      verification: true,
-      citizens: true,
-      schemes: true,
-      departments: true,
-      auditLogs: true,
-      usersAndRoles: true,
-      apiKeys: true,
-    },
-  },
-  {
-    id: "ADMIN_UID_002",
-    uid: "ADMIN_UID_002",
-    name: "Root Security Custodian",
-    email: "thatskyie7@gmail.com",
-    badgeId: "ADM-ROOT-0002",
-    designation: "Security Governance & KMS Custodian",
-    department: "DPDP Compliance & Security Directorate",
-    accountStatus: "Active",
-    status: "Active",
-    permissions: {
-      dashboard: true,
-      applications: true,
-      verification: true,
-      citizens: true,
-      schemes: true,
-      departments: true,
-      auditLogs: true,
-      usersAndRoles: true,
-      apiKeys: true,
-    },
-  },
-];
-
-export const INITIAL_OFFICER_RECORDS = [];
-
 export async function upsertAdminRecord(adminId, data) {
   if (!hasSignedInFirebaseUser() || !adminId) return false;
   await apiFetch("/api/admin/admins", {
@@ -116,16 +67,9 @@ export async function appendAuditLogRecord(entry) {
   return true;
 }
 
-export async function recordUserAccessHistory(_uid, event) {
-  if (!hasSignedInFirebaseUser()) return false;
-  await apiFetch("/api/citizen/events", {
-    method: "POST",
-    body: event || {},
-  });
-  return true;
-}
-
-export async function loadPraamanCollectionsFromFirestore(isPrivileged = false) {
+export async function loadPraamanCollectionsFromFirestore(
+  isPrivileged = false,
+) {
   const results = {
     departments: [],
     applications: [],

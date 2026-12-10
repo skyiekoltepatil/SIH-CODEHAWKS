@@ -1,7 +1,7 @@
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useEffect, useState } from "react";
 import Icon from "./icons.jsx";
 
-export const Tones = {
+const Tones = {
   blue: {
     soft: "bg-ink-50 dark:bg-[#000000] ",
     text: "text-ink-700 dark:text-ink-300 ",
@@ -271,20 +271,6 @@ export const ProgressRing = ({
   );
 };
 
-export const Field = ({ label, value, icon, className = "" }) => (
-  <div
-    className={`rounded-xl border border-ink-100 dark:border-white/10 bg-ink-50/50 dark:bg-white/5 px-4 py-3 ${className}`}
-  >
-    <div className="flex items-center gap-1.5 text-[12px] font-medium text-ink-400 dark:text-ink-500 ">
-      {icon && <Icon name={icon} className="h-3.5 w-3.5" />}
-      {label}
-    </div>
-    <div className="mt-1 truncate text-[14px] font-semibold text-ink-900 dark:text-white ">
-      {value}
-    </div>
-  </div>
-);
-
 /* ---------- Accessibility: font scale ---------- */
 const FontCtx = createContext(null);
 export const FontProvider = ({ children }) => {
@@ -301,42 +287,5 @@ export const FontProvider = ({ children }) => {
   }, [scale]);
   return (
     <FontCtx.Provider value={{ scale, setScale }}>{children}</FontCtx.Provider>
-  );
-};
-export const useFontScale = () => useContext(FontCtx);
-
-export const FontControls = () => {
-  const { scale, setScale } = useFontScale();
-  const steps = [0.875, 1, 1.125];
-  const idx = steps.findIndex((s) => Math.abs(s - scale) < 0.01);
-  const set = (i) =>
-    setScale(steps[Math.max(0, Math.min(steps.length - 1, i))]);
-  return (
-    <div
-      className="flex items-center rounded-lg border border-ink-200 dark:border-white/20 bg-white dark:bg-[#000000] p-0.5"
-      role="group"
-      aria-label="Text size"
-    >
-      {[
-        { i: 0, label: "A-", title: "Smaller text" },
-        { i: 1, label: "A", title: "Normal text" },
-        { i: 2, label: "A+", title: "Larger text" },
-      ].map(({ i, label, title }) => (
-        <button
-          key={label}
-          title={title}
-          aria-label={title}
-          aria-pressed={idx === i}
-          onClick={() => set(i)}
-          className={`h-7 min-w-7 rounded-md px-1 text-[12px] font-semibold transition-colors ${
-            idx === i
-              ? "bg-ink-800 text-white"
-              : "text-ink-500 dark:text-ink-400 hover:bg-ink-50 dark:hover:bg-white/10 "
-          } ${i === 2 ? "text-[14px]" : ""}`}
-        >
-          {label}
-        </button>
-      ))}
-    </div>
   );
 };

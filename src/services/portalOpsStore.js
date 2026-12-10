@@ -576,10 +576,6 @@ export function loadOpsState() {
   return DEFAULT_STATE;
 }
 
-export function saveOpsState() {
-  // No-op: operational data is synced to Cloud Firestore instead of local device storage
-}
-
 export function generateAuditHash(prevHash, payloadText) {
   let h = 2166136261;
   const input = `${prevHash}|${payloadText}|${Date.now()}`;
