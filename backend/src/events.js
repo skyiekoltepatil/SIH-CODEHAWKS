@@ -98,6 +98,8 @@ export async function getCitizenBundle(uid, req) {
     consentsRes,
     transfersRes,
     eventsRes,
+    adminRes,
+    officerRes,
   ] = await Promise.all([
     pool.query("SELECT * FROM users WHERE uid = $1", [uid]),
     pool.query("SELECT * FROM citizen_profiles WHERE uid = $1", [uid]),
@@ -125,10 +127,14 @@ export async function getCitizenBundle(uid, req) {
       "SELECT * FROM citizen_events WHERE uid = $1 ORDER BY created_at DESC LIMIT 50",
       [uid],
     ),
+    pool.query("SELECT * FROM admins WHERE id = $1 OR uid = $1 LIMIT 1", [uid]),
+    pool.query("SELECT * FROM officers WHERE id = $1 OR uid = $1 LIMIT 1", [uid]),
   ]);
 
   const userRow = userRes.rows[0] || null;
   const profileRow = profileRes.rows[0] || null;
+  const adminRow = adminRes.rows[0] || null;
+  const officerRow = officerRes.rows[0] || null;
   const baseUrl = getPublicBaseUrl(req);
 
   const documents = docsRes.rows.map((row) => {
@@ -207,7 +213,51 @@ export async function getCitizenBundle(uid, req) {
   }));
 
   if (!userRow && !profileRow && documents.length === 0 && schemes.length === 0 && applications.length === 0) {
-    return null;
+    const dirRow = adminRow || officerRow;
+    if (!dirRow) {
+      return null;
+    }
+    const dirRole = adminRow ? "admin" : "officer";
+    return {
+      exists: true,
+      uid,
+      email: dirRow.email || "",
+      name: dirRow.name || "",
+      fullName: dirRow.name || "",
+      role: dirRole,
+      authMethod: "Firebase Auth (Directory)",
+      photoURL: "",
+      userMeta: {},
+      personalDetails: {
+        fullName: dirRow.name || "",
+        officialEmail: dirRow.email || "",
+        mobile: dirRow.mobile || "",
+      },
+      contactDetails: {
+        phoneNumber: dirRow.mobile || "",
+      },
+      identityDetails: {},
+      educationEmployment: {
+        employer: dirRow.department || "",
+        occupation: dirRow.designation || "",
+      },
+      bankDetails: {},
+      familyDetails: {},
+      citizenProfile: null,
+      rawProfile: {},
+      qualityScore: 40,
+      qualityIssues: [],
+      digilockerLinked: false,
+      aadhaarMask: "",
+      isProfileLocked: false,
+      documents,
+      schemes,
+      applications,
+      consents,
+      transfers,
+      events,
+      updatedAt: dirRow.updated_at ? new Date(dirRow.updated_at).toISOString() : new Date().toISOString(),
+    };
   }
 
   return {
