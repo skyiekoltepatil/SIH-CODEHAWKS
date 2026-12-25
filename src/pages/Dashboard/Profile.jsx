@@ -132,20 +132,14 @@ function OtpVerify({
                 Verify
               </Btn>
               <button
+                type="button"
                 onClick={onResend}
-                className="text-[12px] font-semibold text-ink-500 dark:text-ink-400 hover:text-ink-800 dark:text-ink-200 "
+                disabled={otpState.busy}
+                className="text-[12px] font-semibold text-ink-500 dark:text-ink-400 hover:text-ink-800 dark:text-ink-200 disabled:opacity-50"
               >
-                Resend
+                {otpState.busy ? "Sending…" : "Resend"}
               </button>
             </div>
-          )}
-          {otpState.sent && otpState.otp && (
-            <p
-              className="nums mt-2.5 rounded-lg bg-amber-soft px-3 py-1.5 text-[12px] font-bold text-amber-ink"
-              role="status"
-            >
-              Demo OTP: {otpState.otp} (no SMS/email key needed)
-            </p>
           )}
         </div>
       )}
@@ -434,18 +428,31 @@ export default function Profile() {
     }
   };
 
-  /* ---------- OTP flows (zero-key) ---------- */
-  const startOtp = async (which, channel) => {
+  /* ---------- OTP flows (EmailJS) ---------- */
+  const startOtp = async (which, type) => {
     const setter = {
       mobile: setMobileOtp,
       email: setEmailOtp,
       id: setIdOtp,
       bank: setBankOtp,
     }[which];
+    const toEmail =
+      which === "email"
+        ? get("basic", "email").trim() || user?.email || ""
+        : user?.email || get("basic", "email").trim() || "";
     setter((p) => ({ ...p, busy: true }));
-    const { otp } = await backend.sendOtp(user.uid, channel);
-    setter((p) => ({ ...p, busy: false, sent: true, otp }));
-    notify(`OTP sent to ${channel}.`, "blue");
+    try {
+      const { otp, deliveredTo } = await backend.sendOtp(user.uid, toEmail, {
+        toEmail,
+        toName: get("basic", "fullName") || user?.name || "Citizen",
+        type,
+      });
+      setter((p) => ({ ...p, busy: false, sent: true, value: "", otp }));
+      notify(`OTP sent to ${deliveredTo}.`, "blue");
+    } catch (err) {
+      setter((p) => ({ ...p, busy: false }));
+      notify(err?.message || "Failed to send OTP email.", "red");
+    }
   };
   const confirmOtp = async (which, flagPath, _sectionData) => {
     const state = {
@@ -726,9 +733,8 @@ export default function Profile() {
                   title="Mobile verification (OTP)"
                   verified={!!data.basic?.mobileVerified}
                   otpState={mobileOtp}
-                  onStart={() =>
-                    startOtp("mobile", get("basic", "mobile") || "your mobile")
-                  }
+                  onStart={() => startOtp("mobile", "Mobile Number")}
+                  onResend={() => startOtp("mobile", "Mobile Number")}
                   onConfirm={() => confirmOtp("mobile", "basic.mobileVerified")}
                   onChange={(v) => setMobileOtp((p) => ({ ...p, value: v }))}
                 />
@@ -736,9 +742,8 @@ export default function Profile() {
                   title="Email verification (OTP)"
                   verified={!!data.basic?.emailVerified}
                   otpState={emailOtp}
-                  onStart={() =>
-                    startOtp("email", get("basic", "email") || "your email")
-                  }
+                  onStart={() => startOtp("email", "Email Address")}
+                  onResend={() => startOtp("email", "Email Address")}
                   onConfirm={() => confirmOtp("email", "basic.emailVerified")}
                   onChange={(v) => setEmailOtp((p) => ({ ...p, value: v }))}
                 />
@@ -808,8 +813,9 @@ export default function Profile() {
                       notify("Enter a valid Aadhaar number first.", "red");
                       return;
                     }
-                    startOtp("id", "your registered email");
+                    startOtp("id", "Identity Verification");
                   }}
+                  onResend={() => startOtp("id", "Identity Verification")}
                   onConfirm={() => confirmOtp("id", "identity.verified")}
                   onChange={(v) => setIdOtp((p) => ({ ...p, value: v }))}
                 />
@@ -936,8 +942,9 @@ export default function Profile() {
                       notify("Enter account details first.", "red");
                       return;
                     }
-                    startOtp("bank", "your registered email");
+                    startOtp("bank", "Bank Account Verification");
                   }}
+                  onResend={() => startOtp("bank", "Bank Account Verification")}
                   onConfirm={() => confirmOtp("bank", "bank.verified")}
                   onChange={(v) => setBankOtp((p) => ({ ...p, value: v }))}
                 />

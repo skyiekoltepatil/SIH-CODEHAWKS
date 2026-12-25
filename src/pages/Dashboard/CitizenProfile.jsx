@@ -1244,37 +1244,49 @@ export default function CitizenProfile({
 
   /* ---------- OTP delivery (EmailJS) ---------- */
 
-  const sendOtpEmail = async (otp, type) => {
+  const sendOtpEmail = async (otp, type, targetEmail) => {
+    const serviceId = String(import.meta.env.VITE_EMAILJS_SERVICE_ID || "").trim();
+    const templateId = String(
+      import.meta.env.VITE_EMAILJS_TEMPLATE_ID || "",
+    ).trim();
+    const publicKey = String(import.meta.env.VITE_EMAILJS_PUBLIC_KEY || "").trim();
+    const toEmail = String(
+      targetEmail || user?.email || get("basic.email") || "",
+    )
+      .trim()
+      .toLowerCase();
+
+    if (!validEmail(toEmail)) {
+      alert("Enter a valid email address to receive the OTP.");
+      return false;
+    }
+    if (!serviceId || !templateId || !publicKey) {
+      alert("EmailJS is not configured in environment variables.");
+      return false;
+    }
+
     try {
-      if (
-        import.meta.env.VITE_EMAILJS_SERVICE_ID &&
-        import.meta.env.VITE_EMAILJS_PUBLIC_KEY
-      ) {
-        await emailjs.send(
-          import.meta.env.VITE_EMAILJS_SERVICE_ID,
-          import.meta.env.VITE_EMAILJS_TEMPLATE_ID,
-          {
-            to_name: user?.name || "Citizen",
-            to_email: user?.email,
-            user_email: user?.email,
-            email: user?.email,
-            reply_to: user?.email,
-            otp,
-            type,
-            verification_type: type,
-            doc_type: type,
-            message: `Your OTP for ${type} verification is ${otp}`,
-          },
-          import.meta.env.VITE_EMAILJS_PUBLIC_KEY,
-        );
-        return true;
-      }
-      alert(`[Demo Verification] OTP for ${type}: ${otp}`);
+      await emailjs.send(
+        serviceId,
+        templateId,
+        {
+          to_name: user?.name || "Citizen",
+          to_email: toEmail,
+          reply_to: toEmail,
+          otp,
+          type,
+          verification_type: type,
+          doc_type: type,
+          message: `Your OTP for ${type} verification is ${otp}`,
+        },
+        publicKey,
+      );
       return true;
     } catch (err) {
-      console.warn("EmailJS Error, fallback to demo verification:", err);
-      alert(`[Demo Verification] OTP for ${type}: ${otp}`);
-      return true;
+      alert(
+        `Failed to send OTP email: ${err?.text || err?.message || "EmailJS error"}`,
+      );
+      return false;
     }
   };
 
@@ -1320,7 +1332,7 @@ export default function CitizenProfile({
     }
     setEmailOtp((p) => ({ ...p, busy: true }));
     const otp = generateOtp();
-    const ok = await sendOtpEmail(otp, "Email Address");
+    const ok = await sendOtpEmail(otp, "Email Address", get("basic.email"));
     setEmailOtp((p) => ({
       ...p,
       busy: false,
