@@ -663,17 +663,61 @@ export const backend = {
     };
   },
 
-  async sendOtp(uid, channel) {
+  async sendOtp(uid, channel, options = {}) {
+    const toEmail = String(
+      options.toEmail ||
+        (validateEmail(channel) ? channel : fbAuth?.currentUser?.email || ""),
+    )
+      .trim()
+      .toLowerCase();
+    const serviceId = String(import.meta.env.VITE_EMAILJS_SERVICE_ID || "").trim();
+    const templateId = String(
+      import.meta.env.VITE_EMAILJS_TEMPLATE_ID || "",
+    ).trim();
+    const publicKey = String(import.meta.env.VITE_EMAILJS_PUBLIC_KEY || "").trim();
+
+    if (!validateEmail(toEmail)) {
+      throw new Error("Enter a valid email address to receive the OTP.");
+    }
+    if (!serviceId || !templateId || !publicKey) {
+      throw new Error("EmailJS is not configured in environment variables.");
+    }
+
     const arr = new Uint32Array(1);
     crypto.getRandomValues(arr);
     const otp = String(100000 + (arr[0] % 900000));
+    const type = options.type || "Account Verification";
+    const { default: emailjs } = await import("@emailjs/browser");
+    try {
+      await emailjs.send(
+        serviceId,
+        templateId,
+        {
+          to_name:
+            options.toName || fbAuth?.currentUser?.displayName || "Citizen",
+          to_email: toEmail,
+          reply_to: toEmail,
+          otp,
+          type,
+          verification_type: type,
+          doc_type: type,
+          message: `Your PRAAMAN Portal OTP for ${type} is ${otp}. Valid for 5 minutes.`,
+        },
+        publicKey,
+      );
+    } catch (err) {
+      throw new Error(
+        `Failed to send OTP email: ${err?.text || err?.message || "EmailJS error"}`,
+      );
+    }
+
     await backend.logEvent(uid, {
       type: "otp-sent",
       title: "OTP sent",
-      body: `A 6-digit OTP was sent to ${channel} for verification.`,
+      body: `A 6-digit OTP was emailed to ${toEmail} for ${type}.`,
       tone: "blue",
     });
-    return { otp, deliveredTo: channel };
+    return { otp, deliveredTo: toEmail };
   },
 
   /* ---------------- AI CHAT SESSIONS ---------------- */
